@@ -265,8 +265,8 @@ void choisirMotWifi() {                      // a appeler wifi allume : c'est lu
 }
 // Un QR code a viser avec le telephone, et la meme chose en clair. Points ronds, et un semis jaune jusqu'au bord de l'ecran :
 // assez clair pour que le lecteur l'ignore. Les trois reperes restent presque carres, sinon beaucoup de lecteurs ne les voient plus.
-void montrerCode(const char *lien, const char *gros, const char *petit) {
-  const uint16_t creme = tft.color888(0xFF, 0xF6, 0xDC), violet = tft.color888(0x21, 0x12, 0x3A), rouge = tft.color888(0xEE, 0x44, 0x38), jaune = tft.color888(0xFF, 0xCB, 0x2E);
+void montrerCode(const char *titre, const char *lien, const char *gros, const char *petit, uint32_t teinte) {
+  const uint16_t creme = tft.color888(0xFF, 0xF6, 0xDC), violet = tft.color888(0x21, 0x12, 0x3A), vif = tft.color888(teinte >> 16, teinte >> 8 & 255, teinte & 255), jaune = tft.color888(0xFF, 0xCB, 0x2E);
   static uint8_t t[128]; QRCode q; int ecc = 2;      // version 3, 29 cases : 52 lettres au plus, avec la meilleure correction possible
   while (ecc >= 0 && lgfx_qrcode_initText(&q, t, 3, ecc, lien)) ecc--;
   tft.startWrite(); tft.fillScreen(creme);
@@ -277,27 +277,38 @@ void montrerCode(const char *lien, const char *gros, const char *petit) {
       if (ix >= 0 && ix < n && iy >= 0 && iy < n) {
         if ((ix < 7 || ix >= n - 7) && iy < 7 || ix < 7 && iy >= n - 7) continue;
         if (lgfx_qrcode_getModule(&q, ix, iy)) { tft.fillRect(x + 1, y, 2, 4, violet); tft.fillRect(x, y + 1, 4, 2, violet); }
-      } else if ((ix < -2 || ix >= n + 2 || iy < -2 || iy >= n + 2) && y < 166 && dx * dx + dy * dy < 111 * 111 && ((ix * 7 + iy * 13 + ix * iy * 5) % 11 + 11) % 11 < 5) {
+      } else if ((ix < -2 || ix >= n + 2 || iy < -2 || iy >= n + 2) && y < 166 && y > 38 && dx * dx + dy * dy < 111 * 111 && ((ix * 7 + iy * 13 + ix * iy * 5) % 11 + 11) % 11 < 5) {
         tft.fillRect(x, y + 1, 3, 1, jaune); tft.fillRect(x + 1, y, 1, 3, jaune);
       }
     }
     for (int k = 0; k < 3; k++) {
       const int x = ox + (k == 1 ? (n - 7) * 4 : 0), y = oy + (k == 2 ? (n - 7) * 4 : 0);
-      tft.fillRoundRect(x, y, 28, 28, 2, violet); tft.fillRoundRect(x + 4, y + 4, 20, 20, 1, creme); tft.fillRoundRect(x + 8, y + 8, 12, 12, 2, rouge);
+      tft.fillRoundRect(x, y, 28, 28, 2, violet); tft.fillRoundRect(x + 4, y + 4, 20, 20, 1, creme); tft.fillRoundRect(x + 8, y + 8, 12, 12, 2, vif);
     }
   }
-  ecrire(petit, 207); tft.setFont(&fonts::FreeSansBold12pt7b); tft.drawString(gros, N / 2, 183);
-  tft.fillArc(N / 2, N / 2, 116, 119, 0, 360, rouge);      // le temps qui reste : cet anneau se vide
+  ecrire(petit, 207); tft.setFont(&fonts::FreeSansBold12pt7b); tft.drawString(gros, N / 2, 183); tft.setTextColor(vif); tft.drawString(titre, N / 2, 26);
+  tft.fillArc(N / 2, N / 2, 116, 119, 0, 360, vif);      // le temps qui reste : cet anneau se vide
   tft.endWrite(); affiche = -1;
 }
-void ecouterUsb(); bool visite = false;      // visite : quelqu'un a ouvert la page, le code a fini son travail
-void patienter(uint32_t duree, bool entree) {        // le temps de viser ; entree : s'arrete des qu'un telephone a rejoint le wifi
-  float vide = 0;
-  for (uint32_t d = millis(), t; (t = millis() - d) < duree && !visite && !(entree && WiFi.softAPgetStationNum()); delay(5)) {
-    web.handleClient(); ecouterUsb();
-    const float a = 360.0f * t / duree; if (a - vide < 1) continue;
-    tft.fillArc(N / 2, N / 2, 115, 120, 270 + vide, 270 + a, tft.color888(0xFF, 0xF6, 0xDC)); vide = a;
-  }
+// Deux ecrans, l'un apres l'autre : 1, rejoindre le wifi ; 2, ouvrir la page, des qu'un telephone est entre, meme en retard.
+// Rien n'attend ici : loop() appelle gererCode a chaque tour, et laisse l'ecran au code tant qu'il renvoie true.
+int code = 0; bool pageProposee = false, visite = false; uint32_t debutCode = 0; float videCode = 0;      // visite : la page est ouverte, le code a fini son travail
+const uint32_t DUREE_CODE[3] = { 0, 25000, 20000 }, RETARD_MAX = 180000;
+void lancerCode(int n) {
+  code = n; videCode = 0;
+  if (n == 1) montrerCode("1. Wifi", (String("WIFI:T:WPA;S:") + reseau + ";P:" + motWifi + ";;").c_str(), motWifi, nom, 0xEE4438);
+  else { const String ip = WiFi.softAPIP().toString(); pageProposee = true; montrerCode("2. Ouvrir", ("http://" + ip).c_str(), ip.c_str(), nom, 0x0B8F8F); }
+  debutCode = millis();
+}
+bool gererCode() {
+  if (!motWifi[0]) return false;             // elle est sur le wifi de la maison
+  if (visite) { code = 0; return false; }
+  if (code != 2 && !pageProposee && (code || millis() < RETARD_MAX) && WiFi.softAPgetStationNum()) lancerCode(2);
+  if (!code) return false;
+  const uint32_t t = millis() - debutCode; if (t >= DUREE_CODE[code]) { code = 0; return false; }
+  const float a = 360.0f * t / DUREE_CODE[code];
+  if (a - videCode >= 1) { tft.fillArc(N / 2, N / 2, 115, 120, 270 + videCode, 270 + a, tft.color888(0xFF, 0xF6, 0xDC)); videCode = a; }
+  return true;
 }
 
 // Le sens de l'image : celui de l'envoi, ou celui choisi depuis la page. Un envoi qui change le sens reprend la main.
@@ -364,7 +375,7 @@ void commandeUsb(char *l) {
   if (!strcmp(l, "etat")) { direUsb("{\"type\":\"etat\"," + etat().substring(1)); return; }
   if (!strcmp(l, "wifi")) {                  // seulement par le cable : /etat ne donne jamais le mot de passe
     String s = String("{\"type\":\"wifi\",\"cree\":") + (motWifi[0] ? "true" : "false");
-    if (motWifi[0]) { s += ",\"reseau\":"; texteJson(s, reseau, 31); s += ",\"motDePasse\":"; texteJson(s, motWifi, 8); }
+    if (motWifi[0]) { s += ",\"reseau\":"; texteJson(s, reseau, 31); s += ",\"motDePasse\":"; texteJson(s, motWifi, 8); s += ",\"telephones\":" + String(WiFi.softAPgetStationNum()) + ",\"ecran\":" + String(code); }
     direUsb(s + "}"); return;
   }
   if (!strcmp(l, "mesure")) {                // mesure 1000 : toutes les 1000 ms ; mesure 0 : arret
@@ -537,16 +548,14 @@ void setup() {
   web.on("/envoi", HTTP_POST, finEnvoi, recevoir);
   const char *entetes[] = { "X-Mokto-Code", "X-Mokto-Crc", "X-Mokto-Taille" }; web.collectHeaders(entetes, 3);
   web.begin();
-  if (!ok) {                                 // d'abord rejoindre son wifi, 15 s ; puis, si quelqu'un est entre, ouvrir sa page
-    montrerCode((String("WIFI:T:WPA;S:") + reseau + ";P:" + motWifi + ";;").c_str(), motWifi, nom); patienter(15000, true);
-    if (WiFi.softAPgetStationNum() && !visite) { montrerCode((String("http://") + ip).c_str(), ip.c_str(), nom); patienter(10000, false); }
-  }
+  if (!ok) lancerCode(1);
 }
 
 void loop() {
   web.handleClient(); chercherVoisins(); ecouterUsb();
   uint32_t m = millis();
   if (redemarrage && (int32_t)(m - redemarrage) > 0) ESP.restart();
+  if (gererCode()) { delay(5); return; }
   if (autoHumeur && (int32_t)(m - prochHumeur) > 0) {
     int total = 0; for (int i = 0; i < moteur.nbFiches; i++) total += moteur.fiches[i].poids;      // chaque fiche dit ses chances et sa duree
     int r = total ? esp_random() % total : 0, i = 0; while (i < moteur.nbFiches - 1 && (r -= moteur.fiches[i].poids) >= 0) i++;
