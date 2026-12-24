@@ -8,6 +8,7 @@
 - Page « Monter ton Mokto » (`#montage`) : pièces, schéma de câblage de la C3 SuperMini, premier envoi, mise en coque et pannes courantes.
 - Le logo Mokto, en haut de page, ramène à la galerie.
 - Bannière d'accueil : « Dessiner mon visage » devient le bouton principal, et la première étape dit qu'on peut choisir un visage ou dessiner le sien.
+- À la connexion, le site propose de mettre dans le compte les visages et les humeurs créés sur l'appareil. La sélection préparée avant de se connecter n'est plus perdue : elle rejoint celle du compte. À retrouver aussi dans Ma collection.
 
 ## 0.2.0, 23 décembre 2026
 

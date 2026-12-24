@@ -267,7 +267,7 @@ function liste(id, l, boutons, texte) {
 }
 async function majCompte() {
   $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
-  $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) return;
+  $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) return;
   $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !moi.admin;
   await tenter(async () => {
     const [m, at, sg, hm] = await Promise.all([api('mes'), api('attente'), moi.admin ? api('signales') : [], moi.admin ? api('h-merge') : []]); listeMerge(hm);
@@ -286,10 +286,44 @@ async function majCompte() {
 }
 let adresse = '';
 $('f-mail').onsubmit = e => { e.preventDefault(); tenter(async () => { adresse = $('c-email').value.trim(); const r = await api('code', { email: adresse }); $('f-entrer').hidden = false; $('c-code').value = ''; $('c-code').focus(); dire(r.essai ? 'Mode essai sur ton ordinateur. Ton code : ' + r.essai : 'Code envoyé à ' + adresse + '. Regarde aussi dans les indésirables.'); }); };
-$('f-entrer').onsubmit = e => { e.preventDefault(); tenter(async () => { await api('entrer', { email: adresse, code: $('c-code').value.trim() }); $('f-entrer').hidden = true; await quiSuisJe(); dire('Te voilà connecté.'); }); };
+$('f-entrer').onsubmit = e => { e.preventDefault(); tenter(async () => { await api('entrer', { email: adresse, code: $('c-code').value.trim() }); $('f-entrer').hidden = true; const v = lire('carte3', null) ? carte : [], h = hcarte; await quiSuisJe(); dire('Te voilà connecté.'); mettreDeCote(v, h); proposer(); }); };
 $('c-pseudo-ok').onclick = () => tenter(async () => { moi.pseudo = (await api('pseudo', { pseudo: $('c-pseudo').value })).pseudo; dire('Pseudo enregistré.'); await rafraichir(); majCompte(); });
 $('c-sortir').onclick = () => tenter(async () => { await api('sortir', {}); moi = null; ident = null; majCompte(); dire('Tu es déconnecté.'); });
 $('c-effacer').onclick = e => { if (!e.target.dataset.sur) { e.target.dataset.sur = 1; e.target.textContent = 'Confirmer : tout effacer'; return; } tenter(async () => { await api('effacer', {}); moi = null; ident = null; await rafraichir(); majCompte(); dire('Ton compte et tes visages sont effacés.'); }); e.target.textContent = 'Supprimer mon compte'; delete e.target.dataset.sur; };
+
+// ---------- a la connexion : ce qui a ete cree sur cet appareil peut entrer dans le compte ----------
+// La selection du compte remplace celle de l'appareil : ce qui manque attend dans « decote » (visages, humeurs) jusqu'a la reponse.
+const cote = () => { const x = lire('decote', {}); return { v: (Array.isArray(x?.v) ? x.v : []).map(F.verifier).filter(Boolean), h: fichesH(Array.isArray(x?.h) ? x.h : []) }; }, garderCote = x => ecrire('decote', x);
+const sansAuteur = d => cle({ ...d, auteur: '' }), sansCode = f => JSON.stringify({ ...f, code: '', auteur: '', num: 0 }), plusieurs = (n, m) => n + ' ' + m + (n > 1 ? 's' : '');
+function mettreDeCote(v, h) {
+  if (!moi) return; const x = cote(), vus = new Set([...carte, ...x.v].map(sansAuteur));
+  x.v.push(...v.filter(d => !vus.has(sansAuteur(d)))); x.h.push(...h.filter(f => enCarte(f) < 0 && !x.h.some(y => y.code === f.code)));
+  if (x.v.length + x.h.length) garderCote(x);
+}
+function majImport() { const x = cote(); $('imp-z').hidden = !moi || !(mes.length + hlocal.length + x.v.length + x.h.length); return x; }
+function proposer() {
+  const x = majImport(); if ($('imp-z').hidden) return;
+  const l = [mes.length && plusieurs(mes.length, 'visage'), hlocal.length && plusieurs(hlocal.length, 'humeur')].filter(Boolean), s = [x.v.length && plusieurs(x.v.length, 'visage'), x.h.length && plusieurs(x.h.length, 'humeur')].filter(Boolean);
+  $('imp-l').replaceChildren(...[l.length && 'Tes créations : ' + l.join(' et ') + '. Elles restent privées.', s.length && 'Ta sélection d\'avant la connexion : ' + s.join(' et ') + ', à remettre avec celle de ton compte.'].filter(Boolean).map(t => el('li', { textContent: t })));
+  $('imp-oubli').hidden = !s.length; if (!$('importer').open) $('importer').showModal();
+}
+async function importer() {                          // rien ne quitte l'appareil avant d'etre enregistre : une coupure en route, et on reprend ou on en etait
+  const x = cote(); let n = 0, m = 0, reste = 0;
+  try {
+    if (mes.length) { const deja = new Set(recus(await api('mes')).map(sansAuteur)); for (const d of [...mes].reverse()) { if (!deja.has(sansAuteur(d))) { await api('garder', { id: null, visage: d }); deja.add(sansAuteur(d)); } mes = mes.filter(y => y !== d); ecrire('mes', mes); n++; } }
+    if (hlocal.length) { const deja = recuesH(await api('h-mes')); for (const f of [...hlocal].reverse()) {
+      const e = deja.find(y => sansCode(y.f) === sansCode(f)), r = e ? { id: e.id, code: e.f.code } : await api('h-garder', { id: null, humeur: f });      // elle prend le code du serveur, partout ou elle sert
+      hcarte = hcarte.map(h => h.code === f.code ? { ...h, code: r.code } : h); x.h = x.h.map(h => h.code === f.code ? { ...h, code: r.code } : h); garderCote(x);
+      if (hcode === f.code) { hid = r.id; hcode = r.code; garderH(); } hlocal = hlocal.filter(y => y !== f); ecrire('hmes', hlocal); m++; } }
+    const vus = new Set(carte.map(sansAuteur)); x.v = x.v.filter(d => { if (vus.has(sansAuteur(d))) return false; if (carte.length >= MAX) return true; carte.push(d); vus.add(sansAuteur(d)); return false; });
+    x.h = x.h.filter(f => { if (enCarte(f) >= 0) return false; if (F.HUMEURS.length + hcarte.length >= 60) return true; hcarte.push(f); return false; }); reste = x.v.length + x.h.length; garderCote(x);
+  } finally { ecrire('carte3', carte); ecrire('hcarte', hcarte); majMes(); majCarte(); majCarteH(); await majCompte(); majImport(); }
+  dire((n + m ? 'Ajouté à ton compte : ' + [n && plusieurs(n, 'visage'), m && plusieurs(m, 'humeur')].filter(Boolean).join(' et ') + '.' : 'Ta sélection est complète.') + (reste ? ' Ta sélection est pleine : ' + reste + ' en attente, dans Ma collection.' : ''));
+}
+$('imp-oui').onclick = async e => { const b = e.currentTarget; b.disabled = true; await tenter(importer); b.disabled = false; $('importer').close(); };
+$('imp-non').onclick = () => { $('importer').close(); dire('Rien n\'a bougé. Tu peux le faire plus tard dans Ma collection.'); };
+$('imp-oubli').onclick = () => { garderCote({}); majImport(); if ($('imp-z').hidden) $('importer').close(); else proposer(); };
+$('imp-ouvrir').onclick = proposer;
 
 // ---------- editeur ----------
 const OUTILS = [['crayon', 'Crayon', 'Dessine dans le rond, jusqu\'au bord.'], ['gomme', 'Gomme', 'Efface.'], ['pot', 'Remplir', 'Touche une zone pour la remplir. Avec un dégradé, glisse pour choisir son sens.'], ['pipette', 'Prendre une couleur du dessin', 'Touche une couleur du dessin.'], ['oeil', '', ''], ['trait', 'Trait ou courbe', 'Trace un trait, puis tire le point vert pour le courber.'], ['rond', 'Rond', 'Pars du milieu de l\'écran pour un rond bien centré.'], ['carre', 'Rectangle', 'Glisse pour tracer un rectangle.'], ['triangle', 'Triangle', 'Glisse pour tracer un triangle.'], ['etoile', 'Étoile', 'Glisse pour tracer une étoile.'], ['coeur', 'Cœur', 'Glisse pour tracer un cœur.'], ['main', 'Choisir et déplacer', 'Touche une forme ou un trait déjà posé pour le déplacer.']], TAILLES = [2, 4, 8, 16, 28], NOMT = ['Très fin', 'Fin', 'Moyen', 'Épais', 'Énorme'];      // outil 4 : bouger les yeux et la bouche
@@ -1126,7 +1160,7 @@ const PAGES = ['galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'c
 function page() {
   const h = location.hash.slice(1); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
   const p = PAGES.includes(h) ? h : 'galerie'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
-  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0);
+  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport();
   if (p === 'galerie' && base?.length && colsG === 8) filtrer();
 }
 addEventListener('resize', () => { const c = getComputedStyle($('g-base')).gridTemplateColumns; if (base.length && c !== 'none' && 2 * c.split(' ').length !== colsG) filtrer(); });
