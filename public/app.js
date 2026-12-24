@@ -1052,9 +1052,9 @@ async function flasher(port, rapide = dernierRapide) {      // rapide : les visa
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]]));
   if (!rapide && [c.sclk, c.mosi, c.dc].includes(255)) return dire('SCL, SDA et DC sont obligatoires.');
   const code = $('f-code').value.trim(); if (code && !CODE.test(code)) return dire('Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.');
-  $(rapide ? 'rapide' : 'flash').after($('prog'), j); occupe = true; j.textContent = ''; $('flash').disabled = $('rapide').disabled = true; $('prog').value = 0;
+  $(rapide ? 'rapide' : 'flash').after($('prog'), j); occupe = true; j.textContent = ''; $('flash').disabled = $('rapide').disabled = true; $('prog').value = 0; const suivi = await fermerDirect();
   try {
-    port ??= await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js');
+    port ??= suivi ?? await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js');
     tr = new Transport(port, false);
     const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine: log, write() {} } });
     await ch.main(); const vu = NOMP[ch.chip.CHIP_NAME];
@@ -1077,7 +1077,7 @@ async function flasher(port, rapide = dernierRapide) {      // rapide : les visa
     const w = await lireWifi(port), m = w?.motDePasse ? 'mot de passe : ' + w.motDePasse : w?.ancien ? 'mot de passe : moktofaces' : 'mot de passe affiché sur son écran au démarrage';
     log('Son wifi : ' + (w?.reseau ?? sonWifi) + ', ' + m); dire('C\'est envoyé. Vise le code sur son écran avec ton téléphone, ou rejoins le wifi « ' + (w?.reseau ?? sonWifi) + ' » (' + m + '), puis ouvre http://192.168.4.1.');
   }
-  occupe = false; fini = Date.now(); majFlash(); majSerie();
+  occupe = false; fini = Date.now(); majFlash(); majSerie(); if (suivi && !serie()) reprendreDirect(suivi);
 }
 let fini = 0;
 $('flash').onclick = () => flasher(undefined, false); $('rapide').onclick = () => flasher(undefined, true);
@@ -1105,9 +1105,9 @@ async function lireMoities(ch) {
 // relit le paquet de la carte par l'USB : la moitie la plus recente (l'envoi par le wifi ecrit dans l'autre), ses visages, ses humeurs, son nom et son wifi
 async function recuperer() {
   if (occupe) return; if (!usb) return dire('Pour relire ta carte, il faut Chrome ou Edge sur un ordinateur, et le câble USB.');
-  const info = $('rc-info'), p = $('rc-prog'), texte = info.textContent; let tr; occupe = true; majFlash();
+  const info = $('rc-info'), p = $('rc-prog'), texte = info.textContent; let tr; occupe = true; majFlash(); const suivi = await fermerDirect();
   try {
-    const port = await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js');
+    const port = suivi ?? await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js');
     tr = new Transport(port, false); const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine() {}, write() {} } });
     info.textContent = 'Connexion à la carte…'; await ch.main(); info.textContent = 'Lecture…';
     const { m, h, x } = await lireMoities(ch), taille = u32(h, 152);
@@ -1122,9 +1122,77 @@ async function recuperer() {
     await ch.after('hard_reset');
   } catch (e) { if (e?.name !== 'NotFoundError') dire('La lecture a échoué : ' + (e?.message || e) + '. Essaie en maintenant BOOT pendant le branchement.'); }
   try { await tr?.disconnect(); } catch {}
-  info.textContent = texte; p.hidden = true; occupe = false; majFlash();
+  info.textContent = texte; p.hidden = true; occupe = false; majFlash(); if (suivi) reprendreDirect(suivi);
 }
 $('recup').onclick = recuperer;
+// ---------- en direct : la carte branchee en USB dit ce qu'elle fait et obeit (docs/usb.md) ----------
+// Une commande a la fois ; sans reponse, on la renvoie : elles disent toutes un resultat (« visage 2 »), les repeter ne change rien.
+let direct = null, dQuarts = 0;                       // { port, ecrivain, lecteur, attente, file, etat, fin }
+const dStats = [['ips', 'Images/s'], ['msImage', 'ms par image'], ['msMax', 'La plus lente'], ['memoireLibre', 'Mémoire libre']];
+$('d-stats').append(...dStats.map(([k, t]) => el('div', {}, el('dt', { textContent: t }), el('dd', { id: 'd-' + k, textContent: '–' }))));
+$('z-direct').hidden = !usb;
+function ordonner(d, ligne, essais = 5, delai = 800) {
+  const attendu = ligne.split(' ')[0], un = async () => {
+    for (let i = 0; i < essais && direct === d; i++) {
+      const r = await new Promise(ok => { const t = setTimeout(ok, delai); d.attente = m => { if (m.type === attendu || m.commande === attendu) { clearTimeout(t); ok(m); } }; d.ecrivain.write(new TextEncoder().encode((i ? '\n' : '') + ligne + '\n')).catch(() => {}); });
+      d.attente = null; if (r?.type === 'erreur') throw new Error(r.erreur); if (r) return r;
+    }
+    throw new Error('la carte ne répond pas');
+  };
+  const p = d.file.then(un); d.file = p.catch(() => {}); return p;
+}
+async function ecouterDirect(d) {
+  let reste = ''; const texte = new TextDecoder();
+  try {
+    for (;;) {
+      const { value, done } = await d.lecteur.read(); if (done) break;
+      const l = (reste + texte.decode(value, { stream: true })).split('\n'); reste = l.pop().slice(-20000);
+      for (const x of l) { let m; try { m = JSON.parse(x); } catch { continue; } if (!m || typeof m !== 'object') continue; d.attente?.(m); if (m.type === 'mesure' && d.etat) { Object.assign(d.etat, m); majDirect(); } }
+    }
+  } catch {}
+  if (direct === d && !d.ferme) { fermerDirect(); dire('Ta carte s\'est débranchée.'); }
+}
+async function ouvrirDirect(port) {
+  if (direct || occupe) return; const d = { port, file: Promise.resolve(), ferme: false }; direct = d; $('d-bouton').textContent = 'Arrêter'; $('d-info').textContent = 'Connexion à la carte…';
+  try {
+    await port.open({ baudRate: 115200, bufferSize: 16384 }); await port.setSignals({ dataTerminalReady: false, requestToSend: false }).catch(() => {});
+    if (direct !== d) { await port.close(); return; }
+    d.ecrivain = port.writable.getWriter(); d.lecteur = port.readable.getReader(); d.boucle = ecouterDirect(d);
+    d.etat = await ordonner(d, 'etat', 25, 1000);     // l'ouverture du port peut la redemarrer
+    if (!Array.isArray(d.etat.visages) || !Array.isArray(d.etat.humeurs)) throw new Error('réponse illisible');
+    await ordonner(d, 'mesure 1000'); majDirect(true);
+  } catch (x) { if (direct !== d) return; await fermerDirect(); $('d-info').textContent = x?.message === 'la carte ne répond pas' ? 'La carte ne répond pas. Si son programme date d\'avant la 0.3, fais un envoi complet.' : 'Connexion impossible. Ferme les autres programmes qui parlent à la carte, puis recommence.'; }
+}
+async function fermerDirect() {                       // rend le port, libre pour un envoi
+  const d = direct; if (!d) return null; d.ferme = true;
+  if (d.etat) await ordonner(d, 'mesure 0', 2, 300).catch(() => {});
+  if (direct === d) direct = null; $('d-oui').hidden = true; $('d-bouton').textContent = 'Se connecter'; $('d-info').textContent = 'Ta carte est branchée en USB ? Regarde ce qu\'elle fait et commande-la d\'ici.';
+  try { await d.lecteur?.cancel(); } catch {} await d.boucle; try { d.lecteur?.releaseLock(); } catch {} try { d.ecrivain?.releaseLock(); } catch {} try { await d.port.close(); } catch {}
+  return d.port;
+}
+function majDirect(tout) {
+  const d = direct, e = d?.etat; if (!e) return; $('d-oui').hidden = false; $('d-info').textContent = 'mokto-' + e.nom + ', version ' + e.version;
+  for (const [k] of dStats) $('d-' + k).textContent = e[k] == null ? '–' : k === 'memoireLibre' ? Math.round(e[k] / 1024) + ' Ko' : k === 'ips' ? Math.round(e[k]) : Math.round(e[k]) + ' ms';
+  const agir = (b, ligne, change) => b.onclick = async () => { try { await ordonner(d, ligne); Object.assign(e, change()); majDirect(); } catch (x) { if (direct === d) dire('Raté : ' + x.message + '.'); } };
+  if (tout) {
+    $('d-vis').replaceChildren(...e.visages.map((n, i) => { const b = el('button', { textContent: n }); agir(b, 'visage ' + i, () => ({ visage: i })); return b; }));
+    $('d-hum').replaceChildren(...[...e.humeurs, { code: 'auto', nom: 'Auto' }].map(h => { const b = el('button', { textContent: h.nom }); b.dataset.code = h.code; agir(b, 'humeur ' + h.code, () => h.code === 'auto' ? { auto: true } : { auto: false, humeur: h.code }); return b; }));
+  }
+  [...$('d-vis').children].forEach((b, i) => b.setAttribute('aria-pressed', i === e.visage));
+  [...$('d-hum').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.code === (e.auto ? 'auto' : e.humeur)));
+  $('d-rot').hidden = e.rotation == null; const r = ((e.rotation ?? 0) + 1) % 4; agir($('d-rot'), 'rotation ' + r, () => ({ rotation: r }));
+  const q = (e.rotation ?? 0) - dQuarts & 3; dQuarts += q === 3 ? -1 : q; $('d-cv').style.transform = 'rotate(' + dQuarts * 90 + 'deg)';
+  const nom = e.visages[e.visage], v = [...carte, ...mes, ...(base ?? [])].find(x => x.nom === nom); $('d-cv').hidden = !v;      // la carte ne dit que les noms : le dessin vient du site
+  if (v) { const a = d.vu === v ? acteurs.get($('d-cv')) : animer($('d-cv'), v); d.vu = v; const f = hcarte.find(h => h.code === e.humeur) ?? F.trouver(e.humeur) ?? F.HUMEURS[0]; if (a.humeur !== f) { a.humeur = f; a.jouee = null; if (calme) a.figer(f); } }
+}
+$('d-bouton').onclick = async () => {
+  if (direct) { fermerDirect(); return; } if (occupe) return dire('Un envoi est en cours.');
+  try { await ouvrirDirect(await navigator.serial.requestPort()); } catch {}
+};
+async function reprendreDirect(port) {                // apres un envoi : la carte redemarre, son port peut disparaitre un instant
+  for (let i = 0; i < 4 && !direct && !occupe; i++) { await new Promise(r => setTimeout(r, 1500)); if (!direct && !occupe) await ouvrirDirect(port); }
+}
+
 // envoi : par le cable ou par le wifi, un onglet chacun
 const ongletEnvoi = w => { $('t-usb').setAttribute('aria-pressed', !w); $('t-wifi').setAttribute('aria-pressed', w); $('p-usb').hidden = w; $('p-wifi').hidden = !w; ecrire('ongletEnvoi', w); };
 $('t-usb').onclick = () => ongletEnvoi(false); $('t-wifi').onclick = () => ongletEnvoi(true); ongletEnvoi(lire('ongletEnvoi', false));

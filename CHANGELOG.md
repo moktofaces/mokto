@@ -8,6 +8,8 @@
 - Après un refus (par vote ou par la modération), il faut une modification majeure pour soumettre à nouveau : au moins 30 % du dessin d'un visage, ou 3 réglages d'une humeur. Le nom, les couleurs et la coque ne comptent pas, et une copie est reconnue. Avant, un contenu refusé pouvait revenir au vote tel quel (table `refus`, `serveur/ressemblance.js`).
 - Signalement : les humeurs aussi, et un motif « Pseudo offensant ». Un modérateur peut refuser un pseudo : l'auteur en reçoit un neutre et ne peut plus reprendre l'ancien (tables `h_signalements` et `pseudos_refuses`). Une pastille sur le bouton compte montre aux modérateurs combien de créations signalées attendent.
 - Les visages signalés passent en premier dans la modération, et un visage signalé redevenu privé n'y apparaît plus.
+- Ma sélection : panneau « En direct ». La carte branchée en USB montre son visage, son humeur, sa vitesse et sa mémoire, et se commande depuis le site (visage, humeur, rotation). Il se met en pause pendant un envoi, puis reprend.
+- Le lien GitHub quitte le haut de page. Il reste dans le bloc « Mokto est open source » de l'accueil et en bas de page.
 
 ## 0.4.0, 24 décembre 2026
 
