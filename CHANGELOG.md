@@ -1,6 +1,6 @@
 # Ce qui change
 
-## 0.3.0, en cours
+## 0.3.0, 24 décembre 2026
 
 - Liaison USB en direct : la carte répond à des commandes (état, visage, humeur) et envoie sa vitesse et sa mémoire, sans couper le wifi (`docs/usb.md`, `outils/usb.ps1`). Firmware à reflasher.
 - Site en ligne sur moktofaces.com, base de données dans l'Union européenne, contact par e-mail dans la page légale. La page de test `proto-yeux` n'est pas publiée.
