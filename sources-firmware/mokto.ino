@@ -9,6 +9,7 @@
 #include <esp_partition.h>
 #include <nvs_flash.h>
 #include <esp_rom_crc.h>
+#include <lgfx/utility/lgfx_qrcode.h>
 #include "moteur.h"
 #include "moteur_js.h"                       // public/moteur.js compresse, genere par outils/moteur_js.mjs
 
@@ -200,7 +201,7 @@ const char PAGE[] PROGMEM = R"html(<!DOCTYPE html><html lang="fr"><meta charset=
 button,input{font:inherit;border:0;background:#fff8;color:inherit;border-radius:14px;padding:10px;min-height:44px}button.on{background:#1d1233;color:#fff}
 canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6px;background:#0002}#g canvas{max-width:120px}#grand{max-width:min(240px,60vw);margin-bottom:18px;box-shadow:0 0 0 8px #1d1233}
 .l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}</style>
-<main><h1 id="n">Mokto</h1><div id="v" class="l"></div><canvas id="grand"></canvas><div id="h" class="l"></div><div id="g"></div>
+<main><h1 id="n">Mokto</h1><div id="v" class="l"></div><canvas id="grand"></canvas><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button></div><div id="h" class="l"></div><div id="g"></div>
 <form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><p id="m"></p></main>
 <script src="/moteur.js?)html" VERSION R"html("></script><script>
 const $=i=>document.getElementById(i),dit=t=>$('m').textContent=t,pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -217,6 +218,7 @@ async function charge(){const l=e.visages.map((_,i)=>i).sort((a,b)=>(b==e.visage
 for(const i of l){for(let k=0;k<3&&!dessins[i];k++)try{const r=await fetch('/dessin?v='+i+'&c='+e.dessins);if(!r.ok)throw 0;dessins[i]=Mokto.deballer(await r.arrayBuffer());petits[i].charger(dessins[i]);petits[i].humeur=1;petits[i].t=performance.now();petits[i].pc+=petits[i].t;dessine(e)}catch{await pause(500)}await pause(120)}}
 let der=0;const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function anime(t){if(t-der>(calme?1000:40)){der=t;for(const a of[grand,...petits])if(a&&a.v){const r=a.cv.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)calme?a.figer(a.humeur):a.animer(t)}}requestAnimationFrame(anime)}requestAnimationFrame(anime);
+$('t').onclick=()=>lis('/set?r='+(e.rotation+1)%4).then(n=>{dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
 $('r').onsubmit=async v=>{v.preventDefault();const n=Mokto.nomCarte($('nom').value);if(!n)return dit('Utilise des lettres ou des chiffres.');if(n==e.nom)return dit('Il a déjà ce nom.');
 try{await lis('/set?nom='+n)}catch(x){return dit('Raté : '+x.message)}arret=1;const wifi=e.ip=='192.168.4.1';dit('Il redémarre…');await pause(5000);
 if(wifi)return dit('Reconnecte-toi au wifi « Mokto-'+n+' », puis recharge cette page.');
@@ -252,8 +254,62 @@ void texteJson(String &s, const char *t, int max) {
   s += '"';
 }
 
+// Sans wifi enregistre, la carte cree le sien. Son mot de passe est tire au sort une fois, puis garde : un flash complet en donne un autre.
+char reseau[32] = "", motWifi[9] = "";
+void choisirMotWifi() {                      // a appeler wifi allume : c'est lui qui rend esp_random vraiment imprevisible
+  static const char A[] = "abcdefghjkmnpqrstuvwxyz23456789";      // sans i, l, o, 0 ni 1, faciles a confondre
+  const String s = prefs.getString("motWifi", "");
+  if (s.length() == 8) { strcpy(motWifi, s.c_str()); return; }
+  for (int i = 0; i < 8; i++) motWifi[i] = A[esp_random() % (sizeof A - 1)];
+  motWifi[8] = 0; prefs.putString("motWifi", motWifi);
+}
+// Un QR code a viser avec le telephone, et la meme chose en clair. Points ronds, et un semis jaune jusqu'au bord de l'ecran :
+// assez clair pour que le lecteur l'ignore. Les trois reperes restent presque carres, sinon beaucoup de lecteurs ne les voient plus.
+void montrerCode(const char *lien, const char *gros, const char *petit) {
+  const uint16_t creme = tft.color888(0xFF, 0xF6, 0xDC), violet = tft.color888(0x21, 0x12, 0x3A), rouge = tft.color888(0xEE, 0x44, 0x38), jaune = tft.color888(0xFF, 0xCB, 0x2E);
+  static uint8_t t[128]; QRCode q; int ecc = 2;      // version 3, 29 cases : 52 lettres au plus, avec la meilleure correction possible
+  while (ecc >= 0 && lgfx_qrcode_initText(&q, t, 3, ecc, lien)) ecc--;
+  tft.startWrite(); tft.fillScreen(creme);
+  if (ecc >= 0) {
+    const int n = q.size, ox = N / 2 - n * 2, oy = 102 - n * 2;
+    for (int iy = -12; iy < n + 12; iy++) for (int ix = -16; ix < n + 16; ix++) {
+      const int x = ox + ix * 4, y = oy + iy * 4, dx = x + 2 - N / 2, dy = y + 2 - N / 2;
+      if (ix >= 0 && ix < n && iy >= 0 && iy < n) {
+        if ((ix < 7 || ix >= n - 7) && iy < 7 || ix < 7 && iy >= n - 7) continue;
+        if (lgfx_qrcode_getModule(&q, ix, iy)) { tft.fillRect(x + 1, y, 2, 4, violet); tft.fillRect(x, y + 1, 4, 2, violet); }
+      } else if ((ix < -2 || ix >= n + 2 || iy < -2 || iy >= n + 2) && y < 166 && dx * dx + dy * dy < 111 * 111 && ((ix * 7 + iy * 13 + ix * iy * 5) % 11 + 11) % 11 < 5) {
+        tft.fillRect(x, y + 1, 3, 1, jaune); tft.fillRect(x + 1, y, 1, 3, jaune);
+      }
+    }
+    for (int k = 0; k < 3; k++) {
+      const int x = ox + (k == 1 ? (n - 7) * 4 : 0), y = oy + (k == 2 ? (n - 7) * 4 : 0);
+      tft.fillRoundRect(x, y, 28, 28, 2, violet); tft.fillRoundRect(x + 4, y + 4, 20, 20, 1, creme); tft.fillRoundRect(x + 8, y + 8, 12, 12, 2, rouge);
+    }
+  }
+  ecrire(petit, 207); tft.setFont(&fonts::FreeSansBold12pt7b); tft.drawString(gros, N / 2, 183);
+  tft.fillArc(N / 2, N / 2, 116, 119, 0, 360, rouge);      // le temps qui reste : cet anneau se vide
+  tft.endWrite(); affiche = -1;
+}
+void ecouterUsb(); bool visite = false;      // visite : quelqu'un a ouvert la page, le code a fini son travail
+void patienter(uint32_t duree, bool entree) {        // le temps de viser ; entree : s'arrete des qu'un telephone a rejoint le wifi
+  float vide = 0;
+  for (uint32_t d = millis(), t; (t = millis() - d) < duree && !visite && !(entree && WiFi.softAPgetStationNum()); delay(5)) {
+    web.handleClient(); ecouterUsb();
+    const float a = 360.0f * t / duree; if (a - vide < 1) continue;
+    tft.fillArc(N / 2, N / 2, 115, 120, 270 + vide, 270 + a, tft.color888(0xFF, 0xF6, 0xDC)); vide = a;
+  }
+}
+
+// Le sens de l'image : celui de l'envoi, ou celui choisi depuis la page. Un envoi qui change le sens reprend la main.
+int rotation = 0;
+void lireRotation() {
+  const int r = pack->rotation & 3; if (prefs.getUChar("rotEnvoi", 255) != r) { prefs.putUChar("rotEnvoi", r); prefs.remove("rotation"); }
+  rotation = prefs.getUChar("rotation", r) & 3;
+}
+void tourner(int r) { r &= 3; if (r == rotation) return; rotation = r; visite = true; prefs.putUChar("rotation", r); tft.setRotation(r); affiche = -1; }
+
 String etat() {
-  String s = String("{\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"visages\":[";
+  String s = String("{\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"rotation\":" + String(rotation) + ",\"visages\":[";
   for (int i = 0; i < pack->nb; i++) {
     if (i) s += ',';
     texteJson(s, VISAGE(i).nom, 31);
@@ -283,6 +339,7 @@ void regler() {                              // /set?v=2&h=content, h=1, h=k7x2p
   }
   if (web.hasArg("v")) choisirVisage(web.arg("v").toInt());
   if (web.hasArg("h")) choisirHumeur(hu);
+  if (web.hasArg("r")) { const String r = web.arg("r"); if (r.length() != 1 || r[0] < '0' || r[0] > '3') { json(400, "{\"erreur\":\"rotation : 0 a 3\"}"); return; } tourner(r[0] - '0'); }
   if (web.hasArg("nom")) {
     char n[24]; nettoyerNom(web.arg("nom").c_str(), n);
     if (!n[0]) { json(400, "{\"erreur\":\"nom vide\"}"); return; }
@@ -305,10 +362,16 @@ void commandeUsb(char *l) {
   char *a = strchr(l, ' '); if (a) { *a++ = 0; while (*a == ' ') a++; } else a = l + strlen(l);
   const bool nombre = *a && strspn(a, "0123456789") == strlen(a) && strlen(a) < 7; const char *erreur = nullptr;
   if (!strcmp(l, "etat")) { direUsb("{\"type\":\"etat\"," + etat().substring(1)); return; }
+  if (!strcmp(l, "wifi")) {                  // seulement par le cable : /etat ne donne jamais le mot de passe
+    String s = String("{\"type\":\"wifi\",\"cree\":") + (motWifi[0] ? "true" : "false");
+    if (motWifi[0]) { s += ",\"reseau\":"; texteJson(s, reseau, 31); s += ",\"motDePasse\":"; texteJson(s, motWifi, 8); }
+    direUsb(s + "}"); return;
+  }
   if (!strcmp(l, "mesure")) {                // mesure 1000 : toutes les 1000 ms ; mesure 0 : arret
     if (*a && !nombre) erreur = "duree en millisecondes attendue";
     else { const int n = *a ? atoi(a) : 1000; periodeUsb = n ? constrain(n, 200, 60000) : 0; images = dureeRendu = renduMax = 0; debutMesure = millis(); }
   } else if (!strcmp(l, "visage")) { if (nombre && atoi(a) < pack->nb) choisirVisage(atoi(a)); else erreur = "visage inconnu"; }
+  else if (!strcmp(l, "rotation")) { if (nombre && atoi(a) < 4) tourner(atoi(a)); else erreur = "rotation : 0 a 3"; }
   else if (!strcmp(l, "humeur")) { const bool automatique = !strcmp(a, "auto"); const int h = automatique ? -1 : *a ? trouverHumeur(a) : -1; if (automatique || h >= 0) choisirHumeur(h); else erreur = "humeur inconnue"; }
   else erreur = "commande inconnue";
   String s = "{\"type\":\""; s += erreur ? "erreur" : "ok"; s += "\",\"commande\":"; texteJson(s, l, 20);
@@ -445,7 +508,7 @@ void setup() {
   if (moitie >= 0 && !erreurMemoire && prefs.getUChar("moitie", 0) != moitie) prefs.putUChar("moitie", moitie);
   if (moitie < 0) { while (true) { Serial.println("Mokto : aucun visage, reflashe depuis le site."); delay(2000); } }
   if (pack->bl != 255) { pinMode(pack->bl, OUTPUT); digitalWrite(pack->bl, HIGH); }
-  tft.regler(*pack); tft.init(); tft.setRotation(pack->rotation & 3); tft.setColorDepth(16);
+  tft.regler(*pack); tft.init(); lireRotation(); tft.setRotation(rotation); tft.setColorDepth(16);
   choisirNom();
   uint32_t bout = pack->humeurs && pack->humeurs < taillePack ? pack->humeurs : taillePack; empreinte = esp_rom_crc32_le(0, (const uint8_t *)pack, bout);
   logo(); ecrire(nom, 208); delay(1200);
@@ -463,17 +526,21 @@ void setup() {
     uint32_t d = millis();
     while (!(ok = WiFi.status() == WL_CONNECTED) && millis() - d < 15000) { moteur.animer(millis()); afficher(VISAGE(actuel), actuel); delay(5); }
   }
-  if (!ok) { WiFi.mode(WIFI_AP); char r[32]; snprintf(r, sizeof r, "Mokto-%s", nom); WiFi.softAP(r, "moktofaces"); if (petit) WiFi.setTxPower(WIFI_POWER_8_5dBm); }
+  if (!ok) { WiFi.mode(WIFI_AP); choisirMotWifi(); snprintf(reseau, sizeof reseau, "Mokto-%s", nom); WiFi.softAP(reseau, motWifi); if (petit) WiFi.setTxPower(WIFI_POWER_8_5dBm); }
   String ip = (ok ? WiFi.localIP() : WiFi.softAPIP()).toString();
   Serial.printf("%s.local %s\n", hote, ip.c_str());
-  logo(); ecrire(nom, 206); ecrire(ip.c_str(), 226); delay(2500);      // l'adresse a taper, le temps de la lire
+  if (ok) { logo(); ecrire(nom, 206); ecrire(ip.c_str(), 226); delay(2500); }      // l'adresse a taper, le temps de la lire
   if (MDNS.begin(hote)) { MDNS.setInstanceName(hote); MDNS.addService("mokto", "tcp", 80); MDNS.addService("http", "tcp", 80); }
-  web.on("/", [] { web.sendHeader("Cache-Control", "no-store"); web.send_P(200, "text/html; charset=utf-8", PAGE); });
+  web.on("/", [] { visite = true; web.sendHeader("Cache-Control", "no-store"); web.send_P(200, "text/html; charset=utf-8", PAGE); });
   web.on("/moteur.js", [] { web.sendHeader("Content-Encoding", "gzip"); web.sendHeader("Cache-Control", "max-age=31536000, immutable"); web.send_P(200, "text/javascript", (PGM_P)MOTEUR_JS, sizeof MOTEUR_JS); });
   web.on("/etat", envoyerEtat); web.on("/set", regler); web.on("/img", envoyerImage); web.on("/dessin", envoyerDessin); web.on("/humeurs", envoyerHumeurs); web.on("/voisins", envoyerVoisins);
   web.on("/envoi", HTTP_POST, finEnvoi, recevoir);
   const char *entetes[] = { "X-Mokto-Code", "X-Mokto-Crc", "X-Mokto-Taille" }; web.collectHeaders(entetes, 3);
   web.begin();
+  if (!ok) {                                 // d'abord rejoindre son wifi, 15 s ; puis, si quelqu'un est entre, ouvrir sa page
+    montrerCode((String("WIFI:T:WPA;S:") + reseau + ";P:" + motWifi + ";;").c_str(), motWifi, nom); patienter(15000, true);
+    if (WiFi.softAPgetStationNum() && !visite) { montrerCode((String("http://") + ip).c_str(), ip.c_str(), nom); patienter(10000, false); }
+  }
 }
 
 void loop() {

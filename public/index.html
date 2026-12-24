@@ -192,7 +192,7 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
  <ul><li>VCC va sur 3V3 et GND sur GND. C'est l'erreur qui peut abîmer l'écran.</li><li>Chaque fil est enfoncé jusqu'au bout.</li><li>Aucune soudure ne touche sa voisine, et rien en métal ne traîne sous la carte.</li></ul>
  <h3>4. Envoie ton premier visage</h3>
  <ol><li>Dans la <a href="#galerie">Galerie</a>, ajoute un ou plusieurs visages à ta sélection.</li><li>Branche la carte à l'ordinateur.</li><li>Dans <a href="#selection">Ma sélection</a>, donne-lui un nom. Tu peux aussi remplir ton wifi, en 2,4 GHz.</li><li>Clique sur « Envoyer sur ma carte » et choisis le port qui apparaît, souvent « USB JTAG/serial ».</li><li>Attends le message de fin sans débrancher. Le visage s'anime. Sinon, appuie une fois sur RESET.</li></ol>
- <p>Sans wifi enregistré, ton Mokto crée le sien : rejoins « Mokto-… » depuis ton téléphone, avec le mot de passe <b>moktofaces</b>, puis ouvre http://192.168.4.1 pour changer de visage.</p>
+ <p>Sans wifi enregistré, ton Mokto crée le sien, avec son propre mot de passe. Au démarrage, son écran montre un QR code pendant 15 secondes : <b>vise-le avec l'appareil photo de ton téléphone</b> pour rejoindre le wifi « Mokto-… ». Un deuxième code ouvre alors sa page, http://192.168.4.1, pour changer de visage. Le mot de passe est aussi écrit sous le code. Trop tard ? Appuie sur RESET pour le revoir.</p>
  <h3>5. Mets-le dans sa coque</h3>
  <p>Fais-le seulement quand tout marche. Les coques à imprimer sont dans l'<a href="coques/">atelier 3D</a>.</p>
  <ul><li>Imprime d'abord la <b>jauge</b> et les <b>clips</b> pour vérifier la taille de ton écran : elle varie selon les vendeurs.</li><li>Fixe l'écran, puis glisse la carte dans ses rails. Plie les fils sans forcer.</li><li>Rebranche et vérifie l'image avant de fermer.</li></ul>
@@ -200,8 +200,9 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
  <div class="bloc">
   <details><summary>La carte n'apparaît pas dans la liste</summary><p>Essaie un autre câble, puis un autre port USB. Sinon, maintiens le bouton BOOT pendant que tu branches la carte. Ferme aussi les autres programmes qui l'utilisent, comme l'IDE Arduino.</p></details>
   <details><summary>L'envoi réussit, mais l'écran reste noir</summary><p>Débranche, puis revérifie les fils un par un, surtout SCL, SDA, DC et CS. Si ton écran a une broche BL, relie-la au 3V3. Vérifie aussi le modèle choisi dans « Réglages de la carte ».</p></details>
+  <details><summary>Mon téléphone refuse le mot de passe du Mokto</summary><p>Un envoi complet lui donne un nouveau mot de passe. Dans les réglages wifi du téléphone, oublie le réseau « Mokto-… », puis vise de nouveau le code au démarrage.</p></details>
   <details><summary>Les couleurs sont en négatif</summary><p>Dans « Réglages de la carte », change « Inverser les couleurs », puis renvoie.</p></details>
-  <details><summary>L'image est de travers</summary><p>Dans « Réglages de la carte », change « Tourner l'image », puis renvoie.</p></details>
+  <details><summary>L'image est de travers</summary><p>Dans « Réglages de la carte », change « Tourner l'image », puis renvoie. Si ta carte est déjà prête, le bouton « Tourner l'image » de sa page, sur ton téléphone, le fait tout de suite.</p></details>
   <details><summary>L'image saute ou se coupe</summary><p>Un fil est mal enfoncé ou trop long. Remets-les un par un, en commençant par GND et SCL.</p></details>
   <details><summary>La carte ou l'écran chauffe beaucoup, ou sent le brûlé</summary><p>Débranche tout de suite. Cherche deux soudures qui se touchent, ou VCC et GND inversés, avant de rebrancher.</p></details>
  </div>

@@ -6,14 +6,15 @@
 #   powershell -ExecutionPolicy Bypass -File outils/carte.ps1 -Nom bureau -Reset     renomme, relit, redemarre par USB, relit
 #   powershell -ExecutionPolicy Bypass -File outils/carte.ps1 -Requetes '/set?v=1,/set?v=2&h=dodo'     vitesse de chaque reglage
 #
+# -MotDePasse : celui du wifi de la carte ; sinon il est lu par USB.
 # -Carte salon : choisit la carte s'il y en a plusieurs. -Journal : fichier du resultat. -Delai : secondes avant la coupure.
 # Garder ce fichier en ASCII : PowerShell 5.1 lit mal les accents sans BOM.
 param(
   [string]$Nom, [string[]]$Requetes = @(), [switch]$Reset, [switch]$Verif,
-  [string]$Carte, [string]$Journal = "$env:TEMP\mokto-carte.txt", [int]$Delai = 0
+  [string]$Carte, [string]$Journal = "$env:TEMP\mokto-carte.txt", [int]$Delai = 0, [string]$MotDePasse
 )
 [Console]::OutputEncoding = [Text.Encoding]::UTF8      # netsh ecrit en UTF-8 : sans cela, rien n'est reconnu dans une fenetre a part
-$MDP = 'moktofaces'; $PROFIL = 'mokto-test'; $URL = 'http://192.168.4.1'; $SECOURS = 420
+$MDP = $MotDePasse; $PROFIL = 'mokto-test'; $URL = 'http://192.168.4.1'; $SECOURS = 420
 
 Add-Type -Namespace Mokto -Name Wlan -MemberDefinition @'
 [DllImport("wlanapi.dll")] public static extern uint WlanOpenHandle(uint v, IntPtr r, out uint n, out IntPtr h);
@@ -88,6 +89,11 @@ try {
   for ($i = 0; $i -lt 10 -and ($i -lt 2 -or !$vus.Count); $i++) { $vus = @(@($vus) + @(Get-Mokto) | Select-Object -Unique) }
   Dire "carte wifi : $($wifi.Name) ; retour prevu sur : $maison ; USB : $port ; cartes vues : $($vus -join ', ')"
   if ($Verif) { return }
+  if (!$MDP -and $port) {                      # chaque carte a son mot de passe : on le demande par le cable
+    for ($i = 0; $i -lt 3 -and !$l; $i++) { $l = powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\usb.ps1" -Commandes wifi -Port $port | Where-Object { $_ -match '^\{"type":"wifi"' } | Select-Object -Last 1 }      # une reponse USB se perd parfois
+    if ($l) { $MDP = ($l | ConvertFrom-Json).motDePasse }
+  }
+  if (!$MDP) { $MDP = 'moktofaces' }           # firmware d'avant la 0.4
   if ($Carte) { $vus = @($vus | Where-Object { $_ -eq "Mokto-$Carte" }) }
   if ($vus.Count -ne 1) { throw "il faut une seule carte, $($vus.Count) trouvee(s) : preciser -Carte NOM" }
   if ($Reset -and !$port) { throw 'carte absente en USB, -Reset impossible' }

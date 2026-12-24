@@ -998,9 +998,21 @@ function majSerie() { majNom(); $('f-serie').disabled = !moi || !usb; if (!moi) 
 function majNom() { const n = F.nomCarte($('f-hote').value), s = serie(); $('f-hote').disabled = s; $('nom-info').textContent = s ? 'En série, chaque carte garde son nom ou en reçoit un automatique, affiché à la fin.' : n ? 'Adresse : http://mokto-' + n + '.local' : 'Utile si tu as plusieurs cartes. Vide : nom automatique.'; }
 $('f-hote').oninput = majNom;
 $('f-serie').onchange = () => { faits = rates = 0; majSerie(); };
+// le wifi que la carte cree a son propre mot de passe : on le lui demande par le cable, juste apres l'envoi (commande « wifi », docs/usb.md)
+async function lireWifi(port) {
+  let r, w, t1, t2; const code = new TextEncoder(), lis = new TextDecoder(); let reste = '';
+  try {
+    await port.open({ baudRate: 115200 }); await port.setSignals({ dataTerminalReady: false, requestToSend: false }).catch(() => {});
+    r = port.readable.getReader(); w = port.writable.getWriter(); const dem = () => w.write(code.encode('\nwifi\n')).catch(() => {}); t1 = setInterval(dem, 1000); t2 = setTimeout(() => r.cancel().catch(() => {}), 12000);
+    for (;;) {
+      const { value, done } = await r.read(); if (done) return null; const l = (reste + lis.decode(value, { stream: true })).split('\n'); reste = l.pop().slice(-500);
+      for (const x of l) { let d; try { d = JSON.parse(x); } catch { continue; } if (d?.type === 'wifi') return d; if (d?.type === 'erreur' && d.commande === 'wifi') return { ancien: true }; }
+    }
+  } catch { return null; } finally { clearInterval(t1); clearTimeout(t2); try { await r?.cancel(); r?.releaseLock(); } catch {} try { w?.releaseLock(); } catch {} try { await port.close(); } catch {} }
+}
 async function flasher(port) {
   if (occupe || !carte.length) return;
-  const j = $('jour'), log = s => { j.hidden = false; j.textContent += s + '\n'; j.scrollTop = 1e6; }; let tr;
+  const j = $('jour'), log = s => { j.hidden = false; j.textContent += s + '\n'; j.scrollTop = 1e6; }; let tr, sonWifi = '';
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]]));
   if ([c.sclk, c.mosi, c.dc].includes(255)) return dire('SCL, SDA et DC sont obligatoires.');
   const code = $('f-code').value.trim(); if (code && !CODE.test(code)) return dire('Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.');
@@ -1020,9 +1032,13 @@ async function flasher(port) {
     await ch.writeFlash({ fileArray: fichiers, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true, reportProgress: (i, w, t) => { $('prog').value = ((i ? fichiers[0].data.length : 0) + w / t * fichiers[i].data.length) / total; } });
     await ch.after('hard_reset'); if (choisi) { noms[mac] = choisi; ecrire('noms', noms); }
     ecrire('codeWifi', code); if (code && !serie()) { $('w-adr').value = ($('f-ssid').value ? nom + '.local' : '192.168.4.1'); ecrire('adresseWifi', $('w-adr').value); } log('Terminé : ' + nom + '. Si rien ne s\'affiche, appuie sur RESET.'); faits++;
-    dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Rejoins le wifi « ' + nom.replace('m', 'M') + ' » (mot de passe : moktofaces), puis ouvre http://192.168.4.1.');
+    dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Je demande son mot de passe wifi à la carte…'); if (!serie() && !$('f-ssid').value) sonWifi = nom.replace('m', 'M');
   } catch (x) { if (x?.name !== 'NotFoundError') { rates++; log('Erreur : ' + (x?.message || x)); dire(x?.nom ? 'Ce nom est déjà pris par une autre de tes cartes.' : 'L\'envoi a échoué, détail sous le bouton. Essaie en maintenant BOOT pendant le branchement.'); } }
   try { await tr?.disconnect(); } catch {}
+  if (sonWifi) {
+    const w = await lireWifi(port), m = w?.motDePasse ? 'mot de passe : ' + w.motDePasse : w?.ancien ? 'mot de passe : moktofaces' : 'mot de passe affiché sur son écran au démarrage';
+    log('Son wifi : ' + (w?.reseau ?? sonWifi) + ', ' + m); dire('C\'est envoyé. Vise le code sur son écran avec ton téléphone, ou rejoins le wifi « ' + (w?.reseau ?? sonWifi) + ' » (' + m + '), puis ouvre http://192.168.4.1.');
+  }
   occupe = false; fini = Date.now(); majFlash(); majSerie();
 }
 let fini = 0;
