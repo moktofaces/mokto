@@ -1122,7 +1122,7 @@ $('v-code').onclick = () => { $('r-texte').value = JSON.stringify(Recette.ecrire
 $('r-texte').value = lire('recette', '');
 
 // ---------- pages ----------
-const PAGES = ['galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'legal'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer' };
+const PAGES = ['galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'legal', 'montage'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer', montage: 'selection' };
 function page() {
   const h = location.hash.slice(1); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
   const p = PAGES.includes(h) ? h : 'galerie'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
