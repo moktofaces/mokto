@@ -1,5 +1,11 @@
 # Ce qui change
 
+## 0.4.0, en cours
+
+- Wifi du Mokto : chaque carte a son propre mot de passe, tiré au sort, à la place de « moktofaces ». Au démarrage, l'écran montre « 1. Wifi », un QR code rouge à viser avec le téléphone pour rejoindre son wifi, puis « 2. Ouvrir », un code bleu-vert qui ouvre sa page. Le deuxième apparaît dès qu'un téléphone se connecte, jusqu'à trois minutes après le démarrage. Un anneau autour de l'écran montre le temps qui reste. Le site affiche aussi le mot de passe après l'envoi par USB (commande `wifi`, `docs/usb.md`). Firmware à reflasher : une carte garde l'ancien mot de passe jusqu'à son prochain envoi complet.
+- Page du Mokto : « Tourner l'image » fait pivoter l'écran par quarts de tour, sans reflasher (`/set?r=1`, commande USB `rotation`). Le grand visage de la page tourne avec lui. La carte garde ce choix.
+- Ma sélection : « Envoi rapide » a son bouton en haut du bloc d'envoi, au lieu d'une case dans les réglages. Il change les visages et les humeurs, et la carte garde maintenant son nom, son wifi, son câblage et sa rotation.
+
 ## 0.3.0, 24 décembre 2026
 
 - Liaison USB en direct : la carte répond à des commandes (état, visage, humeur) et envoie sa vitesse et sa mémoire, sans couper le wifi (`docs/usb.md`, `outils/usb.ps1`). Firmware à reflasher.

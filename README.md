@@ -66,6 +66,7 @@ La page de chaque Mokto liste les autres du même réseau.
     http://mokto-salon.local/set?v=2     visage numéro 2 (le premier est 0)
     http://mokto-salon.local/set?h=content   humeur, par son nom, son numéro ou son code ; auto pour qu'elle change seule
     http://mokto-salon.local/set?h=k7x2p9&sinon=content   humeur de secours si la carte ne connaît pas le code
+    http://mokto-salon.local/set?r=1     tourne l'image, en quarts de tour (0 à 3)
     http://mokto-salon.local/etat        état en JSON, avec la vitesse (ips = images par seconde, demarrages = nombre d'allumages, memoireReglages = 0 si tout va bien)
     http://mokto-salon.local/voisins   les autres Mokto du réseau
     http://mokto-salon.local/set?nom=bureau   changer de nom, la carte redémarre
