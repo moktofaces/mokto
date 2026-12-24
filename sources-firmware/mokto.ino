@@ -41,6 +41,7 @@ int actuel = 0;
 bool autoHumeur = true;
 uint32_t prochHumeur = 8000;
 uint32_t images = 0, debutMesure = 0, dureeRendu = 0; float ips = 0, msImage = 0;   // vitesse, visible dans /etat
+uint32_t renduMax = 0, periodeUsb = 0; float msMax = 0;      // image la plus lente ; periodeUsb : mesures envoyees par USB, 0 = arret
 
 char nom[24] = "", hote[32] = "mokto";        // nom : "salon" ; hote : "mokto-salon"
 String voisins = "[]";                       // les autres Mokto du reseau, en JSON
@@ -251,7 +252,7 @@ void texteJson(String &s, const char *t, int max) {
   s += '"';
 }
 
-void envoyerEtat() {
+String etat() {
   String s = String("{\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"visages\":[";
   for (int i = 0; i < pack->nb; i++) {
     if (i) s += ',';
@@ -263,7 +264,15 @@ void envoyerEtat() {
     if (i) s += ',';
     s += "{\"code\":"; texteJson(s, h.code, 15); s += ",\"nom\":"; texteJson(s, h.nom, 23); s += ",\"num\":"; s += h.num == 255 ? "null" : String(h.num); s += '}';
   }
-  json(200, s + "]}");
+  return s + "]}";
+}
+void envoyerEtat() { json(200, etat()); }
+
+void choisirVisage(int v) { if (v >= 0 && v < pack->nb && v != actuel) { actuel = v; prefs.putInt("visage", v); } }
+void choisirHumeur(int hu) {                 // -1 : automatique
+  autoHumeur = hu < 0; if (!autoHumeur) moteur.humeur = hu;
+  prochHumeur = millis() + 5000;
+  const char *c = autoHumeur ? "auto" : moteur.fiche().code; if (prefs.getString("humeur", "auto") != c) prefs.putString("humeur", c);
 }
 
 void regler() {                              // /set?v=2&h=content, h=1, h=k7x2p9 ou h=auto ; sinon=content : a la place, si h est inconnue
@@ -272,16 +281,8 @@ void regler() {                              // /set?v=2&h=content, h=1, h=k7x2p
     hu = trouverHumeur(web.arg("h").c_str()); if (hu < 0 && web.hasArg("sinon")) hu = trouverHumeur(web.arg("sinon").c_str());
     if (hu < 0) { json(404, "{\"erreur\":\"humeur inconnue\"}"); return; }
   }
-  if (web.hasArg("v")) {
-    int v = web.arg("v").toInt();
-    if (v >= 0 && v < pack->nb && v != actuel) { actuel = v; prefs.putInt("visage", v); }
-  }
-  if (web.hasArg("h")) {
-    autoHumeur = automatique;
-    if (!autoHumeur) moteur.humeur = hu;
-    prochHumeur = millis() + 5000;
-    const char *c = autoHumeur ? "auto" : moteur.fiche().code; if (prefs.getString("humeur", "auto") != c) prefs.putString("humeur", c);
-  }
+  if (web.hasArg("v")) choisirVisage(web.arg("v").toInt());
+  if (web.hasArg("h")) choisirHumeur(hu);
   if (web.hasArg("nom")) {
     char n[24]; nettoyerNom(web.arg("nom").c_str(), n);
     if (!n[0]) { json(400, "{\"erreur\":\"nom vide\"}"); return; }
@@ -292,6 +293,36 @@ void regler() {                              // /set?v=2&h=content, h=1, h=k7x2p
     }
   }
   envoyerEtat();
+}
+
+// Liaison USB (docs/usb.md) : une commande par ligne, une reponse JSON par ligne. Personne n'ecoute : rien n'attend.
+void direUsb(const String &s) { Serial.print(s + "\n"); }
+void mesureUsb() {
+  String s = String("{\"type\":\"mesure\",\"t\":") + millis() + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"msMax\":" + String(msMax, 1) + ",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"memoireMin\":" + String(ESP.getMinFreeHeap()) + "}";
+  if (Serial.availableForWrite() > (int)s.length()) direUsb(s);      // tampon plein : cette mesure est sautee
+}
+void commandeUsb(char *l) {
+  char *a = strchr(l, ' '); if (a) { *a++ = 0; while (*a == ' ') a++; } else a = l + strlen(l);
+  const bool nombre = *a && strspn(a, "0123456789") == strlen(a) && strlen(a) < 7; const char *erreur = nullptr;
+  if (!strcmp(l, "etat")) { direUsb("{\"type\":\"etat\"," + etat().substring(1)); return; }
+  if (!strcmp(l, "mesure")) {                // mesure 1000 : toutes les 1000 ms ; mesure 0 : arret
+    if (*a && !nombre) erreur = "duree en millisecondes attendue";
+    else { const int n = *a ? atoi(a) : 1000; periodeUsb = n ? constrain(n, 200, 60000) : 0; images = dureeRendu = renduMax = 0; debutMesure = millis(); }
+  } else if (!strcmp(l, "visage")) { if (nombre && atoi(a) < pack->nb) choisirVisage(atoi(a)); else erreur = "visage inconnu"; }
+  else if (!strcmp(l, "humeur")) { const bool automatique = !strcmp(a, "auto"); const int h = automatique ? -1 : *a ? trouverHumeur(a) : -1; if (automatique || h >= 0) choisirHumeur(h); else erreur = "humeur inconnue"; }
+  else erreur = "commande inconnue";
+  String s = "{\"type\":\""; s += erreur ? "erreur" : "ok"; s += "\",\"commande\":"; texteJson(s, l, 20);
+  if (erreur) { s += ",\"erreur\":"; texteJson(s, erreur, 60); }
+  direUsb(s + "}");
+}
+void ecouterUsb() {
+  static char l[64]; static uint8_t n = 0; static bool trop = false;
+  for (int k = 0; k < 256 && Serial.available(); k++) {
+    const char c = Serial.read();
+    if (c != '\n' && c != '\r') { if (n < sizeof l - 1) l[n++] = c; else trop = true; continue; }
+    l[n] = 0; if (trop) direUsb("{\"type\":\"erreur\",\"erreur\":\"ligne trop longue\"}"); else if (n) commandeUsb(l);
+    n = 0; trop = false;
+  }
 }
 
 void envoyerDessin() {                       // un visage complet, pour que la page l'anime
@@ -405,7 +436,10 @@ void envoyerImage() {                        // vignette en BMP
 }
 
 void setup() {
-  Serial.begin(115200);
+  Serial.setTxBufferSize(4096); Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+  Serial.setTxTimeoutMs(20);                 // cable debranche ou port ferme : on n'attend pas
+#endif
   ouvrirMemoire();                           // avant les visages : elle dit quelle moitie lire
   if (ouvrirVisages()) { const int m = choisirMoitie(); moitie = chargerPack(m) ? m : chargerPack(1 - m) ? 1 - m : -1; } else moitie = -1;
   if (moitie >= 0 && !erreurMemoire && prefs.getUChar("moitie", 0) != moitie) prefs.putUChar("moitie", moitie);
@@ -443,7 +477,7 @@ void setup() {
 }
 
 void loop() {
-  web.handleClient(); chercherVoisins();
+  web.handleClient(); chercherVoisins(); ecouterUsb();
   uint32_t m = millis();
   if (redemarrage && (int32_t)(m - redemarrage) > 0) ESP.restart();
   if (autoHumeur && (int32_t)(m - prochHumeur) > 0) {
@@ -454,7 +488,10 @@ void loop() {
   }
   uint32_t u = micros();
   moteur.animer(m); afficher(VISAGE(actuel), actuel);
-  dureeRendu += micros() - u; images++;
-  if (m - debutMesure >= 2000) { ips = images * 1000.0f / (m - debutMesure); msImage = dureeRendu / 1000.0f / images; images = dureeRendu = 0; debutMesure = m; }
+  u = micros() - u; dureeRendu += u; renduMax = max(renduMax, u); images++;
+  if (m - debutMesure >= (periodeUsb ? periodeUsb : 2000)) {
+    ips = images * 1000.0f / (m - debutMesure); msImage = dureeRendu / 1000.0f / images; msMax = renduMax / 1000.0f;
+    images = dureeRendu = renduMax = 0; debutMesure = m; if (periodeUsb) mesureUsb();
+  }
   delay(1);
 }

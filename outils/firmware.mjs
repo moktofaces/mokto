@@ -19,7 +19,7 @@ const CLIS = {
   'linux-x64': ['Linux_64bit.tar.gz', '376428d7d45be640c00812a71612e1742edc2f5f9ee3742a2d6da7870e079588'],
   'darwin-x64': ['macOS_64bit.tar.gz', 'a0ca73f7e599d33a532fb2b1f8af9260541d990a684988bf8208abb42be83ced'],
   'darwin-arm64': ['macOS_ARM64.tar.gz', '723f8ddaf4875e87a20380c88c15ff9d55916c3c80cb432f1f980ea32cec2341'] };
-const PUCES = { c3: ['esp32c3', 'FlashMode=dio,PartitionScheme=custom'], s3: ['esp32s3', 'FlashMode=dio,PartitionScheme=custom'], c6: ['esp32c6', 'FlashMode=dio,PartitionScheme=custom'], esp32: ['esp32', 'FlashMode=dio,FlashFreq=40,PartitionScheme=custom'] };
+const PUCES = { c3: ['esp32c3', 'FlashMode=dio,CDCOnBoot=cdc,PartitionScheme=custom'], s3: ['esp32s3', 'FlashMode=dio,CDCOnBoot=cdc,PartitionScheme=custom'], c6: ['esp32c6', 'FlashMode=dio,CDCOnBoot=cdc,PartitionScheme=custom'], esp32: ['esp32', 'FlashMode=dio,FlashFreq=40,PartitionScheme=custom'] };
 const INDEX = `https://github.com/espressif/arduino-esp32/releases/download/${COEUR}/package_esp32_index.json`;
 const finir = m => { console.error('\n' + m + '\n'); process.exit(1); };
 const windows = platform() === 'win32', cli = join(O, windows ? 'arduino-cli.exe' : 'arduino-cli');
