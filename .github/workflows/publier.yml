@@ -1,0 +1,39 @@
+# Une étiquette vX.Y.Z posée sur main met cette version en ligne. Un simple envoi sur main ne publie rien.
+name: Publier
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: read
+concurrency:
+  group: publier
+  cancel-in-progress: false
+jobs:
+  publier:
+    if: github.repository == 'moktofaces/mokto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: L'étiquette est bien sur main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run verifier -- "$GITHUB_REF_NAME"
+      - run: npx wrangler deploy --dry-run
+      - name: Tables, puis site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npm run base -- --yes
+          npm run publier
+      - name: Le site répond
+        run: |
+          sleep 60
+          for p in / /app.js /api/galerie; do curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -o /dev/null "https://moktofaces.com$p"; done

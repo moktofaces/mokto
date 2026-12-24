@@ -49,6 +49,8 @@ Sur Cloudflare, avec les comptes :
 4. Crée une clé sur resend.com, valide ton domaine, puis `npx wrangler secret put RESEND_KEY`. Même commande pour `ADMIN`, l'e-mail du compte administrateur
 5. `npm run publier`
 
+Ensuite, une version se publie toute seule : mets le numéro dans `VERSION` et `package.json`, complète `CHANGELOG.md`, lance `npm run firmware -- tout` puis `npm run verifier`, et pose l'étiquette `vX.Y.Z` sur `main`. GitHub contrôle, met à jour les tables et publie (`.github/workflows/publier.yml`). Il lui faut deux secrets : `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
+
 ## Compiler le firmware
 
     npm run firmware            pour le C3 SuperMini
