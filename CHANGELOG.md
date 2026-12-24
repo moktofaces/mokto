@@ -7,6 +7,7 @@
 - Publication automatique : une étiquette `vX.Y.Z` sur `main` met le site à jour, après des contrôles (`npm run verifier`). Les pull requests passent les mêmes contrôles, sans rien publier.
 - Page « Monter ton Mokto » (`#montage`) : pièces, schéma de câblage de la C3 SuperMini, premier envoi, mise en coque et pannes courantes.
 - Le logo Mokto, en haut de page, ramène à la galerie.
+- Bannière d'accueil : « Dessiner mon visage » devient le bouton principal, et la première étape dit qu'on peut choisir un visage ou dessiner le sien.
 
 ## 0.2.0, 23 décembre 2026
 

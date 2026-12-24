@@ -1,5 +1,5 @@
 // Appli hors ligne : reseau d'abord, copie locale sinon. Les firmwares sont gardes pour flasher sans internet.
-const CACHE = 'mokto-71';
+const CACHE = 'mokto-72';
 const FICHIERS = ['./', 'app.js', 'moteur.js', 'yeux/calques.js', 'yeux/modeles.js', 'yeux/dessin.js', 'yeux/pont.js', 'recette.js', 'esptool.js', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'galerie/base.json', 'polices/pixelify-sans-latin-600-normal.woff2', 'polices/dm-sans-latin-400-normal.woff2', 'polices/dm-sans-latin-600-normal.woff2', 'firmware/esp32.bin', 'firmware/esp32s3.bin', 'firmware/esp32c3.bin', 'firmware/esp32c6.bin', 'coques/', 'coques/atelier.js', 'coques/travail.js', 'coques/noyau.json', 'coques/manifold.js', 'coques/manifold.wasm', 'coques/three.min.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('mokto-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
