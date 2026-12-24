@@ -207,9 +207,9 @@ canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6
 const $=i=>document.getElementById(i),dit=t=>$('m').textContent=t,pause=ms=>new Promise(r=>setTimeout(r,ms));
 const lis=async u=>{const r=await fetch(u,{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.erreur);return j};
 const go=q=>lis('/set?'+q).then(e=>{dit('');dessine(e)}).catch(x=>dit('Raté : '+x.message));
-let e,dessins=[],petits=[],montre=-1;const grand=new Mokto.Acteur($('grand'));
+let e,dessins=[],petits=[],montre=-1,quarts=0;const grand=new Mokto.Acteur($('grand'));
 let fiches=[];const fiche=c=>fiches.find(f=>f.code==c)||Mokto.trouver(c)||Mokto.HUMEURS[0];
-function dessine(n){e=n;$('n').textContent=document.title='mokto-'+e.nom;
+function dessine(n){e=n;const d=(e.rotation-quarts)&3;quarts+=d==3?-1:d;$('grand').style.transform='rotate('+quarts*90+'deg)';$('n').textContent=document.title='mokto-'+e.nom;
 $('h').replaceChildren(...[...e.humeurs,{code:'auto',nom:'Auto'}].map(m=>{const b=document.createElement('button');b.textContent=m.nom;b.className=m.code==(e.auto?'auto':e.humeur)?'on':'';b.onclick=()=>go('h='+m.code);return b}));
 if(!petits.length)$('g').replaceChildren(...e.visages.map((n,i)=>{const b=document.createElement('button'),c=document.createElement('canvas');petits[i]=new Mokto.Acteur(c);b.append(c,n);b.onclick=()=>go('v='+i);return b}));
 [...$('g').children].forEach((b,i)=>b.className=i==e.visage?'on':'');
@@ -218,7 +218,7 @@ async function charge(){const l=e.visages.map((_,i)=>i).sort((a,b)=>(b==e.visage
 for(const i of l){for(let k=0;k<3&&!dessins[i];k++)try{const r=await fetch('/dessin?v='+i+'&c='+e.dessins);if(!r.ok)throw 0;dessins[i]=Mokto.deballer(await r.arrayBuffer());petits[i].charger(dessins[i]);petits[i].humeur=1;petits[i].t=performance.now();petits[i].pc+=petits[i].t;dessine(e)}catch{await pause(500)}await pause(120)}}
 let der=0;const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function anime(t){if(t-der>(calme?1000:40)){der=t;for(const a of[grand,...petits])if(a&&a.v){const r=a.cv.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)calme?a.figer(a.humeur):a.animer(t)}}requestAnimationFrame(anime)}requestAnimationFrame(anime);
-$('t').onclick=()=>lis('/set?r='+(e.rotation+1)%4).then(n=>{dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
+$('t').onclick=()=>lis('/set?r='+(e.rotation+1)%4).then(n=>{if(!calme)$('grand').style.transition='transform .3s';dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
 $('r').onsubmit=async v=>{v.preventDefault();const n=Mokto.nomCarte($('nom').value);if(!n)return dit('Utilise des lettres ou des chiffres.');if(n==e.nom)return dit('Il a déjà ce nom.');
 try{await lis('/set?nom='+n)}catch(x){return dit('Raté : '+x.message)}arret=1;const wifi=e.ip=='192.168.4.1';dit('Il redémarre…');await pause(5000);
 if(wifi)return dit('Reconnecte-toi au wifi « Mokto-'+n+' », puis recharge cette page.');

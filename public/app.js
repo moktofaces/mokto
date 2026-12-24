@@ -989,7 +989,7 @@ function humeurAuHasard() {
 $('as-prec').onclick = () => { asI = (asI - 1 + carte.length) % carte.length; majApercu(); }; $('as-suiv').onclick = () => { asI = (asI + 1) % carte.length; majApercu(); };
 const heberge = !!window.claude?.use, usb = 'serial' in navigator && !heberge;
 function majFlash() {
-  $('flash').disabled = !usb || !carte.length; if (wifiPret) majWifi();
+  $('flash').disabled = $('rapide').disabled = occupe || !usb || !carte.length; if (wifiPret) majWifi();
   $('dispo').textContent = heberge ? "Cette version en ligne sert à dessiner et partager. L'envoi par USB marche depuis la version installée sur ton propre site, avec Chrome ou Edge sur ordinateur." : !usb ? 'L\'envoi par USB demande Chrome ou Edge sur ordinateur, et une adresse en https.' : carte.length ? carte.length + (carte.length > 1 ? ' visages prêts. ' : ' visage prêt. ') + 'Branche ta carte avec un câble USB qui transmet les données (pas un câble de charge seule), touche le bouton, puis choisis ta carte dans la fenêtre.' : "Choisis d'abord au moins un personnage.";
 }
 let occupe = false, faits = 0, rates = 0;
@@ -1010,30 +1010,33 @@ async function lireWifi(port) {
     }
   } catch { return null; } finally { clearInterval(t1); clearTimeout(t2); try { await r?.cancel(); r?.releaseLock(); } catch {} try { w?.releaseLock(); } catch {} try { await port.close(); } catch {} }
 }
-async function flasher(port) {
-  if (occupe || !carte.length) return;
+let dernierRapide = false;                            // en serie, la carte suivante part de la meme facon
+async function flasher(port, rapide = dernierRapide) {      // rapide : les visages et les humeurs seulement, la carte garde ses reglages
+  if (occupe || !carte.length) return; dernierRapide = rapide;
   const j = $('jour'), log = s => { j.hidden = false; j.textContent += s + '\n'; j.scrollTop = 1e6; }; let tr, sonWifi = '';
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]]));
-  if ([c.sclk, c.mosi, c.dc].includes(255)) return dire('SCL, SDA et DC sont obligatoires.');
+  if (!rapide && [c.sclk, c.mosi, c.dc].includes(255)) return dire('SCL, SDA et DC sont obligatoires.');
   const code = $('f-code').value.trim(); if (code && !CODE.test(code)) return dire('Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.');
-  occupe = true; j.textContent = ''; $('flash').disabled = true; $('prog').value = 0;
+  $(rapide ? 'rapide' : 'flash').after($('prog'), j); occupe = true; j.textContent = ''; $('flash').disabled = $('rapide').disabled = true; $('prog').value = 0;
   try {
     port ??= await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js');
     tr = new Transport(port, false);
     const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine: log, write() {} } });
     await ch.main(); const vu = NOMP[ch.chip.CHIP_NAME];
-    if (vu !== MODELES[cfg.modele][1]) throw new Error('puce détectée : ' + ch.chip.CHIP_NAME + (vu ? '. Choisis le bon modèle dans « Câblage » puis vérifie les broches' : '. Elle n\'est pas encore prise en charge'));
-    const mac = String(await ch.chip.readMac(ch)).toLowerCase(), voulu = serie() ? '' : F.nomCarte($('f-hote').value), noms = lire('noms', {}), pris = Object.keys(noms).find(m => m !== mac && noms[m] === voulu);
+    if (!rapide && vu !== MODELES[cfg.modele][1]) throw new Error('puce détectée : ' + ch.chip.CHIP_NAME + (vu ? '. Choisis le bon modèle dans « Câblage » puis vérifie les broches' : '. Elle n\'est pas encore prise en charge'));
+    const mac = String(await ch.chip.readMac(ch)).toLowerCase(), voulu = serie() || rapide ? '' : F.nomCarte($('f-hote').value), noms = lire('noms', {}), pris = Object.keys(noms).find(m => m !== mac && noms[m] === voulu);
     if (voulu && pris) { const autre = new Error('le nom « ' + voulu + ' » est déjà pris par une autre de tes cartes. Choisis-en un autre'); autre.nom = true; throw autre; }
-    const choisi = voulu || noms[mac] || '', nom = 'mokto-' + (choisi || mac.split(':').slice(4).join(''));
-    const fichiers = [{ data: await avecAnnexe(F.paquet(carte, { ...c, nom: choisi, inverse: cfg.inverse, rotation: cfg.rotation, ssid: $('f-ssid').value, mdp: $('f-mdp').value, code }, hcarte), 2 * MOITIE - 12000), address: VISAGES }];
-    if (!$('f-seul').checked) { const r = await fetch('firmware/' + vu + '.bin'); if (!r.ok) throw new Error('firmware introuvable'); fichiers.unshift({ data: new Uint8Array(await r.arrayBuffer()), address: 0 }); }
+    const avant = rapide ? (await lireMoities(ch)).h : null, choisi = avant ? mot(avant, 112, 20) : voulu || noms[mac] || '', nom = 'mokto-' + (choisi || mac.split(':').slice(4).join(''));
+    const paq = F.paquet(carte, { ...c, nom: choisi, inverse: cfg.inverse, rotation: cfg.rotation, ssid: $('f-ssid').value, mdp: $('f-mdp').value, code }, hcarte);
+    if (avant) { for (const [de, a] of [[5, 111], [112, 136]]) paq.set(avant.subarray(de, a), de); if (!code) paq.set(avant.subarray(156, 172), 156); }      // broches, couleurs, wifi, rotation ; nom ; code wifi
+    const fichiers = [{ data: await avecAnnexe(paq, 2 * MOITIE - 12000), address: VISAGES }];
+    if (!rapide) { const r = await fetch('firmware/' + vu + '.bin'); if (!r.ok) throw new Error('firmware introuvable'); fichiers.unshift({ data: new Uint8Array(await r.arrayBuffer()), address: 0 }); }
     const total = fichiers.reduce((s, f) => s + f.data.length, 0); $('prog').hidden = false;
     await ch.writeFlash({ fileArray: fichiers, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true, reportProgress: (i, w, t) => { $('prog').value = ((i ? fichiers[0].data.length : 0) + w / t * fichiers[i].data.length) / total; } });
     await ch.after('hard_reset'); if (choisi) { noms[mac] = choisi; ecrire('noms', noms); }
-    ecrire('codeWifi', code); if (code && !serie()) { $('w-adr').value = ($('f-ssid').value ? nom + '.local' : '192.168.4.1'); ecrire('adresseWifi', $('w-adr').value); } log('Terminé : ' + nom + '. Si rien ne s\'affiche, appuie sur RESET.'); faits++;
-    dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Je demande son mot de passe wifi à la carte…'); if (!serie() && !$('f-ssid').value) sonWifi = nom.replace('m', 'M');
-  } catch (x) { if (x?.name !== 'NotFoundError') { rates++; log('Erreur : ' + (x?.message || x)); dire(x?.nom ? 'Ce nom est déjà pris par une autre de tes cartes.' : 'L\'envoi a échoué, détail sous le bouton. Essaie en maintenant BOOT pendant le branchement.'); } }
+    if (!rapide) ecrire('codeWifi', code); if (code && !serie() && !rapide) { $('w-adr').value = ($('f-ssid').value ? nom + '.local' : '192.168.4.1'); ecrire('adresseWifi', $('w-adr').value); } log('Terminé : ' + nom + '. Si rien ne s\'affiche, appuie sur RESET.'); faits++;
+    dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : rapide ? 'C\'est envoyé. Ton Mokto redémarre avec ses nouveaux visages.' : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Je demande son mot de passe wifi à la carte…'); if (!serie() && !rapide && !$('f-ssid').value) sonWifi = nom.replace('m', 'M');
+  } catch (x) { if (x?.name !== 'NotFoundError') { rates++; log('Erreur : ' + (x?.message || x)); dire(x?.vierge ? 'Cette carte n\'a pas encore de visages. La première fois, utilise « Envoyer sur ma carte ».' : x?.nom ? 'Ce nom est déjà pris par une autre de tes cartes.' : 'L\'envoi a échoué, détail sous le bouton. Essaie en maintenant BOOT pendant le branchement.'); } }
   try { await tr?.disconnect(); } catch {}
   if (sonWifi) {
     const w = await lireWifi(port), m = w?.motDePasse ? 'mot de passe : ' + w.motDePasse : w?.ancien ? 'mot de passe : moktofaces' : 'mot de passe affiché sur son écran au démarrage';
@@ -1042,7 +1045,7 @@ async function flasher(port) {
   occupe = false; fini = Date.now(); majFlash(); majSerie();
 }
 let fini = 0;
-$('flash').onclick = () => flasher();
+$('flash').onclick = () => flasher(undefined, false); $('rapide').onclick = () => flasher(undefined, true);
 
 // ---------- annexe : la carte l'ignore ; elle garde les visages en entier (yeux en template ou dessines, coque, auteur) pour tout retrouver en relisant la carte ----------
 // Dans l'en-tete, octets reserves 176 a 187 : "MKX1", position et taille de l'annexe, du JSON compresse, place apres le paquet.
@@ -1057,6 +1060,13 @@ async function lireAnnexe(a, lireA) {                 // a : l'en-tete ; lireA(p
   if (mot(a, ANNEXE, 4) !== 'MKX1') return null; const o = u32(a, ANNEXE + 4), n = u32(a, ANNEXE + 8); if (!n || n > 4e6) return null;
   try { return JSON.parse(new TextDecoder().decode(await gz(await lireA(o, n)))); } catch { return null; }
 }
+// la moitie la plus recente de la memoire des visages : sa position, son en-tete, son annexe
+async function lireMoities(ch) {
+  const lireF = async (adr, n) => (await ch.readFlash(adr, n + 3 & ~3)).slice(0, n), moities = [];
+  for (const m of [0, MOITIE]) { const h = await lireF(VISAGES + m, 384); if (mot(h, 0, 4) === 'MKT2') moities.push({ m, h, x: await lireAnnexe(h, (o, n) => lireF(VISAGES + m + o, n)) }); }
+  if (!moities.length) throw Object.assign(new Error('aucun visage trouvé sur cette carte'), { vierge: true });
+  return moities.reduce((a, b) => (b.x?.t ?? 0) > (a.x?.t ?? 0) ? b : a);
+}
 // relit le paquet de la carte par l'USB : la moitie la plus recente (l'envoi par le wifi ecrit dans l'autre), ses visages, ses humeurs, son nom et son wifi
 async function recuperer() {
   if (occupe) return; if (!usb) return dire('Pour relire ta carte, il faut Chrome ou Edge sur un ordinateur, et le câble USB.');
@@ -1065,10 +1075,7 @@ async function recuperer() {
     const port = await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js');
     tr = new Transport(port, false); const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine() {}, write() {} } });
     info.textContent = 'Connexion à la carte…'; await ch.main(); info.textContent = 'Lecture…';
-    const lireF = async (adr, n) => (await ch.readFlash(adr, n + 3 & ~3)).slice(0, n), moities = [];
-    for (const m of [0, MOITIE]) { const h = await lireF(VISAGES + m, 384); if (mot(h, 0, 4) === 'MKT2') moities.push({ m, h, x: await lireAnnexe(h, (o, n) => lireF(VISAGES + m + o, n)) }); }
-    if (!moities.length) throw new Error('aucun visage trouvé sur cette carte');
-    const { m, h, x } = moities.reduce((a, b) => (b.x?.t ?? 0) > (a.x?.t ?? 0) ? b : a), taille = u32(h, 152);
+    const { m, h, x } = await lireMoities(ch), taille = u32(h, 152);
     if (taille < 384 || taille > MOITIE * 2) throw new Error('paquet illisible');
     p.hidden = false; const a = new Uint8Array(await ch.readFlash(VISAGES + m, taille + 3 & ~3, (_, lu) => { p.value = lu / taille; })).slice(0, taille);
     const vus = Array.from({ length: a[4] }, (_, i) => F.deballer(a.subarray(u32(a, 256 + i * 4))));

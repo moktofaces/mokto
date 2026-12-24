@@ -132,7 +132,7 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
  <div hidden><p id="h-c-vide"></p><div class="grille" id="h-com"></div></div>
 </section>
 <style>#selection{padding-bottom:60px}.tete{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:16px}.tete p{margin-top:6px}
-.sel2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}#z-envoi{position:sticky;top:16px}#z-envoi .duo{margin:0;background:var(--bg)}#z-envoi .duo button{background:transparent}#z-envoi .duo button[aria-pressed=true]{background:var(--fort)}#flash{font-size:18px;min-height:54px;width:100%}#w-envoi{width:100%}
+.sel2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}#z-envoi{position:sticky;top:16px}#z-envoi .duo{margin:0;background:var(--bg)}#z-envoi .duo button{background:transparent}#z-envoi .duo button[aria-pressed=true]{background:var(--fort)}#flash,#rapide{font-size:18px;min-height:54px;width:100%}#t-complet{margin:10px 0 0;padding-top:14px;border-top:2px dashed color-mix(in srgb,currentColor 25%,transparent)}#w-envoi{width:100%}
 #sel{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:0}#sel .carte{background:var(--bg);padding:8px;font-size:14px}#sel .perso{max-width:100px;margin:auto}.bloc a.bt{background:var(--bg)}#z-hsel h4{margin:4px 0 8px}
 #as-l{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:18px;align-items:center;margin-bottom:6px}#broches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#broches label{font-size:15px;display:grid;gap:4px}progress{width:100%;height:18px;accent-color:var(--rouge)}#jour{font:13px/1.45 ui-monospace,monospace;white-space:pre-wrap;max-height:180px;overflow:auto;margin:0}
 @media(max-width:860px){.sel2{grid-template-columns:minmax(0,1fr)}#z-envoi{position:static}}@media(max-width:520px){#as-l{grid-template-columns:minmax(0,1fr)}#as-z{width:min(70%,200px);margin:auto}}</style>
@@ -155,6 +155,8 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
    <a class="bt" href="#montage" style="justify-self:start">Monter ton Mokto, pas à pas →</a>
    <div class="duo" role="group" aria-label="Comment envoyer"><button id="t-usb" aria-pressed="true">Par câble USB</button><button id="t-wifi" aria-pressed="false">Par le wifi</button></div>
    <div id="p-usb" class="plie">
+    <button class="go" id="rapide">⚡ Envoi rapide</button><p class="note">Ta carte marche déjà ? Change seulement ses visages et ses humeurs : elle garde son nom, son wifi et ses réglages.</p>
+    <h4 id="t-complet">Première fois, ou pour tout régler</h4>
     <div class="champ"><label for="f-hote">Son nom</label><input id="f-hote" maxlength="30" autocomplete="off" placeholder="salon, bureau… (facultatif)"></div><p class="note" id="nom-info"></p>
     <div class="champ"><label for="f-ssid">Ton wifi</label><input id="f-ssid" maxlength="32" autocomplete="off" placeholder="facultatif, en 2,4 GHz"></div>
     <div class="champ"><label for="f-mdp">Mot de passe</label><input id="f-mdp" type="password" maxlength="63" autocomplete="new-password"></div>
@@ -164,7 +166,7 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
      <div class="champ"><label for="f-puce">Modèle</label><select id="f-puce"></select></div>
      <p class="note">Câblage : à changer seulement si tes fils sont branchés autrement, ou si l'image est à l'envers ou en négatif. Numéros des broches (GPIO), 255 si un fil n'est pas utilisé. Écran GC9A01 en 3,3 V.</p><div id="broches"></div><button id="f-defaut">Remettre les broches conseillées</button>
      <label class="l"><input type="checkbox" id="f-inv" checked> Inverser les couleurs</label><div class="champ"><label for="f-rot">Tourner l'image</label><select id="f-rot"><option value="0">Non</option><option value="1">Quart de tour</option><option value="2">Demi-tour</option><option value="3">Trois quarts de tour</option></select></div>
-     <label class="l"><input type="checkbox" id="f-seul"> Envoi rapide, si ta carte marche déjà : change les visages, le nom et le wifi, sans remettre le programme à neuf</label><label class="l"><input type="checkbox" id="f-serie"> Préparer plusieurs cartes à la suite</label><p id="serie-info" class="note"></p>
+     <label class="l"><input type="checkbox" id="f-serie"> Préparer plusieurs cartes à la suite</label><p id="serie-info" class="note"></p>
     </div></details>
    </div>
    <div id="p-wifi" class="plie" hidden>
