@@ -1,5 +1,9 @@
 # Ce qui change
 
+## 0.3.0, en cours
+
+- Liaison USB en direct : la carte répond à des commandes (état, visage, humeur) et envoie sa vitesse et sa mémoire, sans couper le wifi (`docs/usb.md`, `outils/usb.ps1`). Firmware à reflasher.
+
 ## 0.2.0, 23 décembre 2026
 
 - Nouveau design : Galerie, Créer, Ma sélection, Ma collection.
