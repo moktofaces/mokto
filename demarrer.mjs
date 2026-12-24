@@ -10,5 +10,5 @@ if (!existsSync('.dev.vars')) copyFileSync('dev.vars.exemple', '.dev.vars');
 const r = spawnSync(process.execPath, [w, 'd1', 'execute', 'mokto', '--local', '--file=schema.sql', '--yes'], { encoding: 'utf8', env: { ...process.env, CI: '1' } });
 if (r.status) { console.error(r.stdout, r.stderr); process.exit(1); }
 console.log('\n  Mokto : http://localhost:8787   (Chrome ou Edge)\n  Administrateur en local : admin@mokto.test\n  Pour arrêter : Ctrl+C\n');
-const p = spawn(process.execPath, [w, 'dev', '--port', '8787'], { stdio: 'inherit' });
+const p = spawn(process.execPath, [w, 'dev', '--port', '8787', '--infer-origin-from-routes=false'], { stdio: 'inherit' });
 p.on('exit', c => process.exit(c ?? 0)); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => p.kill(s));

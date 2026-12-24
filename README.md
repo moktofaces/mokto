@@ -43,10 +43,10 @@ Pour voir la modération, connecte-toi avec admin@mokto.test.
 
 Sur Cloudflare, avec les comptes :
 
-1. `npx wrangler login`, puis `npx wrangler d1 create mokto`
-2. Copie l'identifiant de la base dans `wrangler.jsonc`, et remplis `ADMIN` et `EXPEDITEUR`
+1. `npx wrangler login`, puis `npx wrangler d1 create mokto --jurisdiction eu` (données gardées dans l'Union européenne)
+2. Dans `wrangler.jsonc`, mets l'identifiant de ta base, ton domaine et `EXPEDITEUR`
 3. `npm run base`
-4. Crée une clé sur resend.com, valide ton domaine, puis `npx wrangler secret put RESEND_KEY`
+4. Crée une clé sur resend.com, valide ton domaine, puis `npx wrangler secret put RESEND_KEY`. Même commande pour `ADMIN`, l'e-mail du compte administrateur
 5. `npm run publier`
 
 ## Compiler le firmware
