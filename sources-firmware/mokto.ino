@@ -1,0 +1,460 @@
+// Mokto : firmware generique pour ecran rond GC9A01 240x240.
+// Les visages, les broches et le wifi sont lus dans la partition "visages", ecrite par le site.
+#include <LovyanGFX.hpp>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <mdns.h>
+#include <Preferences.h>
+#include <esp_partition.h>
+#include <nvs_flash.h>
+#include <esp_rom_crc.h>
+#include "moteur.h"
+#include "moteur_js.h"                       // public/moteur.js compresse, genere par outils/moteur_js.mjs
+
+#define VERSION "essai"                       // remplacee par la date a la compilation
+
+class Ecran : public lgfx::LGFX_Device {
+  lgfx::Panel_GC9A01 panel; lgfx::Bus_SPI bus;
+public:
+  static int8_t br(uint8_t b) { return b == 255 ? -1 : (int8_t)b; }
+  void regler(const Pack &c) {
+    auto b = bus.config();
+    b.spi_host = SPI2_HOST; b.spi_mode = 0; b.freq_write = 40000000; b.dma_channel = SPI_DMA_CH_AUTO;
+    b.pin_sclk = br(c.sclk); b.pin_mosi = br(c.mosi); b.pin_miso = -1; b.pin_dc = br(c.dc);
+    bus.config(b); panel.setBus(&bus);
+    auto p = panel.config();
+    p.pin_cs = br(c.cs); p.pin_rst = br(c.rst); p.pin_busy = -1;
+    p.panel_width = 240; p.panel_height = 240; p.invert = c.inverse; p.readable = false;
+    panel.config(p); setPanel(&panel);
+  }
+};
+
+Ecran tft;
+Moteur moteur;
+WebServer web(80);
+Preferences prefs;
+const Pack *pack = nullptr;
+uint32_t taillePack = 0;
+#define VISAGE(i) (*(const Visage *)((const uint8_t *)pack + pack->debut[i]))
+int actuel = 0;
+bool autoHumeur = true;
+uint32_t prochHumeur = 8000;
+uint32_t images = 0, debutMesure = 0, dureeRendu = 0; float ips = 0, msImage = 0;   // vitesse, visible dans /etat
+
+char nom[24] = "", hote[32] = "mokto";        // nom : "salon" ; hote : "mokto-salon"
+String voisins = "[]";                       // les autres Mokto du reseau, en JSON
+mdns_search_once_t *recherche = nullptr;
+uint32_t derniereRecherche = 0, redemarrage = 0;
+
+int erreurMemoire = 0; uint32_t demarrages = 0, empreinte = 0;      // memoire des reglages : 0 = elle marche, sinon code d'erreur ESP
+bool essayerMemoire() {                      // un compteur relu a chaque demarrage prouve qu'elle garde ce qu'on ecrit
+  erreurMemoire = nvs_flash_init();
+  if (!erreurMemoire && !prefs.begin("mokto")) { nvs_handle_t h; erreurMemoire = nvs_open("mokto", NVS_READWRITE, &h); if (!erreurMemoire) { nvs_close(h); erreurMemoire = -1; } }
+  if (erreurMemoire) return false;
+  demarrages = prefs.getUInt("demarrages", 0) + 1;
+  if (!prefs.putUInt("demarrages", demarrages) || prefs.getUInt("demarrages", 0) != demarrages) { prefs.end(); erreurMemoire = -2; return false; }
+  return true;
+}
+void ouvrirMemoire() {
+  if (essayerMemoire()) return;
+  nvs_flash_deinit(); const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, nullptr);
+  int premiere = erreurMemoire, efface = p ? esp_partition_erase_range(p, 0, p->size) : -3;      // abimee : on la remet a neuf
+  if (!essayerMemoire()) Serial.printf("Memoire des reglages : %d, effacement %d, puis %d\n", premiere, efface, erreurMemoire);
+}
+
+void nettoyerNom(const char *de, char *vers) {        // minuscules, chiffres et tirets, 20 caracteres
+  int n = 0;
+  if (!strncasecmp(de, "mokto-", 6)) de += 6;
+  for (; *de && n < 20; de++) {
+    char c = *de >= 'A' && *de <= 'Z' ? *de + 32 : *de;
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) vers[n++] = c;
+    else if (n && vers[n - 1] != '-') vers[n++] = '-';
+  }
+  while (n && vers[n - 1] == '-') n--;
+  vers[n] = 0;
+}
+
+void choisirNom() {                          // nom choisi sur la page, sinon au flash, sinon tire de la puce
+  char flash[24]; memcpy(flash, pack->nom, 23); flash[23] = 0;
+  if (prefs.getString("nomFlash", "?") != flash) { prefs.putString("nomFlash", flash); prefs.remove("nom"); }
+  nettoyerNom(prefs.getString("nom", flash).c_str(), nom);
+  if (!nom[0]) { uint64_t m = ESP.getEfuseMac(); snprintf(nom, sizeof nom, "%02x%02x", (int)(m >> 32 & 255), (int)(m >> 40 & 255)); }
+  snprintf(hote, sizeof hote, "mokto-%s", nom);
+}
+
+void chercherVoisins() {                     // en tache de fond : l'animation ne s'arrete pas
+  if (!recherche) return;
+  mdns_result_t *r = nullptr; uint8_t n = 0;
+  if (!mdns_query_async_get_results(recherche, 0, &r, &n)) return;
+  String s = "[";
+  for (mdns_result_t *q = r; q; q = q->next) {
+    if (!q->hostname || strncmp(q->hostname, "mokto", 5) || !strcmp(q->hostname, hote) || strspn(q->hostname, "abcdefghijklmnopqrstuvwxyz0123456789-") != strlen(q->hostname)) continue;
+    for (mdns_ip_addr_t *a = q->addr; a; a = a->next) if (a->addr.type == ESP_IPADDR_TYPE_V4) {
+      if (s.length() > 1) s += ',';
+      s += String("{\"nom\":\"") + q->hostname + "\",\"ip\":\"" + IPAddress(a->addr.u_addr.ip4.addr).toString() + "\"}";
+      break;
+    }
+  }
+  voisins = s + "]";
+  mdns_query_results_free(r); mdns_query_async_delete(recherche); recherche = nullptr;
+}
+
+void json(int code, const String &s) { web.sendHeader("Cache-Control", "no-store"); web.send(code, "application/json; charset=utf-8", s); }      // jamais garde par le navigateur
+
+void envoyerVoisins() {
+  if (!recherche && (!derniereRecherche || millis() - derniereRecherche > 8000)) { recherche = mdns_query_async_new(nullptr, "_mokto", "_tcp", MDNS_TYPE_PTR, 2500, 20, nullptr); derniereRecherche = millis(); }
+  json(200, voisins);
+}
+
+// La partition "visages" est coupee en deux moities. L'USB ecrit toujours au debut ; le wifi ecrit dans la moitie
+// qui ne sert pas, la verifie, puis la carte bascule dessus. Si le courant coupe en route, elle repart sur l'ancienne.
+const esp_partition_t *partVisages = nullptr; const uint8_t *baseVisages = nullptr; uint32_t moitieTaille = 0; int moitie = 0;
+bool ouvrirVisages() {
+  partVisages = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x40, "visages");
+  if (!partVisages) return false;
+  const void *ptr; esp_partition_mmap_handle_t h;
+  if (esp_partition_mmap(partVisages, 0, partVisages->size, ESP_PARTITION_MMAP_DATA, &ptr, &h) != ESP_OK) return false;
+  baseVisages = (const uint8_t *)ptr; moitieTaille = partVisages->size / 2 & ~0xFFFu;
+  return true;
+}
+uint32_t crcDebut() {                        // les 4 premiers Ko, lus dans la flash elle-meme
+  static uint8_t t[1024]; uint32_t c = 0;
+  for (int o = 0; o < 4096; o += sizeof t) { if (esp_partition_read(partVisages, o, t, sizeof t)) return 0; c = esp_rom_crc32_le(c, t, sizeof t); }
+  return c;
+}
+int choisirMoitie() {                        // la moitie enregistree, sauf si un envoi USB a reecrit le debut depuis
+  if (erreurMemoire || prefs.getUChar("moitie", 0) != 1) return 0;
+  if (prefs.getBool("ecrit0", false)) return 1;      // le wifi ecrivait la moitie 0 : elle peut etre incomplete
+  return prefs.getUInt("crc0", 0) == crcDebut() ? 1 : 0;
+}
+
+int etatEnvoi() {                            // 0 : pas de code, 1 : pret, 2 : il faut d'abord une mise a jour par USB
+  if (!pack->code[0] || pack->code[15] || strlen(pack->code) < 4 || !moitieTaille) return 0;
+  return moitie == 0 && (!pack->taille || pack->taille > moitieTaille) ? 2 : 1;
+}
+bool chargerPack(int m) {
+  pack = (const Pack *)(baseVisages + (m ? moitieTaille : 0));
+  taillePack = m ? moitieTaille : partVisages->size;
+  if (memcmp(pack->magie, "MKT2", 4) || !pack->nb || pack->nb > 24) return false;
+  for (int i = 0; i < pack->nb; i++) {
+    uint32_t d = pack->debut[i];
+    if (d & 3 || d < sizeof(Pack) || d > taillePack - sizeof(Visage) - 2 * N * 3) return false;
+    if (VISAGE(i).fond > taillePack - d - N * 3 || VISAGE(i).devant > taillePack - d - N * 3) return false;
+  }
+  // humeurs du site, si elles sont presentes et entieres ; sinon les cinq de base
+  if (pack->nbHumeurs && pack->humeurs >= sizeof(Pack) && pack->humeurs <= taillePack - pack->nbHumeurs * sizeof(Humeur)) {
+    const Humeur *h = (const Humeur *)((const uint8_t *)pack + pack->humeurs); bool bon = true;
+    for (int i = 0; i < pack->nbHumeurs; i++) if (!h[i].code[0] || h[i].code[15] || h[i].nom[23]) bon = false;
+    if (bon) { moteur.fiches = h; moteur.nbFiches = pack->nbHumeurs; }
+    if (bon && pack->nbEtapes && !(pack->etapes & 3) && pack->etapes >= sizeof(Pack) && pack->etapes <= taillePack - pack->nbEtapes * sizeof(Etape)) { moteur.etapes = (const Etape *)((const uint8_t *)pack + pack->etapes); moteur.nbEtapes = pack->nbEtapes; }
+  }
+  return true;
+}
+
+int trouverHumeur(const char *t) {           // numero officiel, code, ou ancien code ; -1 si inconnue
+  if (*t >= '0' && *t <= '9') { int n = atoi(t); for (int i = 0; i < moteur.nbFiches; i++) if (moteur.fiches[i].num == n && n != 255) return i; return -1; }
+  for (int tour = 0; tour < 2; tour++) {
+    for (int i = 0; i < moteur.nbFiches; i++) if (!strcasecmp(moteur.fiches[i].code, t)) return i;
+    if (tour || !pack->nbAlias || pack->alias < sizeof(Pack) || pack->alias > taillePack - pack->nbAlias * sizeof(Alias)) return -1;
+    const Alias *a = (const Alias *)((const uint8_t *)pack + pack->alias); int i = 0;
+    while (i < pack->nbAlias && strncasecmp(a[i].de, t, 16)) i++;
+    if (i == pack->nbAlias || a[i].vers[15]) return -1;
+    t = a[i].vers;
+  }
+  return -1;
+}
+
+static uint16_t c565(uint32_t k, int x, int y) {        // tramage leger : evite les bandes dans les degrades
+  static const uint8_t tr[4][4] = { { 0, 4, 1, 5 }, { 6, 2, 7, 3 }, { 1, 5, 0, 4 }, { 7, 3, 6, 2 } };
+  uint32_t d = tr[y & 3][x & 3], rb = (k & 0xFF00FF) + d * 0x10001, g = (k >> 8 & 255) + (d >> 1);      // rouge et bleu ensemble
+  if (rb & 0x1000000) rb = 0xFF0000 | (rb & 0x1FF); if (rb & 0x100) rb |= 0xFF; if (g > 255) g = 255;
+  return __builtin_bswap16((rb >> 8 & 0xF800) | (g & 0xFC) << 3 | (rb >> 3 & 31));
+}
+
+int affiche = -1;                            // dernier visage envoye
+void afficher(const Visage &v, int numero) { // par bandes de 8 lignes, juste la largeur qui a pu changer
+  static uint32_t l[N]; alignas(4) static uint16_t tampons[2][N * 8]; static int t = 0;      // l'ecran recoit un tampon pendant que l'autre se remplit
+  static Moteur::Rect avant[5]; static int nbAvant = 0;
+  moteur.preparer(v);
+  tft.startWrite();
+  for (int y0 = 0; y0 < N; y0 += 8) {
+    int x0 = N, x1 = 0;
+    if (numero != affiche) { x0 = 0; x1 = N; }
+    for (int i = 0; i < moteur.nbZones + nbAvant; i++) {
+      const Moteur::Rect &r = i < moteur.nbZones ? moteur.zones[i] : avant[i - moteur.nbZones];
+      if (r.y0 < y0 + 8 && r.y1 > y0) { x0 = min(x0, (int)r.x0); x1 = max(x1, (int)r.x1); }
+    }
+    if (x1 <= x0) continue;
+    uint16_t *s = tampons[t]; t ^= 1; int n = 0;
+    for (int y = y0; y < y0 + 8; y++) { moteur.ligne(v, y, x0, x1, l); for (int x = x0; x < x1; x++) s[n++] = c565(l[x - x0], x, y); }
+    tft.setAddrWindow(x0, y0, x1 - x0, 8); tft.writePixelsDMA((const lgfx::swap565_t *)s, n);      // attend d'abord la fin de l'envoi precedent
+  }
+  tft.waitDMA(); tft.endWrite();
+  affiche = numero; nbAvant = moteur.nbZones; memcpy(avant, moteur.zones, sizeof avant);
+}
+
+const char PAGE[] PROGMEM = R"html(<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mokto</title>
+<style>body{margin:0;padding:20px;background:#ffcf33;color:#1d1233;font:17px system-ui}main{max-width:720px;margin:auto}#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
+button,input{font:inherit;border:0;background:#fff8;color:inherit;border-radius:14px;padding:10px;min-height:44px}button.on{background:#1d1233;color:#fff}
+canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6px;background:#0002}#g canvas{max-width:120px}#grand{max-width:min(240px,60vw);margin-bottom:18px;box-shadow:0 0 0 8px #1d1233}
+.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}</style>
+<main><h1 id="n">Mokto</h1><div id="v" class="l"></div><canvas id="grand"></canvas><div id="h" class="l"></div><div id="g"></div>
+<form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><p id="m"></p></main>
+<script src="/moteur.js?)html" VERSION R"html("></script><script>
+const $=i=>document.getElementById(i),dit=t=>$('m').textContent=t,pause=ms=>new Promise(r=>setTimeout(r,ms));
+const lis=async u=>{const r=await fetch(u,{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.erreur);return j};
+const go=q=>lis('/set?'+q).then(e=>{dit('');dessine(e)}).catch(x=>dit('Raté : '+x.message));
+let e,dessins=[],petits=[],montre=-1;const grand=new Mokto.Acteur($('grand'));
+let fiches=[];const fiche=c=>fiches.find(f=>f.code==c)||Mokto.trouver(c)||Mokto.HUMEURS[0];
+function dessine(n){e=n;$('n').textContent=document.title='mokto-'+e.nom;
+$('h').replaceChildren(...[...e.humeurs,{code:'auto',nom:'Auto'}].map(m=>{const b=document.createElement('button');b.textContent=m.nom;b.className=m.code==(e.auto?'auto':e.humeur)?'on':'';b.onclick=()=>go('h='+m.code);return b}));
+if(!petits.length)$('g').replaceChildren(...e.visages.map((n,i)=>{const b=document.createElement('button'),c=document.createElement('canvas');petits[i]=new Mokto.Acteur(c);b.append(c,n);b.onclick=()=>go('v='+i);return b}));
+[...$('g').children].forEach((b,i)=>b.className=i==e.visage?'on':'');
+if(dessins[e.visage]&&montre!=e.visage){montre=e.visage;grand.charger(dessins[montre])}grand.humeur=fiche(e.humeur)}
+async function charge(){const l=e.visages.map((_,i)=>i).sort((a,b)=>(b==e.visage)-(a==e.visage));
+for(const i of l){for(let k=0;k<3&&!dessins[i];k++)try{const r=await fetch('/dessin?v='+i+'&c='+e.dessins);if(!r.ok)throw 0;dessins[i]=Mokto.deballer(await r.arrayBuffer());petits[i].charger(dessins[i]);petits[i].humeur=1;petits[i].t=performance.now();petits[i].pc+=petits[i].t;dessine(e)}catch{await pause(500)}await pause(120)}}
+let der=0;const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function anime(t){if(t-der>(calme?1000:40)){der=t;for(const a of[grand,...petits])if(a&&a.v){const r=a.cv.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)calme?a.figer(a.humeur):a.animer(t)}}requestAnimationFrame(anime)}requestAnimationFrame(anime);
+$('r').onsubmit=async v=>{v.preventDefault();const n=Mokto.nomCarte($('nom').value);if(!n)return dit('Utilise des lettres ou des chiffres.');if(n==e.nom)return dit('Il a déjà ce nom.');
+try{await lis('/set?nom='+n)}catch(x){return dit('Raté : '+x.message)}arret=1;const wifi=e.ip=='192.168.4.1';dit('Il redémarre…');await pause(5000);
+if(wifi)return dit('Reconnecte-toi au wifi « Mokto-'+n+' », puis recharge cette page.');
+for(let k=0;k<20;k++){try{const q=await Promise.race([lis('/etat'),pause(3000).then(()=>{throw 0})]);if(q.nom==n){location.href='http://'+q.ip;return}if(k>3)return dit('La carte a redémarré avec son ancien nom. Code mémoire : '+q.memoireReglages+', démarrages : '+q.demarrages)}catch{}await pause(1500)}
+location.href='http://'+e.ip};
+let arret=0,tours=0;async function suit(){if(!arret&&!document.hidden)try{dessine(await lis('/etat'));if(tours++%6<2)$('v').replaceChildren(...(await lis('/voisins')).map(m=>{const a=document.createElement('a');a.href='http://'+m.ip;a.textContent=m.nom;return a}))}catch{}setTimeout(suit,2500)}
+lis('/etat').then(n=>{dessine(n);fetch('/humeurs').then(r=>r.ok?r.arrayBuffer():0).then(b=>{if(b){fiches=Mokto.deballerHumeurs(b,n.humeurs.length);grand.humeur=fiche(e.humeur)}}).catch(()=>{});charge();setTimeout(suit,1500)}).catch(()=>dit('La carte ne répond pas. Recharge la page.'))
+if(location.hash=='#recevoir'&&opener){let pris=0;const dis=(m,o)=>opener.postMessage(m,o||'*'),t=setInterval(()=>dis({type:'mokto-pret'}),300);
+addEventListener('message',m=>{const d=m.data;if(pris||m.source!=opener||!d||d.type!='mokto-paquet'||!(d.paquet instanceof ArrayBuffer))return;pris=1;clearInterval(t);dit('Réception du site…');
+const x=new XMLHttpRequest(),fin=(ok,erreur)=>dis({type:'mokto-fini',ok,erreur},m.origin);x.open('POST','/envoi');x.timeout=120000;
+[['Content-Type','application/octet-stream'],['X-Mokto-Code',d.code],['X-Mokto-Crc',d.crc],['X-Mokto-Taille',d.paquet.byteLength]].forEach(h=>x.setRequestHeader(h[0],String(h[1])));
+x.upload.onprogress=e=>e.total&&dis({type:'mokto-avance',v:e.loaded/e.total},m.origin);
+x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}const ok=x.status==200;fin(ok,j.erreur||(ok?'':'erreur '+x.status));if(!ok)return dit('Raté : '+(j.erreur||x.status));arret=1;dit('C\'est reçu. Il redémarre…');setTimeout(()=>location.replace('/'),9000)};
+x.onerror=x.ontimeout=()=>{fin(false,'connexion coupée');dit('Raté : connexion coupée')};x.send(d.paquet)})}</script></html>)html";
+
+void logo() {                                // le M de Mokto au demarrage
+  static const uint8_t r[][5] = {            // x, y, largeur, hauteur (unite 6 px), couleur
+    {0,0,4,22,0}, {20,0,4,22,0}, {4,2,2,16,0}, {18,2,2,16,0}, {6,4,2,14,0}, {16,4,2,14,0}, {8,6,2,12,0}, {14,6,2,12,0}, {10,8,4,10,0},
+    {4,8,2,6,1}, {6,10,4,4,1}, {18,8,2,6,1}, {14,10,4,4,1}, {7,11,2,2,0}, {15,11,2,2,0}, {8,18,2,2,2}, {14,18,2,2,2} };
+  static const uint32_t c[] = { 0x21123A, 0xFFCB2E, 0xFFF6DC };
+  tft.fillScreen(tft.color888(0xFF, 0xCB, 0x2E));
+  for (auto &q : r) tft.fillRect(48 + q[0] * 6, 56 + q[1] * 6, q[2] * 6, q[3] * 6, tft.color888(c[q[4]] >> 16, c[q[4]] >> 8 & 255, c[q[4]] & 255));
+  affiche = -1;
+}
+
+void ecrire(const char *t, int y) {          // texte centre sous le logo
+  tft.setFont(&fonts::FreeSansBold9pt7b); tft.setTextDatum(middle_center); tft.setTextColor(tft.color888(0x21, 0x12, 0x3A)); tft.drawString(t, N / 2, y);
+}
+
+void texteJson(String &s, const char *t, int max) {
+  s += '"';
+  for (const char *c = t; *c && c < t + max; c++) { if (*c == '"' || *c == '\\') s += '\\'; if ((uint8_t)*c >= 32) s += *c; }
+  s += '"';
+}
+
+void envoyerEtat() {
+  String s = String("{\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"visages\":[";
+  for (int i = 0; i < pack->nb; i++) {
+    if (i) s += ',';
+    texteJson(s, VISAGE(i).nom, 31);
+  }
+  s += "],\"humeurs\":[";
+  for (int i = 0; i < moteur.nbFiches; i++) {
+    const Humeur &h = moteur.fiches[i];
+    if (i) s += ',';
+    s += "{\"code\":"; texteJson(s, h.code, 15); s += ",\"nom\":"; texteJson(s, h.nom, 23); s += ",\"num\":"; s += h.num == 255 ? "null" : String(h.num); s += '}';
+  }
+  json(200, s + "]}");
+}
+
+void regler() {                              // /set?v=2&h=content, h=1, h=k7x2p9 ou h=auto ; sinon=content : a la place, si h est inconnue
+  int hu = -1; const bool automatique = web.arg("h") == "auto";
+  if (web.hasArg("h") && !automatique) {
+    hu = trouverHumeur(web.arg("h").c_str()); if (hu < 0 && web.hasArg("sinon")) hu = trouverHumeur(web.arg("sinon").c_str());
+    if (hu < 0) { json(404, "{\"erreur\":\"humeur inconnue\"}"); return; }
+  }
+  if (web.hasArg("v")) {
+    int v = web.arg("v").toInt();
+    if (v >= 0 && v < pack->nb && v != actuel) { actuel = v; prefs.putInt("visage", v); }
+  }
+  if (web.hasArg("h")) {
+    autoHumeur = automatique;
+    if (!autoHumeur) moteur.humeur = hu;
+    prochHumeur = millis() + 5000;
+    const char *c = autoHumeur ? "auto" : moteur.fiche().code; if (prefs.getString("humeur", "auto") != c) prefs.putString("humeur", c);
+  }
+  if (web.hasArg("nom")) {
+    char n[24]; nettoyerNom(web.arg("nom").c_str(), n);
+    if (!n[0]) { json(400, "{\"erreur\":\"nom vide\"}"); return; }
+    if (strcmp(n, nom)) {
+      prefs.putString("nom", n);
+      if (prefs.getString("nom", "") != n) { json(500, "{\"erreur\":\"la carte n'arrive pas a enregistrer, code " + String(erreurMemoire) + "\"}"); return; }
+      redemarrage = millis() + 800;
+    }
+  }
+  envoyerEtat();
+}
+
+void envoyerDessin() {                       // un visage complet, pour que la page l'anime
+  int v = web.arg("v").toInt(); if (v < 0 || v >= pack->nb) { web.send(404, "text/plain", "?"); return; }
+  uint32_t d = pack->debut[v], fin = taillePack;
+  for (int i = 0; i < pack->nb; i++) if (pack->debut[i] > d && pack->debut[i] < fin) fin = pack->debut[i];
+  if (pack->humeurs > d && pack->humeurs < fin) fin = pack->humeurs;
+  if (fin - d > 200000) fin = d + 200000;
+  web.sendHeader("Cache-Control", "max-age=31536000, immutable"); web.send_P(200, "application/octet-stream", (PGM_P)((const uint8_t *)pack + d), fin - d);      // l'adresse contient l'empreinte
+}
+
+void envoyerHumeurs() {                      // les fiches puis leurs etapes, pour que la page joue aussi les humeurs customs
+  const size_t a = moteur.nbFiches * sizeof(Humeur), b = moteur.nbEtapes * sizeof(Etape); web.setContentLength(a + b); web.send(200, "application/octet-stream", "");
+  web.sendContent_P((PGM_P)moteur.fiches, a); if (b) web.sendContent_P((PGM_P)moteur.etapes, b);
+}
+
+// Envoi par wifi : POST /envoi, le paquet en binaire ; en-tetes X-Mokto-Code, X-Mokto-Crc et X-Mokto-Taille.
+// Le paquet arrive par morceaux de 1436 octets, range par secteurs de 4 Ko : efface, ecrit, relu.
+struct { String erreur; uint32_t taille, crc, attendu, ecrit, n; int dest; bool actif; } envoi;
+alignas(4) uint8_t secteur[4096], relu[4096];
+bool memeCode(const String &c) {             // en temps constant
+  uint8_t d = c.length() > 15; for (int i = 0; i < 16; i++) d |= (uint8_t)(i < (int)c.length() ? c[i] : 0) ^ (uint8_t)pack->code[i];
+  return !d;
+}
+void barre(uint32_t fait, uint32_t total) { tft.fillRect(50, 224, 140, 8, tft.color888(0xFF, 0xF6, 0xDC)); tft.fillRect(50, 224, 140 * (uint64_t)fait / max(total, (uint32_t)1), 8, tft.color888(0x21, 0x12, 0x3A)); }
+void viderSecteur() {                        // le secteur en cours part dans la flash
+  if (!envoi.n || envoi.erreur.length()) return;
+  if (!envoi.ecrit) {                        // l'en-tete garde le cablage, le wifi, le nom et le code de la carte
+    memcpy(secteur + 5, (const uint8_t *)pack + 5, 7); memcpy(secteur + 12, pack->ssid, 98); secteur[110] = pack->rotation;
+    memcpy(secteur + 112, pack->nom, 24); memcpy(secteur + 156, pack->code, 16);
+  }
+  const uint32_t o = (envoi.dest ? moitieTaille : 0) + envoi.ecrit;
+  if (esp_partition_erase_range(partVisages, o, 4096) || esp_partition_write(partVisages, o, secteur, envoi.n) || esp_partition_read(partVisages, o, relu, envoi.n) || memcmp(secteur, relu, envoi.n)) envoi.erreur = "la carte n'arrive pas a ecrire sa memoire";
+  envoi.ecrit += envoi.n; envoi.n = 0;
+  barre(envoi.ecrit, envoi.taille);
+}
+void annulerEnvoi() {                        // rate : la carte garde la moitie qu'elle lisait
+  envoi.actif = false; logo(); ecrire("Rate", 206); delay(1500);
+  if (envoi.dest == 0) {                     // le debut incomplet est efface : la moitie 0 ne sera plus jamais prise pour bonne
+    esp_partition_erase_range(partVisages, 0, 4096); prefs.putUInt("crc0", crcDebut()); prefs.putBool("ecrit0", false);
+  }
+}
+void recevoir() {
+  HTTPRaw &r = web.raw();
+  if (r.status == RAW_START) {
+    envoi.erreur = ""; envoi.crc = envoi.ecrit = envoi.n = 0; envoi.actif = false;
+    envoi.taille = web.header("X-Mokto-Taille").toInt(); envoi.attendu = strtoul(web.header("X-Mokto-Crc").c_str(), nullptr, 10); envoi.dest = 1 - moitie;
+    const int e = etatEnvoi();
+    if (!e) envoi.erreur = "envoi par wifi pas active : choisis un code puis envoie une fois par USB";
+    else if (!memeCode(web.header("X-Mokto-Code"))) { envoi.erreur = "mauvais code"; delay(1000); }      // ralentit les essais au hasard
+    else if (e == 2) envoi.erreur = "envoie une fois par USB pour activer l'envoi par wifi";
+    else if (envoi.taille < sizeof(Pack) || envoi.taille > moitieTaille) envoi.erreur = "paquet trop grand pour l'envoi par wifi : passe par l'USB";
+    if (envoi.erreur.length()) return;
+    if (envoi.dest == 0 && !prefs.putBool("ecrit0", true)) { envoi.erreur = "la carte n'arrive pas a enregistrer"; return; }
+    envoi.actif = true; logo(); ecrire("Reception", 206); barre(0, 1);
+  } else if (r.status == RAW_WRITE) {
+    if (!envoi.actif) return;
+    envoi.crc = esp_rom_crc32_le(envoi.crc, r.buf, r.currentSize);
+    for (size_t i = 0; i < r.currentSize && !envoi.erreur.length(); ) {
+      if (envoi.ecrit + envoi.n + (r.currentSize - i) > envoi.taille) { envoi.erreur = "paquet plus long que prevu"; break; }
+      const size_t k = min((size_t)(r.currentSize - i), (size_t)(sizeof secteur - envoi.n));
+      memcpy(secteur + envoi.n, r.buf + i, k); envoi.n += k; i += k;
+      if (envoi.n == sizeof secteur) viderSecteur();
+    }
+  } else if (r.status == RAW_END) {
+    if (!envoi.actif) return;
+    viderSecteur();
+    if (!envoi.erreur.length() && envoi.ecrit != envoi.taille) envoi.erreur = "paquet incomplet";
+    if (!envoi.erreur.length() && envoi.crc != envoi.attendu) envoi.erreur = "paquet abime en route";
+    if (!envoi.erreur.length()) {
+      esp_partition_read(partVisages, envoi.dest ? moitieTaille : 0, relu, 4);
+      if (memcmp(relu, "MKT2", 4)) envoi.erreur = "ce n'est pas un paquet Mokto";
+    }
+    if (!envoi.erreur.length()) {
+      bool ok = prefs.putUChar("moitie", envoi.dest) && prefs.putBool("ecrit0", false);
+      if (envoi.dest == 1) ok = ok && prefs.putUInt("crc0", crcDebut());
+      if (!ok) envoi.erreur = "la carte n'arrive pas a enregistrer";
+    }
+  } else if (r.status == RAW_ABORTED) {
+    if (envoi.actif) { envoi.erreur = "connexion coupee"; annulerEnvoi(); }
+  }
+  if (r.status == RAW_END && envoi.actif && envoi.erreur.length()) annulerEnvoi();
+}
+void finEnvoi() {
+  const bool ok = envoi.actif && !envoi.erreur.length();
+  if (!ok) { String s = "{\"erreur\":"; texteJson(s, envoi.erreur.length() ? envoi.erreur.c_str() : "rien recu", 120); json(envoi.erreur == "mauvais code" ? 403 : 400, s + "}"); envoi.actif = false; return; }
+  logo(); ecrire("C'est recu", 206);
+  json(200, "{\"ok\":true}"); envoi.actif = false; redemarrage = millis() + 800;
+}
+
+void envoyerImage() {                        // vignette en BMP
+  int v = web.arg("v").toInt();
+  if (v < 0 || v >= pack->nb) { web.send(404, "text/plain", "?"); return; }
+  const int P = N / 2;
+  uint8_t e[66] = { 'B', 'M' };
+  auto u32 = [&](int o, uint32_t n) { memcpy(e + o, &n, 4); };
+  u32(2, 66 + P * P * 2); u32(10, 66); u32(14, 40); u32(18, P); u32(22, (uint32_t)-P); e[26] = 1; e[28] = 16;
+  u32(30, 3); u32(34, P * P * 2); u32(54, 0xF800); u32(58, 0x07E0); u32(62, 0x001F);
+  web.sendHeader("Cache-Control", "no-store");
+  web.setContentLength(66 + P * P * 2);
+  web.send(200, "image/bmp", "");
+  web.client().write(e, 66);
+  static Moteur pose; static uint32_t l[N]; static uint16_t s[P * 8];      // un second moteur, pour ne pas toucher a l'animation
+  const float q[8] = { .05f, .1f, 0, 8, 6, 1, .55f, 0 };
+  memcpy(pose.p, q, sizeof q); pose.humeur = CONTENT; pose.preparer(VISAGE(v));
+  for (int y = 0, n = 0; y < P; y++) {
+    pose.ligne(VISAGE(v), y * 2, 0, N, l);
+    for (int x = 0; x < P; x++) s[n++] = __builtin_bswap16(c565(l[x * 2], x, y));
+    if (n == P * 8) { web.client().write((const uint8_t *)s, n * 2); n = 0; }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  ouvrirMemoire();                           // avant les visages : elle dit quelle moitie lire
+  if (ouvrirVisages()) { const int m = choisirMoitie(); moitie = chargerPack(m) ? m : chargerPack(1 - m) ? 1 - m : -1; } else moitie = -1;
+  if (moitie >= 0 && !erreurMemoire && prefs.getUChar("moitie", 0) != moitie) prefs.putUChar("moitie", moitie);
+  if (moitie < 0) { while (true) { Serial.println("Mokto : aucun visage, reflashe depuis le site."); delay(2000); } }
+  if (pack->bl != 255) { pinMode(pack->bl, OUTPUT); digitalWrite(pack->bl, HIGH); }
+  tft.regler(*pack); tft.init(); tft.setRotation(pack->rotation & 3); tft.setColorDepth(16);
+  choisirNom();
+  uint32_t bout = pack->humeurs && pack->humeurs < taillePack ? pack->humeurs : taillePack; empreinte = esp_rom_crc32_le(0, (const uint8_t *)pack, bout);
+  logo(); ecrire(nom, 208); delay(1200);
+  actuel = prefs.getInt("visage", 0); if (actuel < 0 || actuel >= pack->nb) actuel = 0;
+  String hu = prefs.getString("humeur", "auto"); int nh = trouverHumeur(hu.c_str()); if (hu != "auto" && nh >= 0) { autoHumeur = false; moteur.humeur = nh; }
+
+  bool ok = false;
+#if CONFIG_IDF_TARGET_ESP32C3
+  const bool petit = true;                   // antenne des SuperMini : a pleine puissance, beaucoup n'arrivent pas a se connecter
+#else
+  const bool petit = false;
+#endif
+  if (pack->ssid[0]) {
+    WiFi.mode(WIFI_STA); WiFi.setHostname(hote); WiFi.begin(pack->ssid, pack->mdp); if (petit) WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    uint32_t d = millis();
+    while (!(ok = WiFi.status() == WL_CONNECTED) && millis() - d < 15000) { moteur.animer(millis()); afficher(VISAGE(actuel), actuel); delay(5); }
+  }
+  if (!ok) { WiFi.mode(WIFI_AP); char r[32]; snprintf(r, sizeof r, "Mokto-%s", nom); WiFi.softAP(r, "moktofaces"); if (petit) WiFi.setTxPower(WIFI_POWER_8_5dBm); }
+  String ip = (ok ? WiFi.localIP() : WiFi.softAPIP()).toString();
+  Serial.printf("%s.local %s\n", hote, ip.c_str());
+  logo(); ecrire(nom, 206); ecrire(ip.c_str(), 226); delay(2500);      // l'adresse a taper, le temps de la lire
+  if (MDNS.begin(hote)) { MDNS.setInstanceName(hote); MDNS.addService("mokto", "tcp", 80); MDNS.addService("http", "tcp", 80); }
+  web.on("/", [] { web.sendHeader("Cache-Control", "no-store"); web.send_P(200, "text/html; charset=utf-8", PAGE); });
+  web.on("/moteur.js", [] { web.sendHeader("Content-Encoding", "gzip"); web.sendHeader("Cache-Control", "max-age=31536000, immutable"); web.send_P(200, "text/javascript", (PGM_P)MOTEUR_JS, sizeof MOTEUR_JS); });
+  web.on("/etat", envoyerEtat); web.on("/set", regler); web.on("/img", envoyerImage); web.on("/dessin", envoyerDessin); web.on("/humeurs", envoyerHumeurs); web.on("/voisins", envoyerVoisins);
+  web.on("/envoi", HTTP_POST, finEnvoi, recevoir);
+  const char *entetes[] = { "X-Mokto-Code", "X-Mokto-Crc", "X-Mokto-Taille" }; web.collectHeaders(entetes, 3);
+  web.begin();
+}
+
+void loop() {
+  web.handleClient(); chercherVoisins();
+  uint32_t m = millis();
+  if (redemarrage && (int32_t)(m - redemarrage) > 0) ESP.restart();
+  if (autoHumeur && (int32_t)(m - prochHumeur) > 0) {
+    int total = 0; for (int i = 0; i < moteur.nbFiches; i++) total += moteur.fiches[i].poids;      // chaque fiche dit ses chances et sa duree
+    int r = total ? esp_random() % total : 0, i = 0; while (i < moteur.nbFiches - 1 && (r -= moteur.fiches[i].poids) >= 0) i++;
+    moteur.humeur = i; const Humeur &f = moteur.fiche();
+    prochHumeur = m + max(5, (int)f.duree) * 100 + (f.alea ? esp_random() % (f.alea * 100) : 0);
+  }
+  uint32_t u = micros();
+  moteur.animer(m); afficher(VISAGE(actuel), actuel);
+  dureeRendu += micros() - u; images++;
+  if (m - debutMesure >= 2000) { ips = images * 1000.0f / (m - debutMesure); msImage = dureeRendu / 1000.0f / images; images = dureeRendu = 0; debutMesure = m; }
+  delay(1);
+}

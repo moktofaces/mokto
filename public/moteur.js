@@ -1,0 +1,272 @@
+// Moteur de visages : meme logique que firmware/mokto/moteur.h
+const Mokto = (() => {
+  const N = 240, U = 120;                            // pixels de l'ecran ; unites des yeux et de la bouche
+  // ---- humeurs : des fiches de reglages, les memes que dans moteur.h. Un numero officiel ne change jamais. ----
+  // [minimum, maximum, valeur par defaut] ; centiemes, sauf sourire, ouvert, duree et alea en dixiemes
+  const REGLAGES = { haut: [0, 100, 10], bas: [0, 60, 0], incl: [-100, 100, 0], sourire: [-100, 100, 30], ouvert: [0, 200, 0], large: [20, 150, 100], pupille: [15, 90, 55], oeil: [-100, 100, 0], rx: [-100, 100, 0], ry: [-100, 100, 0], regard: [0, 100, 100], clin: [0, 50, 10], vitesse: [1, 30, 9], souffle: [0, 100, 0], souffleV: [0, 200, 0], duree: [5, 250, 50], alea: [0, 250, 50], poids: [0, 9, 1], forme: [0, 1, 0], drapeaux: [0, 7, 0] };
+  // une humeur peut avoir de 2 a 6 etapes, jouees en boucle (ou une seule fois : drapeau 4) ; la premiere est aussi la pose de la fiche
+  const POSE = ['haut', 'bas', 'incl', 'sourire', 'ouvert', 'large', 'pupille', 'oeil', 'rx', 'ry'], TEMPS = { tenue: [0, 100, 5], passage: [0, 100, 4], effet: [0, 3, 0] }, MAXE = 6;      // tenue et passage en dixiemes de seconde ; effet : 0 doux, 1 sec, 2 rebond, 3 tremblement
+  const fiche = (num, code, nom, r) => ({ ...Object.fromEntries(Object.entries(REGLAGES).map(([k, v]) => [k, v[2]])), num, code, nom, base: num, ...r });
+  const HUMEURS = [fiche(0, 'neutre', 'Neutre', { poids: 3 }), fiche(1, 'content', 'Content', { haut: 2, bas: 26, sourire: 100, ouvert: 90, large: 110, poids: 2 }), fiche(2, 'fache', 'Fâché', { haut: 20, bas: 6, incl: 55, sourire: -80, ouvert: 40 }),
+    fiche(3, 'surpris', 'Surpris', { haut: 0, sourire: 0, ouvert: 140, large: 50, pupille: 40, duree: 25, alea: 0, drapeaux: 1 }), fiche(4, 'dodo', 'Dodo', { haut: 100, sourire: 20, ouvert: 30, large: 40, regard: 0, souffle: 20, souffleV: 18, drapeaux: 2 })];
+  const ALIAS = {};                                  // ancien code d'une custom -> code officiel
+  function verifierHumeur(h) {                       // fiche venue d'ailleurs : renvoie une fiche propre, ou null
+    if (!h || typeof h !== 'object' || typeof h.code !== 'string' || !/^[a-z][a-z0-9]{2,14}$/.test(h.code) || h.code === 'auto') return null;
+    const r = { num: Number.isInteger(h.num) && h.num >= 0 && h.num < 100 ? h.num : 255, code: h.code, nom: [...String(h.nom ?? '').replace(/[\u0000-\u001f<>]/g, '').trim()].slice(0, 20).join('') || h.code, auteur: String(h.auteur ?? '').slice(0, 24), base: Number.isInteger(h.base) && h.base >= 0 && h.base < 100 ? h.base : 0 };
+    if (r.num < 100 && !/^[a-z]+$/.test(r.code)) return null;
+    for (const k in REGLAGES) { const [a, b, d] = REGLAGES[k], v = h[k] ?? d; if (typeof v !== 'number' || !(v >= a && v <= b)) return null; r[k] = Math.round(v); }
+    r.etapes = []; if (h.etapes !== undefined) { if (!Array.isArray(h.etapes) || h.etapes.length > MAXE) return null; if (h.etapes.length > 1) for (const e of h.etapes) { const o = {}; for (const k of [...POSE, ...Object.keys(TEMPS)]) { const [a, b, d] = REGLAGES[k] ?? TEMPS[k], v = e?.[k] ?? d; if (typeof v !== 'number' || !(v >= a && v <= b)) return null; o[k] = Math.round(v); } r.etapes.push(o); } }
+    if (r.etapes.length) for (const k of POSE) r[k] = r.etapes[0][k]; return r;
+  }
+  function chargerHumeurs(officielles, alias) {      // celles ajoutees depuis, donnees par le serveur
+    for (const o of Array.isArray(officielles) ? officielles : []) { const h = verifierHumeur(o); if (!h || h.num < 5 || h.num > 99) continue; const i = HUMEURS.findIndex(x => x.num === h.num); if (i >= 0) HUMEURS[i] = h; else if (!HUMEURS.some(x => x.code === h.code)) HUMEURS.push(h); }
+    HUMEURS.sort((a, b) => a.num - b.num);
+    for (const [de, vers] of Object.entries(alias ?? {})) if (/^[a-z][a-z0-9]{2,14}$/.test(de) && HUMEURS.some(h => h.code === vers)) ALIAS[de] = vers;
+  }
+  const trouver = (c, plus = []) => { const s = String(c).toLowerCase(); return (/^\d+$/.test(s) ? HUMEURS.find(h => h.num === +s) : [...HUMEURS, ...plus].find(h => h.code === s) ?? HUMEURS.find(h => h.code === ALIAS[s])) ?? null; };
+  const cible = f => [f.haut / 100, f.bas / 100, f.incl / 100, f.sourire / 10, f.ouvert / 10, f.large / 100, f.pupille / 100, f.oeil / 100, f.rx / 100, f.ry / 100], MINI = [0, 0, -1, -10, 0, .2, .15, -1, -1, -1], MAXI = [1, .6, 1, 10, 20, 1.5, .9, 1, 1, 1];
+  function jouer(f, ms) {                            // la pose d'une humeur animee, ms apres son debut
+    const l = f.etapes, n = l.length; let total = 0; for (const e of l) total += (e.tenue + e.passage) * 100; const bout = total - l[0].passage * 100; let u, i = 0, x = 1;
+    if (f.drapeaux & 4 && ms >= bout) { i = n - 1; u = 0; } else { u = total ? ms % total : 0; while (u >= l[i].tenue * 100) { u -= l[i].tenue * 100; i = (i + 1) % n; const q = l[i].passage * 100; if (u < q) { x = u / q; break; } u -= q; if (!i) break; } }
+    const e = l[i], c = cible(e); if (x < 1) { const a = cible(l[(i + n - 1) % n]), m = e.effet === 1 ? 1 : e.effet === 2 ? 1 - Math.exp(-5 * x) * Math.cos(11 * x) : x * x * (3 - 2 * x); for (let j = 0; j < 10; j++) c[j] = a[j] + (c[j] - a[j]) * m; }
+    if (e.effet === 3) { c[8] += .12 * sin(ms * .047); c[3] += .9 * sin(ms * .061); c[2] += .06 * sin(ms * .053); }
+    for (let j = 0; j < 10; j++) c[j] = max(MINI[j], min(MAXI[j], c[j])); return c;
+  }
+  // lumiere pleine (lueur 2) : l'oeil est une lampe, sans pupille ni paupiere ; sa couleur suit l'humeur (numero de base), au neutre c'est le blanc de l'oeil
+  const TEINTES = [0, 0x4CF08C, 0xFF2814, 0x28D2FF, 0x1E3C96], FONDU = 500;
+  const ent = v => Math.floor(v + .5), tr = Math.trunc, { abs, sqrt, sin, min, max } = Math;
+  const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const coul = h => parseInt(h.slice(1), 16);
+  const mix = (a, b, t) => ((((a & 0xFF00FF) * (256 - t) + (b & 0xFF00FF) * t) / 256) & 0xFF00FF) | ((((a >> 8 & 255) * (256 - t) + (b >> 8 & 255) * t) >> 8) << 8);
+  const borne = v => v < 0 ? 0 : v > 256 ? 256 : v, couv = d => borne(d * 16 + 128);
+  const sh = (a, n) => Math.floor(a / 2 ** n);       // decalage sur de grands entiers
+  const vers = k => (0xFF000000 | (k & 255) << 16 | k & 0xFF00 | k >> 16) >>> 0;
+
+  // calques : 1 octet = 3 bits de longueur + 5 bits de couleur, en base64 ; les anciens dessins en 120 x 120 sont agrandis
+  function decoder(s) {
+    const o = atob(s), a = new Uint8Array(N * N); let i = 0;
+    for (let j = 0; j < o.length && i < a.length; j++) { const c = o.charCodeAt(j), n = (c >> 5) + 1; a.fill(c & 31, i, i + n); i += n; }
+    if (i > U * U + 24) return a;
+    const g = new Uint8Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) g[y * N + x] = a[(y >> 1) * U + (x >> 1)]; return g;
+  }
+  function encoder(a) {
+    const s = [];
+    for (let i = 0; i < a.length;) { let n = 1; while (n < 8 && i + n < a.length && a[i + n] === a[i]) n++; s.push(String.fromCharCode((n - 1) << 5 | a[i])); i += n; }
+    return btoa(s.join(''));
+  }
+
+  function coeur(rp, x, y) {                         // distance au bord : un carre sur la pointe et deux ronds
+    const a = tr(rp * 80 / 100), r = a * 181 >> 8; x = abs(x); y -= tr(a / 10);
+    const u = x - tr(a / 2), w = y + tr(a / 2); return max((a - x - abs(y)) * 181 >> 8, tr((r * r - u * u - w * w) / (2 * r + 1)));
+  }
+
+  class Acteur {
+    constructor(canvas) {
+      canvas.width = canvas.height = N; this.cv = canvas; this.x = canvas.getContext('2d');
+      this.im = this.x.createImageData(N, N); this.px = new Uint32Array(this.im.data.buffer); this.fd = new Uint32Array(N * N);
+      this.humeur = 0; this.t = 0; this.fin = 0; this.pc = 500 + Math.random() * 3000; this.pr = 800;
+      this.gx = this.gy = this.cgx = this.cgy = this.clin = 0; this.p = cible(HUMEURS[0]); this.v = null; this.hp = this.hc = 0;
+    }
+    get fiche() { return typeof this.humeur === 'object' ? this.humeur : HUMEURS[this.humeur] ?? HUMEURS[0]; }      // humeur : une position, ou directement une fiche
+    charger(v) {                                     // v : visage decode (fond/devant en Uint8Array)
+      this.v = v; const pal = v.pal.map(coul);
+      const c = o => Object.fromEntries(Object.entries(o).map(([k, w]) => [k, typeof w === 'string' && w[0] === '#' ? coul(w) : w]));
+      this.yeux = v.yeux.map(c); this.bo = v.bouche && c(v.bouche);
+      for (let i = 0; i < N * N; i++) this.fd[i] = pal[v.devant[i] || v.fond[i]] ?? pal[0];
+      const g = this.g = [2, 4, 8].includes(v.grain) ? v.grain : 1; this.cx = Int16Array.from({ length: N }, (_, i) => (i - i % g) * 16 + g * 8); this.bord = max(34, g * 8); this.trait = max(36, g * 12);      // taille des pixels : yeux et bouche sont calcules au centre de chaque pixel
+      this.tout = true;
+    }
+    lampe(blanc) {                                   // couleur d'une lumiere pleine : fondu entre deux humeurs, baisse au clignement
+      const age = this.t - this.debut, th = this.jouee && age < FONDU ? tr(age * 256 / FONDU) : 256, c = h => TEINTES[h] || blanc;
+      return mix(mix(c(this.hp), c(this.hc), th), 0, ent(this.clin * 200));
+    }
+    lueur(k, oui) { return oui ? mix(0, k, ent((.94 + .06 * sin(this.t * .004)) * 256)) : k; }
+    zone(a, b, c, d) { const g = this.g; a &= -g; b &= -g; c = c + g - 1 & -g; d = d + g - 1 & -g; this.X0 = max(0, min(this.X0, a)); this.Y0 = max(0, min(this.Y0, b)); this.X1 = min(N, max(this.X1, c)); this.Y1 = min(N, max(this.Y1, d)); }
+    preparer() {
+      const p = this.p, fi = this.fiche, dort = fi.drapeaux & 2; this.X0 = this.Y0 = N; this.X1 = this.Y1 = 0;
+      this.o = this.yeux.map(e => {
+        const nu = e.ri <= 1, p0 = nu ? min(1, p[0] * 2.2) : p[0], p1 = nu ? min(.6, p[1] * 1.5) : p[1];      // sans iris, le blanc seul porte l'expression : paupieres amplifiees
+        const RX = e.rx * 32, RY = e.ry * 32, ri = e.ri * 32, rp = max(16, ent(ri * p[6])), f = min(1, max(p0 + (p[7] * e.cote > 0 ? abs(p[7]) : 0), this.clin)); let s = f < .6 ? 0 : (f - .6) / .4; s = s * s * (3 - 2 * s);
+        const h0 = ent(RY * (-1.12 + f * 1.5)), hk = ent(RY * (.22 - .5 * f)), bas = RY * (1.12 - p1 * 1.7), bk = p1 * RY * .9; let sl = ent(p[2] * 256); if (e.cote) sl *= -e.cote;
+        this.zone(e.x * 2 - e.rx * 2 - 4, e.y * 2 - e.ry * 2 - 4, e.x * 2 + e.rx * 2 + 4, e.y * 2 + e.ry * 2 + 4);
+        return { x: e.x * 32, y: e.y * 32, rx: RX, ry: RY, ax: tr(268435456 / (RX * RX)), ay: tr(268435456 / (RY * RY)), rm: min(RX, RY), ri, inv: tr(32768 / ri), rp: tr(rp), invp: tr(32768 / rp), fente: e.fente && !(fi.drapeaux & 1) && !fi.forme, coeur: fi.forme === 1,
+          ix: ent(this.gx * (RX - ri * .6)), iy: ent(this.gy * (RY - ri * .6)), h0, hk, sl, b0: ent(bas + (h0 - bas) * s), bk: ent(bk + (-hk - bk) * s), seul: !e.cote, plein: e.lueur === 2, nu, blanc: this.lueur(e.lueur === 2 ? this.lampe(e.blanc) : e.blanc, e.lueur), iris: e.iris, sombre: mix(e.iris, 0x08060C, 130), paup: e.paup, trt: e.trt };
+      });
+      const m = this.bo; this.b = null; if (!m) return;
+      const b = this.b = { style: m.style, x: m.x * 2, trt: m.style >= 4 ? this.lueur(m.trt, m.lueur) : m.trt, dedans: this.lueur(m.dedans, m.lueur), dent: m.dent, langue: m.langue }, Y = m.y * 2, cour = p[3] * 2; let op = p[4] * 2;
+      if (m.style >= 4) {
+        const pas = m.w * .5 * p[5]; let mx = 0; b.hx = []; b.hy = []; b.hh = [];
+        for (let i = -4; i <= 4; i++) { const q = i * i / 16, h = m.style === 5 ? (p[4] > 2 ? abs(sin(this.t * .006 + i * 1.7)) * op * .45 : 0) + 2 : op * .5 * (1 - q); b.hx.push(ent((b.x + i * pas) * 16)); b.hy.push(ent((Y + cour * .8 * (.5 - q)) * 16)); b.hh.push(ent(h * 16)); mx = max(mx, ent(h * 16)); }
+        b.pas = max(1, ent(pas * 16)); b.r = max(this.g > 1 ? this.g * 8 : 0, m.style === 5 ? min(44, tr(b.pas * 2 / 5) + 1) : 74); const e = 28 + tr(mx / 16); b.y0 = Y - e & -this.g; b.y1 = Y + e + this.g - 1 & -this.g; this.zone(b.x - ent(4 * pas) - 8, b.y0, b.x + ent(4 * pas) + 8, b.y1); return;
+      }
+      const w = max(8, m.w * 2 * p[5]), ep = max(3.2, this.g * .6); if (m.lueur && op < 12 && !dort) op = 12;
+      const rond = op > 8 ? max(0, 1 - abs(p[3]) / 4) : 0; let lo = N * 16, hi = 0;
+      for (const k of ['haut', 'bas', 'dh', 'db', 'lg', 'oh', 'ob']) b[k] = new Int16Array(N);
+      for (let x = 0; x < N; x++) {
+        const d = this.cx[x] / 16 - b.x, a = abs(d); b.oh[x] = 1; if (a > w + ep) continue;
+        const c = min(a, w), q = c * c / (w * w), arc = sqrt(1 - q) * .5 * rond, s = cour * (.5 - q), pente = abs(cour * 2 * c / (w * w)), H = Y - op * .3 + s * (op > 8 ? .6 : 1) - op * arc, B = Y - op * .3 + s + op * ((1 - q) * (1 - rond) + arc);
+        const e = a > w + .001 ? sqrt(ep * ep - (a - w) * (a - w)) : ep * sqrt(1 + pente * pente);
+        b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.oh[x] = ent((H - e) * 16); b.ob[x] = ent((B + e) * 16);
+        let dh = 0, db = 0, lg = 0;
+        if (m.style === 1) dh = 9;
+        if (m.style === 2) db = max(0, (1 - abs(a - w * .55) / 9) * 18);
+        if (m.style === 3) { const z = (d + 480) % 40, l = z < 20 ? z : z - 20, g = l < 3 || l > 17 ? 0 : 11; if (z < 20) dh = g; else db = g; }
+        if (m.langue !== m.dedans && c < w * .62) lg = op * .45 * sqrt(1 - c * c / (w * w * .3844));
+        b.dh[x] = ent(dh * 16); b.db[x] = ent(db * 16); b.lg[x] = ent(lg * 16);
+        lo = min(lo, b.oh[x] - (m.style === 2 ? b.db[x] : 0)); hi = max(hi, b.ob[x]);
+      }
+      b.y0 = tr(lo / 16) - 2 & -this.g; b.y1 = tr(hi / 16) + 1 + this.g & -this.g; this.zone(b.x - ent(w) - 6, b.y0, b.x + ent(w) + 6, b.y1);
+    }
+    pxOeil(q, x, y, fond) {
+      const dx = this.cx[x] - q.x, dy = this.cx[y] - q.y; if (abs(dx) > q.rx + 64 || abs(dy) > q.ry + 64) return fond;
+      const ux = sh(dx * dx * q.ax, 12), F = ux + sh(dy * dy * q.ay, 12), e = sh((65536 - F) * q.rm, 17), co = couv(e + this.bord); if (!co) return fond; if (q.plein) return mix(fond, q.blanc, co);
+      const ci = couv(e); let k = q.trt;
+      if (ci) {
+        const H = q.h0 + (q.sl * (q.seul ? tr(q.rx / 2) - abs(dx) : dx) >> 8) + sh(ux * q.hk, 16), B = max(H, q.b0 - sh(ux * q.bk, 16));
+        const om = e < 112 ? tr((112 - e) * 90 / 112) : 0, oh = dy - H < 128 ? tr((128 - (dy - H)) * 100 / 128) : 0; k = mix(q.blanc, 0x201428, borne(max(om, oh)));
+        const ax = dx - q.ix, ay = dy - q.iy, d2 = ax * ax + ay * ay, ei = sh((q.ri * q.ri - d2) * q.inv, 16), c = couv(ei);
+        if (c && !q.nu) {                            // centre a 1 : pas d'iris du tout
+          const br = ei < tr(q.ri / 3) ? 256 - tr(ei * 768 / q.ri) : 0, cl = ay > 0 ? tr(ay * 110 / q.ri) : 0; let i = mix(mix(q.iris, 0xFFFFFF, borne(cl)), q.sombre, borne(br));
+          const fx = ax * 3, fr = tr(q.ri * 9 / 10); i = q.coeur ? mix(i, 0xE8234F, couv(coeur(q.rp, ax, ay))) : mix(i, 0x0A080E, couv(q.fente ? sh((fr * fr - fx * fx - ay * ay) * q.inv, 16) : sh((q.rp * q.rp - d2) * q.invp, 16))); k = mix(k, i, c);
+          const r1 = tr(q.ri * 30 / 100), r2 = tr(q.ri * 14 / 100); let u = ax + tr(q.ri * 34 / 100), w = ay + tr(q.ri * 38 / 100); k = mix(k, 0xFFFFFF, couv(tr((r1 * r1 - u * u - w * w) / (2 * r1 + 1))));
+          u = ax - tr(q.ri * 36 / 100); w = ay - tr(q.ri * 40 / 100); k = mix(k, 0xFFFFFF, couv(tr((r2 * r2 - u * u - w * w) / (2 * r2 + 1))) * 170 >> 8);
+        }
+        const pa = mix(q.paup, q.trt, e < 80 ? tr((80 - e) * 70 / 80) : 0); k = mix(k, q.trt, couv(H + this.trait - dy)); k = mix(k, pa, couv(H - dy)); k = mix(k, pa, couv(dy - B - (B - H < 32 ? 36 : 0))); k = mix(q.trt, k, ci);
+      }
+      return mix(fond, k, co);
+    }
+    pxBouche(b, x, y, k) {
+      const Y = this.cx[y];
+      if (b.style >= 4) {
+        const X = this.cx[x], i = max(0, min(8, tr((X - b.hx[0] + (b.pas >> 1)) / b.pas))), dx = X - b.hx[i]; let dy = abs(Y - b.hy[i]) - b.hh[i];
+        const r = b.r; if (b.style === 5) dy = max(0, dy); return mix(k, b.trt, couv(tr((r * r - dx * dx - dy * dy) / (2 * r))));
+      }
+      if (b.ob[x] < b.oh[x]) return k;
+      k = mix(k, b.trt, min(couv(Y - b.oh[x]), couv(b.ob[x] - Y))); const h = b.haut[x], s = b.bas[x], n = s - h < 24 ? 0 : min(couv(Y - h), couv(s - Y));
+      if (n) {
+        let q = mix(b.dedans, 0x100810, borne(Y - h < 96 ? 96 - (Y - h) : 0));
+        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); if (b.dh[x]) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && b.style === 3) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
+      }
+      if (b.style === 2 && b.db[x]) k = mix(k, b.dent, min(couv(Y - (s - b.db[x])), couv(s - Y)));
+      return k;
+    }
+    dessiner() {
+      const { v, px, fd } = this; if (!v) return; const anc = [this.X0, this.Y0, this.X1, this.Y1]; this.preparer();
+      let a = this.X0, b = this.Y0, c = this.X1, d = this.Y1;
+      if (this.tout) { for (let i = 0; i < px.length; i++) px[i] = vers(fd[i]); } else { a = min(a, anc[0]); b = min(b, anc[1]); c = max(c, anc[2]); d = max(d, anc[3]); }
+      for (let y = b; y < d; y++) { const bo = this.b && y >= this.b.y0 && y < this.b.y1; for (let x = a; x < c; x++) { const i = y * N + x; let k = fd[i]; if (!v.devant[i]) { for (const q of this.o) k = this.pxOeil(q, x, y, k); if (bo) k = this.pxBouche(this.b, x, y, k); } px[i] = vers(k); } }
+      if (this.tout) this.x.putImageData(this.im, 0, 0); else if (c > a && d > b) this.x.putImageData(this.im, 0, 0, a, b, c - a, d - b);
+      this.tout = false;
+    }
+    animer(ms) {
+      const p = this.p, f = this.fiche; if (f !== this.jouee) { this.jouee = f; this.debut = ms; this.hp = this.hc; this.hc = f.base < 5 ? f.base : 0; } const anime = f.etapes?.length > 1, c = anime ? jouer(f, ms - this.debut) : cible(f), dt = Math.min(.1, (ms - this.t) / 1000); this.t = ms;
+      const s = anime ? min(1, (ms - this.debut) * .002) : 0, k = 1 - Math.exp(-dt * (f.vitesse + 60 * s * s)), kr = Math.min(1, k * 1.4);      // l'arrivee se fait en douceur, puis l'animation est suivie de pres
+      for (let i = 0; i < 8; i++) p[i] += (c[i] - p[i]) * k;
+      if (f.souffle) p[4] = max(0, c[4] + f.souffle * .1 * Math.sin(ms * f.souffleV * .0001));
+      if (ms > this.pr) {
+        const a = Math.random() < .33 ? 0 : f.regard / 100; this.cgx = (Math.random() * 2 - 1) * a; this.cgy = (Math.random() * 1.6 - .8) * a; this.pr = ms + 600 + Math.random() * 2200;
+      }
+      const l = v => max(-1, min(1, v)); this.gx += (l(c[8] + this.cgx) - this.gx) * kr; this.gy += (l(c[9] + this.cgy) - this.gy) * kr;
+      if (ms > this.pc) { this.fin = f.clin ? ms + 220 : ms; this.pc = ms + (1800 + Math.random() * 3800) * 10 / (f.clin || 10); }
+      const r = this.fin - ms; this.clin = r > 0 && r <= 220 ? 1 - Math.abs(r - 110) / 110 : 0;
+      this.dessiner();
+    }
+    figer(h) { this.humeur = h; this.p = cible(this.fiche); this.gx = this.p[8]; this.gy = this.p[9]; this.clin = 0; this.jouee = null; this.hp = this.hc = this.fiche.base < 5 ? this.fiche.base : 0; this.dessiner(); }
+  }
+
+  // ---- controle d'un visage venu d'ailleurs : renvoie un visage propre, ou null ----
+  const COQUES = ['Ronde', 'Monstre à cornes', 'Chat', 'Robot', 'Citrouille', 'Bonnet', 'Rocher', 'Bonnet et barbe'];
+  const SITES = ['makerworld.com', 'printables.com', 'thingiverse.com', 'cults3d.com', 'thangs.com', 'github.com'];
+  // lien vers un modele 3D : https, et seulement vers un site de modeles connu
+  function lien(u) { try { const l = new URL(u), h = l.hostname.replace(/^www\./, ''); return l.protocol === 'https:' && !l.username && SITES.includes(h) && l.href.length <= 200 ? l.href : ''; } catch { return ''; } }
+  const COUL = /^#[0-9a-f]{6}$/i, B64 = /^[A-Za-z0-9+/]*={0,2}$/;
+  function verifier(d) {
+    try {
+      const n = (v, a, b) => { v = Math.round(+v); if (!(v >= a && v <= b)) throw 0; return v; };
+      const c = v => { if (!COUL.test(v)) throw 0; return v.toLowerCase(); };
+      const l = s => { if (typeof s !== 'string' || s.length > 80000 || !B64.test(s)) throw 0; return s; };
+      if (!Array.isArray(d.pal) || !d.pal.length || d.pal.length > 32 || !Array.isArray(d.yeux) || d.yeux.length > 4) throw 0;
+      const t = (s, m) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, m);
+      return {
+        nom: t(d.nom, 24) || 'Sans nom', auteur: t(d.auteur, 24) || 'Anonyme', pal: d.pal.map(c), fond: l(d.fond), devant: l(d.devant), grain: [2, 4, 8].includes(d.grain) ? d.grain : 1,
+        yeux: d.yeux.map(o => ({ x: n(o.x, 0, 119), y: n(o.y, 0, 119), rx: n(o.rx, 2, 40), ry: n(o.ry, 2, 40), cote: n(o.cote, -1, 1), ri: n(o.ri, 1, 38), fente: +!!o.fente, lueur: o.lueur === 2 ? 2 : +!!o.lueur, blanc: c(o.blanc), iris: c(o.iris), paup: c(o.paup), trt: c(o.trt) })),
+        coque: (q => ({ type: n(q.type ?? 0, 0, COQUES.length - 1), couleur: c(q.couleur ?? d.pal[0]), accent: c(q.accent ?? '#ffcb2e'), modele: lien(q.modele) }))(d.coque && typeof d.coque === 'object' ? d.coque : {}),
+        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 5), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue) }))(d.bouche) : null
+      };
+    } catch { return null; }
+  }
+  const ouvrir = d => ({ ...structuredClone(d), fond: decoder(d.fond), devant: decoder(d.devant) });
+  const fermer = v => ({ ...structuredClone(v), fond: encoder(v.fond), devant: encoder(v.devant) });
+
+  // ---- paquet ecrit dans la partition "visages" de l'ESP32 ----
+  const PLACE = 0x1F0000;
+  function calque(a) {                               // positions des 240 lignes, puis les lignes compressees
+    const o = [], pos = new Uint16Array(N);
+    for (let y = 0; y < N; y++) { pos[y] = o.length; for (let x = y * N, f = x + N; x < f;) { let n = 1; while (n < 8 && x + n < f && a[x + n] === a[x]) n++; o.push((n - 1) << 5 | a[x]); x += n; } }
+    const r = new Uint8Array(N * 2 + o.length); pos.forEach((p, y) => { r[y * 2] = p & 255; r[y * 2 + 1] = p >> 8; }); r.set(o, N * 2); return r;
+  }
+  function deballer(buf) {                           // l'inverse : un visage lu dans la carte, adresse /dessin
+    const a = new Uint8Array(buf), d = new DataView(a.buffer, a.byteOffset, a.byteLength), h = p => '#' + (d.getUint32(p, true) & 0xFFFFFF).toString(16).padStart(6, '0');
+    const calque = o => { const r = new Uint8Array(N * N), debut = d.getUint32(o, true); for (let y = 0; y < N; y++) { let p = debut + N * 2 + d.getUint16(debut + y * 2, true); for (let x = 0; x < N;) { const c = a[p++]; for (let n = (c >> 5) + 1; n-- && x < N;) r[y * N + x++] = c & 31; } } return r; };
+    const yeux = []; for (let i = 0; i < Math.min(4, a[160]); i++) { const p = 164 + i * 24; yeux.push({ x: a[p], y: a[p + 1], rx: a[p + 2], ry: a[p + 3], cote: d.getInt8(p + 4), ri: a[p + 5], fente: a[p + 6], lueur: a[p + 7], blanc: h(p + 8), iris: h(p + 12), paup: h(p + 16), trt: h(p + 20) }); }
+    return { nom: new TextDecoder().decode(a.slice(0, 32)).replace(/\0.*$/s, ''), pal: Array.from({ length: 32 }, (_, i) => h(32 + i * 4)), grain: a[161], yeux, fond: calque(284), devant: calque(288),
+      bouche: a[264] ? { x: a[260], y: a[261], w: a[262], style: a[263], lueur: a[265], trt: h(268), dedans: h(272), dent: h(276), langue: h(280) } : null };
+  }
+  function deballerHumeurs(buf, n) {                 // les fiches lues dans la carte, adresse /humeurs : n fiches, puis les etapes
+    const a = new Uint8Array(buf), s = v => v << 24 >> 24, t = (p, m) => new TextDecoder().decode(a.slice(p, p + m)).replace(/\0.*$/s, ''), K = ['num', 'base', 'drapeaux', 'forme', 'haut', 'bas', 'incl', 'sourire', 'ouvert', 'large', 'pupille', 'oeil', 'rx', 'ry', 'regard', 'clin', 'vitesse', 'souffle', 'souffleV', 'duree', 'alea', 'poids'], signe = ['incl', 'sourire', 'oeil', 'rx', 'ry'];
+    const lis = (l, p) => Object.fromEntries(l.map((k, i) => [k, signe.includes(k) ? s(a[p + i]) : a[p + i]]));
+    return Array.from({ length: n }, (_, i) => { const p = i * 64, f = { code: t(p, 16), nom: t(p + 16, 24), ...lis(K, p + 40) }, ne = a[p + 62], de = a[p + 63]; f.etapes = n * 64 + (de + ne) * 16 <= a.length ? Array.from({ length: ne }, (_, j) => lis([...POSE, 'tenue', 'passage', 'effet'], n * 64 + (de + j) * 16)) : []; return f; });
+  }
+  const nomCarte = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^mokto-/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20).replace(/-+$/, '');
+  function paquet(liste, cfg, customs = []) {
+    const enc = new TextEncoder(), blocs = liste.map(d => { const v = ouvrir(d); return { v, f: calque(v.fond), d: calque(v.devant) }; }), al = n => n + 3 & ~3;
+    const debuts = []; let fin = 384; for (const b of blocs) { debuts.push(fin); fin += al(320 + b.f.length) + al(b.d.length); }
+    if (fin > PLACE - 12000) throw new Error('ces visages prennent trop de place : ' + Math.ceil(fin / 1024) + ' Ko sur ' + PLACE / 1024 + '. Retires-en un ou deux');
+    const hs = [...HUMEURS, ...customs.filter(h => !trouver(h.code))].slice(0, 60), al2 = Object.entries(ALIAS).slice(-200), oh = fin, oa = oh + hs.length * 64, oe = oa + al2.length * 32, ets = hs.flatMap(h => h.etapes ?? []); if (ets.length > 250) throw new Error('trop d\'humeurs animées. Retires-en quelques-unes'); fin = oe + ets.length * 16;
+    const a = new Uint8Array(fin), dv = new DataView(a.buffer);
+    const texte = (s, o, m) => { const b = enc.encode(s); let n = min(b.length, m); if (n < b.length) while (n && (b[n] & 0xC0) === 0x80) n--; a.set(b.slice(0, n), o); };
+    texte('MKT2', 0, 4); a.set([liste.length, cfg.sclk, cfg.mosi, cfg.dc, cfg.cs, cfg.rst, cfg.bl, cfg.inverse ? 1 : 0], 4);
+    texte(cfg.ssid || '', 12, 32); texte(cfg.mdp || '', 45, 64); a[110] = cfg.rotation || 0; texte(nomCarte(cfg.nom), 112, 20);
+    a[136] = hs.length; a[137] = al2.length; dv.setUint32(140, oh, true); dv.setUint32(144, oa, true); a[138] = ets.length; dv.setUint32(148, oe, true); let ne = 0;
+    dv.setUint32(152, fin, true); texte(cfg.code || '', 156, 15); dv.setUint32(172, crypto.getRandomValues(new Uint32Array(1))[0], true);      // taille, code de l'envoi par wifi, nombre au hasard qui distingue chaque envoi
+    hs.forEach((h, i) => { const o = oh + i * 64; texte(h.code, o, 15); texte(h.nom, o + 16, 23); a.set([h.num, h.base, h.drapeaux, h.forme, h.haut, h.bas, h.incl & 255, h.sourire & 255, h.ouvert, h.large, h.pupille, h.oeil & 255, h.rx & 255, h.ry & 255, h.regard, h.clin, h.vitesse, h.souffle, h.souffleV, h.duree, h.alea, h.poids, h.etapes?.length ?? 0, ne], o + 40); ne += h.etapes?.length ?? 0; });
+    ets.forEach((e, i) => a.set([...POSE, 'tenue', 'passage', 'effet'].map(k => e[k] & 255), oe + i * 16));
+    al2.forEach(([de, vers], i) => { texte(de, oa + i * 32, 15); texte(vers, oa + i * 32 + 16, 15); });
+    blocs.forEach(({ v, f, d }, i) => {
+      const o = debuts[i], w = (p, h) => dv.setUint32(p, coul(h), true); dv.setUint32(256 + i * 4, o, true);
+      texte(v.nom, o, 31); v.pal.forEach((c, j) => w(o + 32 + j * 4, c)); a[o + 160] = v.yeux.length; a[o + 161] = v.grain ?? 1;
+      v.yeux.forEach((e, j) => { const p = o + 164 + j * 24; a.set([e.x, e.y, e.rx, e.ry, e.cote & 255, e.ri, e.fente, e.lueur], p); ['blanc', 'iris', 'paup', 'trt'].forEach((c, q) => w(p + 8 + q * 4, e[c])); });
+      const m = v.bouche, p = o + 260; if (m) { a.set([m.x, m.y, m.w, m.style, 1, m.lueur], p); ['trt', 'dedans', 'dent', 'langue'].forEach((c, q) => w(p + 8 + q * 4, m[c])); }
+      const df = 320, dd = al(320 + f.length); dv.setUint32(o + 284, df, true); dv.setUint32(o + 288, dd, true); a.set(f, o + df); a.set(d, o + dd);
+    });
+    return a;
+  }
+
+  // ---- un visage seul, en C, pour la bibliotheque MoktoFaces ----
+  function entete(d) {
+    let a = paquet([d], { sclk: 0, mosi: 0, dc: 0, cs: 0, rst: 0, bl: 0 }), l = [];
+    a = a.slice(384, new DataView(a.buffer).getUint32(140, true));      // sans l'en-tete ni les humeurs
+    for (let i = 0; i < a.length; i += 24) l.push('  ' + [...a.slice(i, i + 24)].join(','));
+    return '// ' + d.nom + ', par ' + d.auteur + '. Fichier genere par Mokto.\n#pragma once\n#include <stdint.h>\nalignas(4) const uint8_t visage[] = {\n' + l.join(',\n') + '\n};\n';
+  }
+
+  // ---- apercu de la coque imprimee ; le rond de l'ecran est centre en (100,115), rayon 56, dans un cadre 200 x 210 ----
+  const teinte = (h, f) => '#' + rgb(h).map(v => Math.round(Math.max(0, Math.min(255, f < 0 ? v * (1 + f) : v + (255 - v) * f))).toString(16).padStart(2, '0')).join('');
+  function coque({ type, couleur: c, accent: a }) {
+    const o = teinte(c, -.28), cl = teinte(c, .25), ao = teinte(a, -.28), p = (d, f) => `<path d="${d}" fill="${f}"/>`;
+    const pieds = p('M58 182h30v22h-36q0-14 6-22ZM142 182h-30v22h36q0-14-6-22Z', o), rond = `<circle cx="100" cy="115" r="76" fill="${c}"/>` + p('M100 191a76 76 0 0 0 62-120a76 76 0 0 1-110 104a76 76 0 0 0 48 16Z', o);
+    const carre = r => `<rect x="26" y="41" width="148" height="148" rx="${r}" fill="${c}"/>` + p(`M174 ${41 + r}V${189 - r}a${r} ${r} 0 0 1-${r} ${r}H${26 + r}q-14 0-22-10H${150 - r / 2}q14-2 14-18V60q10 4 10 ${r - 19 > 0 ? r - 19 : 1}Z`, o);
+    return [
+      () => pieds + rond,
+      () => pieds + p('M30 92Q12 50 24 14Q40 44 70 52ZM170 92Q188 50 176 14Q160 44 130 52Z', a) + p('M176 14Q188 50 170 92L160 78Q176 50 176 14ZM24 14Q40 44 70 52L60 60Q34 44 24 14Z', ao) + carre(52),
+      () => pieds + p('M30 100 26 18Q60 28 84 48ZM170 100l4-82q-34 10-58 30Z', c) + p('M42 74 38 36Q56 42 68 54ZM158 74l4-38q-18 6-30 18Z', a) + rond,
+      () => pieds + p('M96 14h8v34h-8Z', o) + `<circle cx="100" cy="13" r="9" fill="${a}"/><rect x="8" y="92" width="26" height="46" rx="8" fill="${a}"/><rect x="166" y="92" width="26" height="46" rx="8" fill="${ao}"/>` + carre(26),
+      () => p('M90 48Q90 24 76 12l18-6q16 14 18 42Z', a) + `<ellipse cx="48" cy="120" rx="38" ry="68" fill="${o}"/><ellipse cx="152" cy="120" rx="38" ry="68" fill="${o}"/><ellipse cx="72" cy="119" rx="42" ry="74" fill="${c}"/><ellipse cx="128" cy="119" rx="42" ry="74" fill="${c}"/><ellipse cx="100" cy="118" rx="40" ry="77" fill="${cl}"/>`,
+      () => pieds + rond + p('M28 84Q26 18 100 18t72 66Q100 44 28 84Z', a) + p('M172 84Q174 18 100 18q52 8 54 54Z', ao) + `<circle cx="100" cy="15" r="13" fill="${teinte(a, .75)}"/>`,
+      () => p('M52 182h38v24H46ZM148 182h-38v24h44Z', o) + p('M30 62 58 40l40 4 44-6 30 26 6 54-10 46-34 24-66 2-36-18-10-56Z', c) + p('M172 64l6 54-10 46-34 24-66 2 70-16 22-30Z', o) + p('M40 54 58 40l40 4 20-3-8 12-22 2-12 10-12-8Z', a),
+      () => p('M26 96Q8 206 100 208T174 96Z', '#f4f7fc') + p('M174 96q18 108-74 112q60-20 60-90Z', '#c8d2e4') + rond + p('M28 82Q40 4 118 8q58 6 72 74l-16 6Q150 60 150 60Q80 44 28 82Z', a) + p('M118 8q58 6 72 74l-16 6Q160 40 118 8Z', ao) + p('M24 88Q100 30 176 88l-6 12Q100 48 30 100Z', '#f4f7fc') + '<circle cx="184" cy="92" r="13" fill="#f4f7fc"/>',
+    ][type]() + '<circle cx="100" cy="115" r="60" fill="#0b0812"/>';
+  }
+  return { N, U, COQUES, SITES, lien, coque, HUMEURS, ALIAS, REGLAGES, POSE, TEMPS, MAXE, jouer, deballerHumeurs, verifierHumeur, chargerHumeurs, trouver, Acteur, verifier, ouvrir, fermer, paquet, deballer, entete, nomCarte };
+})();
+if (typeof module !== 'undefined') module.exports = Mokto;

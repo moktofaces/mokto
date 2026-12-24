@@ -1,0 +1,19 @@
+{
+  "name": "mokto",
+  "version": "0.2.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "start": "node demarrer.mjs",
+    "firmware": "node outils/firmware.mjs",
+    "base": "wrangler d1 execute mokto --remote --file=schema.sql",
+    "publier": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

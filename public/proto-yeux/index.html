@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mokto · prototype des yeux en templates</title>
+<style>
+  :root { color-scheme: dark; --fond: #15121c; --carte: #211c2b; --trait: #3a3247; --texte: #efe9f7; --doux: #a89cba; --accent: #ffcb2e; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.45 system-ui, sans-serif; }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--trait); }
+  header h1 { margin: 0; font-size: 19px; }
+  header p { margin: 4px 0 0; color: var(--doux); }
+  main { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(360px, 480px); gap: 24px; padding: 24px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  #ecrans { position: sticky; top: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: center; align-content: center; min-height: 420px; }
+  .ecran { padding: 14px; border-radius: 50%; background: #0b0812; box-shadow: 0 0 0 6px #2c2538, 0 10px 30px #0008; }
+  .ecran canvas { display: block; width: 336px; height: 336px; border-radius: 50%; image-rendering: pixelated; touch-action: none; }
+  #ecrans.deux .ecran canvas { width: 280px; height: 280px; }
+  #perf { width: 100%; text-align: center; color: var(--doux); font-size: 13px; margin: 0; }
+  section.reglages { display: flex; flex-direction: column; gap: 14px; }
+  .bloc { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .bloc h2 { margin: 0; font-size: 14px; color: var(--doux); font-weight: 600; }
+  .bloc h3 { margin: 6px 0 0; font-size: 12px; color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .ligne { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ligne > select { flex: 1; min-width: 0; }
+  button, select { font: inherit; color: var(--texte); background: #2c2538; border: 1px solid var(--trait); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover, select:hover { border-color: var(--doux); }
+  button.choisi { background: var(--accent); color: #1a0e30; border-color: var(--accent); }
+  .param { display: grid; grid-template-columns: 150px 1fr 26px; gap: 8px; align-items: center; font-size: 14px; }
+  .param .val { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .param input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .param input[type=color] { width: 44px; height: 28px; padding: 0; border: 1px solid var(--trait); border-radius: 6px; background: none; }
+  .param select { width: 100%; padding: 4px 8px; }
+  .param output { width: 42px; text-align: right; color: var(--doux); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .param .auto { color: var(--doux); font-size: 12px; }
+  .param button.raz { padding: 0; width: 26px; height: 26px; font-size: 13px; color: var(--doux); }
+  .note { margin: 0; font-size: 13px; color: var(--doux); }
+  details summary { cursor: pointer; color: var(--doux); font-size: 14px; font-weight: 600; }
+  details[open] summary { margin-bottom: 10px; }
+  textarea { width: 100%; min-height: 360px; resize: vertical; font: 12.5px/1.4 ui-monospace, monospace; color: var(--texte); background: #120f18; border: 1px solid var(--trait); border-radius: 8px; padding: 10px; tab-size: 2; }
+  #erreur { margin: 0; min-height: 1.4em; font-size: 13px; color: #8be38b; }
+  #erreur.mal { color: #ff7a7a; }
+  label { display: flex; align-items: center; gap: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Prototype : des yeux en templates</h1>
+  <p>Un template donne ses réglages, ou tu dessines tes yeux au crayon (template « Dessiné »). Tu les règles, tu enregistres tes yeux, puis tu les relies à un visage. Navigateur seulement : la carte ne sait pas encore les lire.</p>
+</header>
+<main>
+  <section id="ecrans">
+    <div class="ecran"><canvas id="c1"></canvas></div>
+    <div class="ecran" id="e2" hidden><canvas id="c2"></canvas></div>
+    <p id="perf"></p>
+  </section>
+  <section class="reglages">
+    <div class="bloc">
+      <h2>Mes yeux</h2>
+      <div class="ligne"><select id="mes"></select></div>
+      <div class="ligne"><span class="note">Template :</span><select id="template"></select></div>
+      <div class="ligne"><button id="enregistrer">Enregistrer</button><button id="copie">Enregistrer une copie</button><button id="supprimer">Supprimer</button></div>
+      <p id="erreur"></p>
+    </div>
+    <div class="bloc" id="bloc-dessin" hidden>
+      <h2>Dessin, pièce par pièce</h2>
+      <div class="ligne"><span class="note">Partir de :</span><select id="depart"></select><button id="partir">Partir de ce template</button></div>
+      <div id="atelier"></div>
+    </div>
+    <div class="bloc">
+      <h2>Réglages du template</h2>
+      <div id="params"></div>
+      <div class="ligne"><button id="hasard">Au hasard</button><button id="defauts">Tout par défaut</button><button id="retoucher" title="Transforme ces yeux en dessin, découpé en calques, pour les modifier au crayon">Retoucher au crayon</button></div>
+    </div>
+    <div class="bloc">
+      <h2>Visage</h2>
+      <div class="ligne"><select id="visage"></select></div>
+      <div class="param"><span>Taille des yeux</span><span class="val"><input type="range" id="place" min="0.5" max="1.6" step="0.05"><output id="place-v"></output></span><span></span></div>
+      <div class="ligne"><button id="relier">Relier mes yeux à ce visage</button><button id="delier">Délier</button></div>
+      <p class="note" id="lien"></p>
+    </div>
+    <div class="bloc">
+      <h2>Affichage et humeur</h2>
+      <div class="ligne" id="modes"><button data-mode="visage">Visage : un écran</button><button data-mode="eyes">Eyes : deux écrans</button></div>
+      <label><input type="checkbox" id="souris" checked> Le regard suit la souris</label>
+      <div class="ligne" id="humeurs"></div>
+    </div>
+    <div class="bloc">
+      <details>
+        <summary>Avancé : le template en JSON</summary>
+        <textarea id="json" spellcheck="false"></textarea>
+        <div class="ligne"><button id="origine">Revenir au template d'origine</button><button id="consigne">Copier la consigne pour une IA</button></div>
+      </details>
+    </div>
+  </section>
+</main>
+<script src="../moteur.js"></script>
+<script src="../yeux/calques.js"></script>
+<script src="../yeux/modeles.js"></script>
+<script src="../yeux/dessin.js"></script>
+<script>
+const $ = id => document.getElementById(id), N = Calques.N;
+const lire = (k, d) => { try { return JSON.parse(localStorage.getItem('proto-yeux:' + k)) ?? d; } catch { return d; } };
+const ecrire = (k, v) => localStorage.setItem('proto-yeux:' + k, JSON.stringify(v));
+const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const ecrans = [new Calques.Ecran($('c1')), new Calques.Ecran($('c2'))], anim = new Calques.Anim(Mokto.HUMEURS[0]);
+
+// etat : template choisi, reglages, yeux enregistres choisis, visage relie
+const etat = Object.assign({ tpl: 0, reglages: {}, mes: '', visage: -1, place: 1, mode: 'visage', dessin: null }, lire('etat', {}));
+let mes = lire('mes', []), liens = lire('liens', {}), visages = [], R = null, M = null, Md = null, atelier = null, signature = '', acteur = null, vu = null;
+const DESSIN = 'dessin', dessine = () => etat.tpl === DESSIN, nomTpl = () => dessine() ? 'Dessiné' : MODELES[etat.tpl].nom;
+const copie = o => JSON.parse(JSON.stringify(o));
+if (!MODELES[etat.tpl] && !dessine()) etat.tpl = 0;
+try { Dessin.lire(etat.dessin); } catch { etat.dessin = Dessin.exemple(); }
+const garder = () => ecrire('etat', etat);
+const texteTpl = i => localStorage.getItem('proto-yeux:tpl:' + i) ?? JSON.stringify(MODELES[i], null, 2);
+const dire = (t, mal) => { $('erreur').className = mal ? 'mal' : ''; $('erreur').textContent = t; };
+
+// ---- le calcul : template + reglages (+ peau du visage) -> modele -> pret a dessiner ----
+function maj(sansPanneau) {
+  try {
+    const T = dessine() ? Dessin.versTemplate(etat.dessin) : JSON.parse($('json').value), v = visages[etat.visage];
+    if (dessine() && $('json').closest('details').open) $('json').value = JSON.stringify(T, null, 2);      // le JSON d'un grand dessin est lourd : seulement s'il est ouvert
+    R = Calques.resoudre(T, etat.reglages, v ? v.pal[0] : null); M = Calques.preparer(R.modele);
+    Md = dessine() && etat.dessin.droit ? Calques.preparer(Calques.resoudre(Dessin.versTemplate(etat.dessin, 'droit'), etat.reglages, v ? v.pal[0] : null).modele) : M;   // l'oeil droit dessine a part
+    const sig = JSON.stringify(R.params); if (sig !== signature || !sansPanneau) { signature = sig; panneau(); }
+    valeurs(); if (dessine()) atelier?.voir(); dire(M.calques.length + ' calque' + (M.calques.length > 1 ? 's' : '') + (enregistre() ? '' : ' · modifiés, pas encore enregistrés'));
+  } catch (e) { dire((e instanceof SyntaxError ? 'JSON mal formé : ' : '') + e.message, true); }
+  garder();
+}
+const enregistre = () => { const m = mes.find(x => x.id === etat.mes); return m && m.tpl === nomTpl() && JSON.stringify(m.reglages) === JSON.stringify(etat.reglages) && (!dessine() || JSON.stringify(m.dessin) === JSON.stringify(etat.dessin)); };
+
+// ---- le panneau de reglages, construit d'apres les "params" du template ----
+function panneau() {
+  const box = $('params'); box.replaceChildren(); let g = null;
+  if (!R.params.length) box.append(Object.assign(document.createElement('p'), { className: 'note', textContent: 'Ce template n\'a pas de réglages.' }));
+  for (const p of R.params) {
+    if (p.groupe !== g) { g = p.groupe; if (g) box.append(Object.assign(document.createElement('h3'), { textContent: g })); }
+    const ligne = document.createElement('div'), nom = document.createElement('span'), val = document.createElement('span'), raz = document.createElement('button');
+    ligne.className = 'param'; val.className = 'val'; nom.textContent = p.nom; raz.className = 'raz'; raz.textContent = '↺'; raz.title = 'Valeur par défaut';
+    raz.onclick = () => { delete etat.reglages[p.id]; maj(true); };
+    let c;
+    if (p.type === 'nombre') { c = Object.assign(document.createElement('input'), { type: 'range', min: p.min, max: p.max, step: p.pas }); val.append(c, document.createElement('output')); c.oninput = () => regler(p, +c.value); }
+    else if (p.type === 'couleur') { c = Object.assign(document.createElement('input'), { type: 'color' }); val.append(c, Object.assign(document.createElement('span'), { className: 'auto' })); c.oninput = () => regler(p, c.value); }
+    else if (p.type === 'choix') { c = document.createElement('select'); for (const o of p.options) c.add(new Option(o, o)); val.append(c); c.onchange = () => regler(p, c.value); }
+    else { c = Object.assign(document.createElement('input'), { type: 'checkbox' }); val.append(c); c.onchange = () => regler(p, c.checked); }
+    c.dataset.id = p.id; ligne.append(nom, val, raz); box.append(ligne);
+  }
+}
+function valeurs() {             // montre les valeurs finales, y compris celles calculees par defaut
+  for (const c of $('params').querySelectorAll('[data-id]')) {
+    const p = R.params.find(q => q.id === c.dataset.id), v = R.valeurs[p.id], perso = p.id in etat.reglages;
+    if (c.type === 'checkbox') c.checked = v; else if (document.activeElement !== c || c.type !== 'range') c.value = v;
+    const o = c.parentNode.querySelector('output'); if (o) o.textContent = +(+v).toFixed(2);
+    const a = c.parentNode.querySelector('.auto'); if (a) a.textContent = !perso && typeof p.defaut === 'string' && /^[=$]/.test(p.defaut) ? 'auto' : '';
+    c.closest('.param').querySelector('.raz').style.visibility = perso ? '' : 'hidden';
+  }
+}
+function regler(p, v) { etat.reglages[p.id] = v; maj(true); }
+
+// ---- templates et "mes yeux" ----
+function choisirTemplate(i, reglages = {}) {
+  etat.tpl = i; etat.reglages = { ...reglages }; $('template').value = i;
+  $('bloc-dessin').hidden = !dessine(); $('retoucher').hidden = dessine(); $('json').readOnly = dessine(); $('origine').hidden = dessine();
+  if (dessine()) { atelier.charger(etat.dessin); etat.dessin = atelier.D; } else $('json').value = texteTpl(i);
+  maj();
+}
+function listeMes() {
+  if (typeof listeDepart === 'function') listeDepart();
+  $('mes').replaceChildren(new Option('Nouveaux yeux, pas enregistrés', ''));
+  for (const m of mes) $('mes').add(new Option(m.nom + ' · ' + m.tpl, m.id));
+  $('mes').value = etat.mes;
+}
+function chargerMes(id) {
+  const m = mes.find(x => x.id === id); etat.mes = m ? id : '';
+  if (m && m.tpl === 'Dessiné') { etat.dessin = copie(m.dessin); choisirTemplate(DESSIN, m.reglages); }
+  else if (m) { const i = MODELES.findIndex(t => t.nom === m.tpl); if (i < 0) return dire('Template « ' + m.tpl + ' » introuvable.', true); choisirTemplate(i, m.reglages); }
+  listeMes(); maj(true);
+}
+MODELES.forEach((m, i) => $('template').add(new Option(m.nom, i)));
+$('template').add(new Option('Dessiné, au crayon', DESSIN));
+$('template').onchange = () => { etat.mes = ''; listeMes(); const v = $('template').value; choisirTemplate(v === DESSIN ? DESSIN : +v); };
+// sous la grille, l'oeil tel qu'il sera rendu : memes reglages, peau du visage, humeur neutre, regard au centre
+$('json').closest('details').ontoggle = e => { if (e.target.open && dessine()) try { $('json').value = JSON.stringify(Dessin.versTemplate(etat.dessin), null, 2); } catch {} };
+const apercu = (D, cote) => {
+  const v = visages[etat.visage], neutre = { ...Calques.norm(Mokto.HUMEURS[0]), gx: 0, gy: 0, clin: 0, t: 0 };
+  if (D === etat.dessin && M && dessine() && !$('erreur').classList.contains('mal')) return { M: cote === 'droit' ? Md : M, fond: v ? rgb(v.pal[0]) : M.fond, e: neutre };     // deja calcule par maj()
+  const Mx = Calques.preparer(Calques.resoudre(Dessin.versTemplate(D, cote), etat.reglages, v ? v.pal[0] : null).modele);
+  return { M: Mx, fond: v ? rgb(v.pal[0]) : Mx.fond, e: neutre };
+};
+// partir d'un template : ses yeux, avec ces reglages et la peau du visage, deviennent un dessin en calques
+const NEUTRE = () => ({ ...Calques.norm(Mokto.HUMEURS[0]), gx: 0, gy: 0, clin: 0, t: 0 });
+function depuisTpl(T, reglages, n) {
+  const v = visages[etat.visage], M = Calques.preparer(Calques.resoudre(T, reglages, v ? v.pal[0] : null).modele), r = Dessin.depuisModele(M, n, NEUTRE());
+  Dessin.marquer(r.dessin, T.nom, reglages); return r;
+}
+// refaire le template d'origine a une autre taille de grille (appele par l'atelier)
+const refaire = (S, n) => { const T = MODELES.find(t => t.nom === S.tpl); if (!T) throw new Error('Template « ' + S.tpl + ' » introuvable.'); return depuisTpl(T, S.reglages, n).dessin; };
+function versDessin(T, reglages) {
+  const r = depuisTpl(T, reglages, 96);
+  etat.dessin = r.dessin; etat.mes = ''; listeMes();
+  const reg = { regard: r.regard, pixels: false };
+  if (dessine()) { atelier.remplacer(r.dessin); etat.reglages = reg; } else choisirTemplate(DESSIN, reg);
+  etat.dessin = atelier.D; maj(true);
+  dire('Dessin fait à partir de « ' + T.nom + ' » : ' + Object.keys(r.dessin.couleurs).length + ' couleurs. Annuler (Ctrl+Z) revient au dessin d\'avant.');
+}
+$('retoucher').onclick = () => { try { versDessin(JSON.parse($('json').value), etat.reglages); } catch (e) { dire(e.message, true); } };
+function listeDepart() {
+  $('depart').replaceChildren(...MODELES.map((m, i) => new Option(m.nom, 't' + i)));
+  for (const m of mes) if (m.tpl !== 'Dessiné') $('depart').add(new Option('Mes yeux : ' + m.nom, 'm' + m.id));
+}
+$('partir').onclick = () => {
+  const v = $('depart').value, m = v[0] === 'm' && mes.find(x => x.id === v.slice(1)), T = m ? MODELES.find(t => t.nom === m.tpl) : MODELES[+v.slice(1)];
+  if (T) versDessin(T, m ? m.reglages : {});
+};
+atelier = new Dessin.Atelier($('atelier'), etat.dessin, D => { etat.dessin = D; maj(true); }, apercu, refaire);
+$('mes').onchange = () => { if ($('mes').value) chargerMes($('mes').value); else { etat.mes = ''; maj(true); } };
+function enregistrer(nouveau) {
+  let m = !nouveau && mes.find(x => x.id === etat.mes);
+  if (!m) { const nom = prompt('Nom de ces yeux ?', nomTpl() + ' ' + (mes.length + 1)); if (!nom) return; m = { id: Math.random().toString(36).slice(2, 8), nom: nom.slice(0, 24) }; mes.push(m); }
+  m.tpl = nomTpl(); m.reglages = { ...etat.reglages }; if (dessine()) m.dessin = copie(etat.dessin); else delete m.dessin; etat.mes = m.id; ecrire('mes', mes); listeMes(); maj(true); voirLien();
+}
+$('enregistrer').onclick = () => enregistrer(false);
+$('copie').onclick = () => enregistrer(true);
+$('supprimer').onclick = () => {
+  const m = mes.find(x => x.id === etat.mes); if (!m || !confirm('Supprimer « ' + m.nom + ' » ?')) return;
+  mes = mes.filter(x => x !== m); for (const k in liens) if (liens[k] === m.id) delete liens[k]; ecrire('mes', mes); ecrire('liens', liens); etat.mes = ''; listeMes(); maj(true); voirLien();
+};
+$('hasard').onclick = () => {
+  const h = () => Math.random();
+  for (const p of R.params) etat.reglages[p.id] = p.type === 'nombre' ? Math.round((p.min + h() * (p.max - p.min)) / p.pas) * p.pas : p.type === 'choix' ? p.options[Math.floor(h() * p.options.length)] : p.type === 'oui' ? h() < .5
+    : '#' + (([r, g, b]) => [r, g, b].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join(''))((([hh, s, l]) => { const f = n => { const k = (n + hh * 12) % 12, a = s * Math.min(l, 1 - l); return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; })([h(), .55 + h() * .4, .35 + h() * .35]));
+  maj(true);
+};
+$('defauts').onclick = () => { etat.reglages = {}; maj(true); };
+
+// ---- JSON du template, pour aller plus loin ----
+let attente; $('json').oninput = () => { if (dessine()) return; clearTimeout(attente); attente = setTimeout(() => { const t = $('json').value; if (t === JSON.stringify(MODELES[etat.tpl], null, 2)) localStorage.removeItem('proto-yeux:tpl:' + etat.tpl); else localStorage.setItem('proto-yeux:tpl:' + etat.tpl, t); maj(true); }, 250); };
+$('json').onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } };
+$('origine').onclick = () => { localStorage.removeItem('proto-yeux:tpl:' + etat.tpl); $('json').value = texteTpl(etat.tpl); maj(); };
+$('consigne').onclick = async () => { await navigator.clipboard.writeText(CONSIGNE + '\n\nExemple de template :\n' + $('json').value); dire('Consigne copiée, avec ce template comme exemple. Colle la réponse de l\'IA dans le JSON.'); };
+
+// ---- visage relie : la peau et la bouche d'un visage de la galerie, les yeux du template a la place des siens ----
+function choisirVisage(i) {
+  etat.visage = visages[i] ? i : -1; $('visage').value = etat.visage; acteur = null; vu = visages[etat.visage] ?? null;
+  if (vu) { acteur = new Mokto.Acteur(document.createElement('canvas')); acteur.charger({ ...vu, yeux: [] }); }
+  const l = vu && liens[vu.nom]; if (l && mes.some(m => m.id === l)) chargerMes(l); else maj(true);
+  voirLien();
+}
+function voirLien() {
+  const l = vu && mes.find(m => m.id === liens[vu.nom]);
+  $('lien').textContent = !vu ? 'Sans visage : fond du template.' : l ? 'Ce visage utilise « ' + l.nom + ' ». Il les reprend quand tu le choisis.' : 'Ce visage n\'a pas encore d\'yeux reliés.';
+  $('relier').disabled = !vu; $('delier').disabled = !l;
+}
+$('visage').onchange = () => choisirVisage(+$('visage').value);
+$('relier').onclick = () => { if (!enregistre()) enregistrer(false); if (!etat.mes) return; liens[vu.nom] = etat.mes; ecrire('liens', liens); voirLien(); };
+$('delier').onclick = () => { delete liens[vu.nom]; ecrire('liens', liens); voirLien(); };
+$('place').oninput = () => { etat.place = +$('place').value; $('place-v').textContent = etat.place.toFixed(2); garder(); };
+
+// ---- affichage et humeurs ----
+function changerMode(m) {
+  etat.mode = m; garder(); $('e2').hidden = m !== 'eyes'; $('ecrans').classList.toggle('deux', m === 'eyes');
+  for (const b of $('modes').children) b.classList.toggle('choisi', b.dataset.mode === m);
+}
+for (const b of $('modes').children) b.onclick = () => changerMode(b.dataset.mode);
+function marquer(b) { for (const x of $('humeurs').children) x.classList.toggle('choisi', x === b); }
+for (const h of Mokto.HUMEURS) { const b = document.createElement('button'); b.textContent = h.nom; b.onclick = () => { anim.auto = null; anim.humeur(h); marquer(b); }; $('humeurs').append(b); }
+{ const b = document.createElement('button'); b.textContent = 'Auto'; b.onclick = () => { anim.auto = Mokto.HUMEURS; anim.finAuto = 0; marquer(b); }; $('humeurs').append(b); marquer($('humeurs').firstChild); }
+for (const cv of [$('c1'), $('c2')]) {
+  cv.onpointermove = e => { if (!$('souris').checked) return; const r = cv.getBoundingClientRect(), c = v => Math.max(-1, Math.min(1, v)); anim.souris = [c((e.clientX - r.left) / r.width * 2 - 1), c((e.clientY - r.top) / r.height * 2 - 1)]; };
+  cv.onpointerleave = () => { anim.souris = null; anim.saccade = 0; };
+}
+
+let avant = performance.now(), cumul = 0, images = 0, dernier = 0;
+function tour(t) {
+  anim.avancer(Math.min(100, t - avant)); avant = t;
+  const crayon = atelier?.trait && t - dernier < 200;      // pendant un trait, les ecrans attendent un peu : le crayon reste fluide
+  if (M && !crayon) {
+    dernier = t;
+    const e = anim.etat(), d = performance.now();
+    let base = null; if (acteur) { acteur.humeur = anim.fiche; acteur.animer(t); base = { px: acteur.im.data, masque: vu.devant }; }
+    // chaque oeil avec son modele : le droit peut etre dessine a part
+    const poser = (ec, yeux, fond, base) => { ec.commencer(fond, base); for (const o of yeux) ec.oeil(o.cote > 0 ? Md : M, o, e); ec.finir(); };
+    if (etat.mode === 'eyes') {
+      const s = M.eyes.taille * etat.place, fond = vu ? rgb(vu.pal[0]) : M.eyes.fond;
+      poser(ecrans[0], [{ cx: N / 2, cy: N / 2, s, cote: -1 }], fond); poser(ecrans[1], [{ cx: N / 2, cy: N / 2, s, cote: 1 }], fond);
+    } else if (vu) {
+      poser(ecrans[0], vu.yeux.map(o => ({ cx: o.x * 2, cy: o.y * 2, s: (B => Math.min(o.rx * 2 / B.rx, o.ry * 2 / B.ry))((o.cote > 0 ? Md : M).boite) * etat.place, cote: o.cote })), M.fond, base);
+    } else {
+      const v = M.visage, s = v.taille * etat.place; poser(ecrans[0], [{ cx: N / 2 - v.ecart, cy: v.y, s, cote: -1 }, { cx: N / 2 + v.ecart, cy: v.y, s, cote: 1 }], M.fond);
+    }
+    cumul += performance.now() - d; images++;
+    if (images === 30) { $('perf').textContent = 'Rendu : ' + (cumul / 30).toFixed(1) + ' ms par image, dans le navigateur. Sur la carte, ce sera à mesurer.'; cumul = images = 0; }
+  }
+  requestAnimationFrame(tour);
+}
+
+// demarrage : les visages de la galerie, puis l'etat garde
+$('visage').add(new Option('Aucun : fond du template', -1));
+$('place').value = etat.place; $('place-v').textContent = (+etat.place).toFixed(2);
+changerMode(etat.mode); listeMes(); choisirTemplate(etat.tpl, etat.reglages);
+fetch('../galerie/base.json').then(r => r.json()).then(l => {
+  visages = l.map(d => Mokto.verifier(d)).filter(Boolean).map(d => Mokto.ouvrir(d));
+  visages.forEach((v, i) => $('visage').add(new Option(v.nom, i)));
+  choisirVisage(etat.visage);
+}).catch(() => dire('Galerie introuvable : pas de visage à relier.', true));
+requestAnimationFrame(tour);
+</script>
+</body>
+</html>

@@ -1,0 +1,253 @@
+// Genere public/galerie/base.json : des visages plein ecran, la coque 3D fait le tour de la tete.
+import fs from 'node:fs';
+const ici = f => new URL('../public/' + f, import.meta.url), N = 240;
+const F = new Function(fs.readFileSync(ici('moteur.js'), 'utf8') + '\nreturn Mokto;')();      // moteur.js est un script de page, sans export
+function dessin(peau) {
+  const pal = [peau], mk = () => new Uint8Array(N * N), fond = mk(), devant = mk(); let a = fond;
+  const k = c => { let i = pal.indexOf(c, a === devant ? 1 : 0); if (i < 0) i = pal.push(c) - 1; return i; };
+  const pt = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < N && y < N) a[y * N + x] = c; };
+  const o = {
+    pal, fond, devant, sur: () => { a = devant; return o; },
+    // coordonnees de 0 a 120, dessin en 240
+    forme(x0, y0, x1, y1, c, f) { c = k(c); for (let y = Math.max(0, Math.floor(y0 * 2)); y < Math.min(N, y1 * 2 + 1); y++) for (let x = Math.max(0, Math.floor(x0 * 2)); x < Math.min(N, x1 * 2 + 1); x++) if (f((x + .5) / 2, (y + .5) / 2)) pt(x, y, c); return o; },
+    rect(x, y, w, h, c, r = 0) { return o.forme(x, y, x + w, y + h, c, (a, b) => { const u = Math.max(x + r - a, a - (x + w - r), 0), v = Math.max(y + r - b, b - (y + h - r), 0); return a >= x && a <= x + w && b >= y && b <= y + h && u * u + v * v <= r * r; }); },
+    ell(cx, cy, rx, ry, c) { return o.forme(cx - rx, cy - ry, cx + rx, cy + ry, c, (a, b) => ((a - cx) / rx) ** 2 + ((b - cy) / ry) ** 2 <= 1); },
+    ligne(p, e, c) { for (let i = 1; i < p.length; i++) { const [x0, y0] = p[i - 1], [x1, y1] = p[i], l = (x1 - x0) ** 2 + (y1 - y0) ** 2 || 1; o.forme(Math.min(x0, x1) - e, Math.min(y0, y1) - e, Math.max(x0, x1) + e, Math.max(y0, y1) + e, c, (a, b) => { const t = Math.max(0, Math.min(1, ((a - x0) * (x1 - x0) + (b - y0) * (y1 - y0)) / l)); return (a - x0 - t * (x1 - x0)) ** 2 + (b - y0 - t * (y1 - y0)) ** 2 <= e * e / 4; }); } return o; },
+    trait(x0, y0, x1, y1, e, c) { return o.ligne([[x0, y0], [x1, y1]], e, c); },
+    poly(p, c) { return o.forme(0, 0, 120, 120, c, (x, y) => { let d = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) d = !d; return d; }); },
+    taches(n, c, r, g = 7) { for (let i = 0; i < n; i++) { const h = () => (g = (g * 48271) % 2147483647) / 2147483647; o.ell(h() * 120, h() * 120, r * (.5 + h()), r * (.35 + h() * .6), c); } return o; },
+  };
+  return o;
+}
+const yeux = (x, y, rx, ry, ri, blanc, iris, paup, trt, p = {}) => [-1, 1].map(c => ({ x: 60 + c * x - (c > 0 ? 0 : 0), y, rx, ry, cote: c, ri, fente: 0, lueur: 0, blanc, iris, paup, trt, ...p }));
+const bouche = (y, w, style, trt, dedans, dent, langue, lueur = 0) => ({ x: 60, y, w, style, lueur, trt, dedans, dent, langue });
+const L = [];
+const ajouter = (nom, d, y, b, type, couleur, accent) => L.push({ nom, auteur: 'Mokto', d, y, b, coque: { type, couleur, accent, modele: '' } });
+let d;
+
+
+d = dessin('#3b2566').taches(9, '#452d75', 7).ell(17, 84, 5, 4, '#2f1c54').ell(103, 80, 6, 4, '#2f1c54').ell(95, 91, 3.5, 2.5, '#2f1c54').ell(27, 95, 3.5, 2.5, '#2f1c54').ell(60, 15, 8, 5, '#2f1c54').ell(73, 21, 3, 2, '#2f1c54');
+ajouter('Mokto', d, yeux(24, 50, 21, 20, 12, '#ffcb2e', '#ee4438', '#57398f', '#1a0e30'), bouche(93, 32, 2, '#1a0e30', '#7a1838', '#ffffff', '#ff6a7c'), 1, '#3b2566', '#ee4438');
+
+d = dessin('#0e1a32').ell(60, 40, 75, 44, '#12213f').ell(60, 30, 62, 28, '#16294c'); d.ligne([[14, 34], [20, 22], [31, 13]], 4, '#2c4a78');
+ajouter('Boulon', d, yeux(25, 50, 18, 21, 12, '#4ee8f0', '#e8ffff', '#16294c', '#1d5468'), bouche(94, 34, 5, '#4ee8f0', '#000000', '#000000', '#000000'), 3, '#a9bfcc', '#f0982e');
+
+d = dessin('#f08a24'); { const arc = (x, c, e, k) => d.ligne(Array.from({ length: 25 }, (_, i) => { const u = (i * 5 - 60) / 60; return [x + c * (1 - u * u), i * 5]; }), e, k); for (const [x, c] of [[18, -14], [40, -7], [80, 7], [102, 14]]) { arc(x + 2.6, c, 3, '#fba648'); arc(x, c, 3, '#cf6a14'); } }
+d.sur().poly([[60, 63], [53, 75], [67, 75]], '#4a1810').ell(60, 74.5, 7, 2, '#4a1810');
+ajouter('Potiron', d, yeux(27, 45, 20, 19, 11, '#ffd848', '#f06818', '#d87016', '#4a1810', { lueur: 1 }), bouche(90, 42, 3, '#4a1810', '#ffc840', '#e07c1c', '#ffc840', 1), 4, '#f08a24', '#5a8c3a');
+
+d = dessin('#a45fe6').taches(10, '#af6cf0', 7).ell(15, 80, 6, 5, '#8444c4').ell(27, 93, 4, 3, '#8444c4').ell(105, 78, 6, 5, '#8444c4').ell(94, 93, 4, 3, '#8444c4');
+ajouter('Cyclopin', d, [{ x: 60, y: 46, rx: 35, ry: 33, cote: 0, ri: 20, fente: 0, lueur: 0, blanc: '#fffaec', iris: '#2fbf6c', paup: '#8f4ed2', trt: '#2a0f4c' }], bouche(98, 30, 2, '#2a0f4c', '#78143c', '#ffffff', '#ff7088'), 1, '#a45fe6', '#ffe8b0');
+
+d = dessin('#f6a64c').poly([[56, 0], [64, 0], [61, 21], [59, 21]], '#b8641e').poly([[41, 0], [48, 0], [48, 15], [46, 15]], '#b8641e').poly([[72, 0], [79, 0], [74, 15], [72, 15]], '#b8641e').poly([[0, 57], [14, 61], [0, 64]], '#b8641e').poly([[0, 70], [11, 73], [0, 77]], '#b8641e').poly([[120, 57], [106, 61], [120, 64]], '#b8641e').poly([[120, 70], [109, 73], [120, 77]], '#b8641e')
+  .ell(46, 93, 20, 17, '#fff4e4').ell(74, 93, 20, 17, '#fff4e4').ell(60, 105, 20, 16, '#fff4e4').trait(32, 90, 6, 85, 1.2, '#7c4420').trait(32, 96, 7, 99, 1.2, '#7c4420').trait(88, 90, 114, 85, 1.2, '#7c4420').trait(88, 96, 113, 99, 1.2, '#7c4420');
+d.sur().poly([[50, 78], [70, 78], [60, 88]], '#e85870').ell(60, 79, 10, 3.5, '#e85870').ell(56, 78.4, 3, 1.3, '#ffb0bc').rect(59.3, 86, 1.4, 8, '#4a2018');
+ajouter('Moustique', d, yeux(26, 48, 20, 20, 17, '#e4f888', '#74c030', '#dc8a34', '#4a2018', { fente: 1 }), bouche(97, 15, 0, '#4a2018', '#a0243c', '#ffffff', '#ff8898'), 2, '#f6a64c', '#ff98a4');
+
+d = dessin('#f2f8ff').taches(8, '#e6f0fb', 9).ell(16, 74, 11, 7, '#ffc4d2').ell(104, 74, 11, 7, '#ffc4d2');
+d.sur().poly([[54, 61], [54, 79], [97, 75]], '#a44a14').ell(55, 70, 8, 9.6, '#a44a14').poly([[56, 63], [56, 77], [92, 74.2]], '#ff8c2c').ell(56, 70, 7, 8, '#ff8c2c').trait(65, 65, 64, 69, 1.8, '#d8661a').trait(75, 70, 74, 74, 1.8, '#d8661a').trait(57, 73, 57, 77, 1.8, '#d8661a');
+ajouter('Flocon', d, yeux(24, 42, 14, 15, 9, '#1c2438', '#3c4868', '#d4e6f8', '#1c2438'), bouche(96, 36, 4, '#1c2438', '#1c2438', '#ffffff', '#1c2438'), 5, '#f2f8ff', '#e23c48');
+
+d = dessin('#e8d6ac'); for (let i = -6; i < 14; i++) d.trait(-5, i * 15 + 2, 125, i * 15 + 38, 2, '#f7ebca').trait(-5, i * 15, 125, i * 15 + 36, 1.6, '#b49a70');
+d.rect(0, 28, 120, 44, '#80684c').rect(0, 30, 120, 40, '#2a1c38');
+ajouter('Bandelette', d, yeux(25, 50, 17, 16, 10, '#ffe460', '#ff9424', '#463054', '#5c4030'), bouche(92, 26, 1, '#3c2830', '#2a1c38', '#fbf0d2', '#2a1c38'), 0, '#e8d6ac', '#b49a70');
+
+d = dessin('#8e8a8c').taches(26, '#9a9698', 8).taches(20, '#7e7a7e', 6, 99);
+d.sur().poly([[8, 22], [52, 33], [52, 43], [6, 34]], '#5c585e').poly([[112, 22], [68, 33], [68, 43], [114, 34]], '#5c585e').poly([[55, 52], [65, 52], [70, 74], [50, 74]], '#6e6a70').poly([[56, 54], [60, 54], [58, 71], [53, 71]], '#a4a0a0');
+for (const l of [[[86, 3], [80, 12], [90, 20]], [[7, 73], [17, 81], [12, 95]], [[113, 67], [104, 79], [111, 91]]]) d.ligne(l, 6, '#2a2428').ligne(l, 3, '#ff8a28').ligne(l, 1.2, '#ffd070');
+ajouter('Rocaille', d, yeux(27, 50, 18, 14, 9, '#ff7c20', '#fff0a0', '#6e6a70', '#2a2428', { lueur: 1 }), bouche(93, 34, 3, '#2a2428', '#702010', '#c4c0bc', '#702010'), 6, '#8e8a8c', '#7aa84a');
+
+d = dessin('#f8c098').ell(17, 66, 12, 8, '#ffa494').ell(103, 66, 12, 8, '#ffa494').ell(10, 110, 34, 30, '#f4f7fc').ell(110, 110, 34, 30, '#f4f7fc').ell(60, 123, 44, 26, '#f4f7fc').rect(0, 0, 120, 12, '#c4cee0').rect(0, 0, 120, 10, '#f4f7fc');
+d.sur().ell(42, 82, 23, 10, '#a8b4cc').ell(78, 82, 23, 10, '#a8b4cc').ell(42, 80, 22, 9, '#ffffff').ell(78, 80, 22, 9, '#ffffff').ligne([[25, 29], [34, 23], [48, 23]], 6, '#ffffff').ligne([[95, 29], [86, 23], [72, 23]], 6, '#ffffff').ell(60, 66, 12, 11, '#d87060').ell(60, 65, 11, 10, '#f48c78').ell(56, 60.5, 4, 2.6, '#ffd0c4');
+ajouter('Papi Noël', d, yeux(23, 44, 13, 14, 9, '#ffffff', '#3478cc', '#eaa880', '#5c2c30'), bouche(99, 18, 0, '#5c2c30', '#801830', '#ffffff', '#ff7888'), 7, '#f8c098', '#d92c38');
+
+// Ferraille, en pixel art : grille de 30 x 30 carres de 8 pixels, seule la moitie gauche est dessinee.
+{
+  const P = { r: '#b85a2c', c: '#dc8440', f: '#86391f', n: '#5a2416', v: '#48a890', w: '#86d6b8', j: '#f4c34c', k: '#b27a22', x: '#170c14' };
+  const plan = [
+    'nnfffrrrcccccjj', 'nfffrrrrccccccj', 'nffrrrrrrccccjj', 'ffrrrrrrrrcccjj', 'ffrrvvrrrrrrcjj', 'frrvvwvrrrrrrjj', 'frrrvvrrrrrrrjj', 'frrrrrrrrrrrrjj',
+    'jjjjjjjjjjjjjjj', 'jjjjjjjjjjjjjjj', 'kxxxxxxxxxxxxkj', 'xxxxxxxxxxxxxxj', 'xxxxxxxxxxxxxxj', 'xxxxxxxxxxxxxxj', 'xxxxxxxxxxxxxxk', 'kkxxxxxxxxxxkkj', 'kkkkkkkkkkkkkjj',
+    'frrrrrrrrrrrrjj', 'frrrrrrrrrrrrjj', 'ffrrrrrrrrrrrjj', 'ffrvrrxxxxxxxxx', 'ffvvwxxxxxxxxxx', 'ffrvvxxxxxxxxxx', 'fffrvrxxxxxxxxx', 'nffrrrrrrrrrrjj', 'nfffrrrrrrrrrjj', 'nnfffrrrrrrrrkk', 'nnnffffrrrrrrkk', 'nnnnffffffrrrkk', 'nnnnnnffffffnkk'];
+  d = dessin(P.r);
+  const poser = garde => plan.forEach((l, y) => [...l, ...[...l].reverse()].forEach((c, x) => garde(c) && d.rect(x * 4, y * 4, 3.9, 3.9, P[c === 'c' && x > 14 ? 'r' : c === 'r' && x > 24 ? 'f' : c])));
+  poser(() => true); for (const [x, y] of [[3, 8], [8, 8], [21, 8], [26, 8]]) d.rect(x * 4, y * 4 + 2, 3.9, 3.9, P.k);
+  d.sur(); poser(c => c !== 'x');                      // le metal passe devant les yeux : leur contour devient pixelise
+  ajouter('Ferraille', d, yeux(27, 52, 13, 13, 8, '#39d8d0', '#f0fffc', P.x, P.x, { lueur: 1 }), bouche(87, 30, 5, '#ffb84a', P.x, P.x, P.x, 1), 1, P.r, '#f3e3bd');
+}
+
+// Clins d'oeil a la pop culture : des personnages connus, a retirer si un ayant droit le demande.
+// Les yeux en template (modele) se voient sur le site ; la carte dessine l'oeil classique donne a cote.
+{
+  const oeil = (x, y, rx, ry, ri, blanc, iris, paup, trt, p = {}) => yeux(x, y, rx, ry, ri, blanc, iris, paup, trt, p);
+  const tpl = (l, tpl, reglages) => l.map(o => ({ ...o, modele: { tpl, reglages } }));
+
+  d = dessin('#d9a21c').taches(6, '#cf961a', 9).rect(0, 46, 120, 8, '#6b6f75').rect(0, 48, 120, 4, '#55595f');
+  ajouter('Wall-E', d, oeil(30, 52, 27, 21, 13, '#b9bec4', '#101216', '#6b6f75', '#4a4e55'), null, 3, '#d9a21c', '#6b6f75');
+
+  d = dessin('#05070d');
+  ajouter('EVE', d, tpl(oeil(27, 58, 22, 14, 10, '#05070d', '#5ab8ff', '#05070d', '#05070d', { lueur: 1 }), 'Robot', { forme: 'rond', proportion: 0.62, couleur: '#5ab8ff', halo: 18, ecran: '#05070d' }), null, 0, '#f2f4f7', '#cfd6de');
+
+  d = dessin('#9aa4ae').taches(8, '#a3adb6', 8).rect(10, 26, 100, 42, '#5f6870', 14).rect(13, 29, 94, 36, '#20242a', 12).rect(26, 80, 68, 24, '#5f6870', 6).rect(28, 82, 64, 20, '#20242a', 5);
+  ajouter('Bender', d, tpl(oeil(25, 46, 21, 20, 8, '#fff3b0', '#20242a', '#20242a', '#20242a'), 'Robot', { forme: 'rectangle', proportion: 0.95, arrondi: 20, couleur: '#fff3b0', halo: 4, ecran: '#20242a', lueur: false }), bouche(92, 30, 5, '#fff3b0', '#20242a', '#20242a', '#20242a', 1), 3, '#9aa4ae', '#5f6870');
+
+  d = dessin('#ffd83a').rect(0, 44, 120, 12, '#2a2a2a').ell(60, 50, 37, 37, '#7d838c').ell(60, 50, 34, 34, '#aab0b8');
+  ajouter('Minion', d, [{ x: 60, y: 50, rx: 29, ry: 29, cote: 0, ri: 13, fente: 0, lueur: 0, blanc: '#ffffff', iris: '#7a4a20', paup: '#ffd83a', trt: '#5a6068' }], bouche(94, 18, 0, '#2a1810', '#7a1838', '#ffffff', '#ff7088'), 0, '#ffd83a', '#3a6fc0');
+
+  d = dessin('#8fd14f').taches(10, '#86c848', 7);
+  ajouter('Mike', d, [{ x: 60, y: 46, rx: 34, ry: 33, cote: 0, ri: 15, fente: 0, lueur: 0, blanc: '#ffffff', iris: '#3aa04a', paup: '#78b83c', trt: '#2a4a18' }], bouche(96, 34, 1, '#2a4a18', '#7a1838', '#ffffff', '#ff7088'), 1, '#8fd14f', '#e8e4d0');
+
+  d = dessin('#ffadc6').ell(26, 72, 9, 4.5, '#ff7a9a').ell(94, 72, 9, 4.5, '#ff7a9a');
+  ajouter('Kirby', d, oeil(13, 52, 7, 17, 6, '#141040', '#2a5bd8', '#ffadc6', '#141040'), bouche(82, 7, 0, '#5a1830', '#c0304a', '#ffffff', '#ff7088'), 0, '#ffadc6', '#e8475a');
+
+  d = dessin('#7a7f88').taches(8, '#80858e', 8).ell(60, 58, 5, 2.5, '#20232a');
+  for (const c of [-1, 1]) d.trait(60 + c * 24, 64, 60 + c * 52, 60, 1.2, '#20232a').trait(60 + c * 24, 70, 60 + c * 52, 72, 1.2, '#20232a');
+  ajouter('Totoro', d, oeil(32, 44, 14, 14, 6, '#ffffff', '#101216', '#7a7f88', '#20232a'), bouche(86, 40, 2, '#20232a', '#7a1838', '#ffffff', '#ff7088'), 2, '#7a7f88', '#e9e4d4');
+
+  d = dessin('#ffd83a').ell(16, 74, 13, 12, '#e8322a').ell(104, 74, 13, 12, '#e8322a').sur().ell(60, 64, 2.6, 1.6, '#1a1410');
+  ajouter('Pikachu', d, oeil(28, 50, 12, 12, 10, '#1a1410', '#1a1410', '#ffd83a', '#1a1410'), bouche(76, 9, 0, '#1a1410', '#a8283c', '#ffffff', '#ff7088'), 2, '#ffd83a', '#2a2018');
+
+  d = dessin('#f6f6f6').taches(5, '#efefef', 10).trait(37, 56, 83, 56, 1.8, '#111111');
+  ajouter('Baymax', d, oeil(23, 56, 8, 8, 8, '#111111', '#111111', '#f6f6f6', '#111111'), null, 0, '#f6f6f6', '#d8dade');
+
+  d = dessin('#ffffff').sur().ell(60, 68, 6, 4, '#f2c21c');
+  for (const c of [-1, 1]) for (const [a, b] of [[64, 60], [70, 70], [76, 80]]) d.trait(60 + c * 34, a, 60 + c * 54, b - 4, 1.4, '#111111');
+  d.ell(78, 28, 9, 7, '#e8243a').ell(94, 24, 9, 7, '#e8243a').ell(86, 26, 4, 4, '#c41a2e');
+  ajouter('Hello Kitty', d, oeil(26, 58, 6, 9, 6, '#111111', '#111111', '#ffffff', '#111111'), null, 2, '#ffffff', '#e8475a');
+
+  d = dessin('#2a6fdb').taches(30, '#2560c4', 4).taches(24, '#3a80ec', 3, 41).sur().ell(30, 92, 3, 2, '#8a5a2a').ell(84, 98, 2.4, 1.8, '#8a5a2a');
+  ajouter('Cookie', d, [-1, 1].map((c, i) => ({ x: 60 + c * 18, y: 28, rx: 17, ry: 17, cote: c, ri: 7, fente: 0, lueur: 0, blanc: '#ffffff', iris: '#111111', paup: '#2a6fdb', trt: '#111111' })), bouche(82, 40, 0, '#111111', '#111111', '#ffffff', '#5a1020'), 6, '#2a6fdb', '#1d4fa8');
+
+  d = dessin('#9fc07a').taches(8, '#a6c682', 8).ell(60, 66, 3, 2, '#7a9a58');
+  ajouter('Grogu', d, tpl(oeil(31, 52, 25, 20, 16, '#2a1a10', '#2a1a10', '#9fc07a', '#3a2a1a'), 'Réaliste', { iris: '#2a1a10', iris2: '#100806', tailleIris: 75, blanc: '#2a1a10', contour: '#3a2a1a', reflets: true, proportion: 0.85 }), bouche(92, 8, 0, '#3a2a1a', '#6a2a30', '#ffffff', '#c06070'), 2, '#9fc07a', '#b89a74');
+}
+
+// Super-heros Marvel, memes reserves que plus haut
+{
+  const tpl = (l, tpl, reglages) => l.map(o => ({ ...o, modele: { tpl, reglages } }));
+  // Spider-Man, en pixel art (60 x 60 carres de 4 pixels) : la toile part du nez, grands verres blancs en goutte, contour noir fin.
+  // Comme Deadpool : les verres sont ouverts et les paupieres noires, seule la forme du blanc donne l'expression.
+  {
+    const P = { s: '#8e1119', S: '#b0161f', t: '#d8202a', w: '#5a0a12', k: '#0c0c10', x: '#0c0c11' };
+    const VERRE = [[47, 29], [35, 29], [18, 40], [7, 53], [8, 62], [18, 68], [31, 67], [43, 59], [48, 46]], VIDE = VERRE.map(([x, y]) => [29 + (x - 29) * .86, 48 + (y - 48) * .84]);      // [ecart au milieu, hauteur]
+    const dedans = (p, x, y) => { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; };
+    const n = 14, pas = Math.PI * 2 / n, rayons = [15, 29, 45, 63], cases = [];
+    for (let j = 0; j < 60; j++) for (let i = 0; i < 60; i++) {
+      const x = i * 2 + 1 - 60, y = j * 2 + 1, dy = y - 62, r = Math.hypot(x, dy), u = ((Math.atan2(dy, x) / pas + .5) % 1 + 1) % 1, R = Math.hypot(x + 6, y - 54);
+      let c = R > 62 ? 's' : R > 52 ? 'S' : 't';                                                              // rond, eclaire d'en haut a gauche
+      if (r * Math.sin(Math.min(u, 1 - u) * pas) < 1 || rayons.some(q => Math.abs(r - q * (1 - .14 * Math.sin(u * Math.PI))) < 1)) c = 'w';      // la toile
+      if (dedans(VERRE, Math.abs(x), y)) c = dedans(VIDE, Math.abs(x), y) ? 'x' : 'k';
+      cases.push([i, j, c]);
+    }
+    d = dessin(P.t); const poser = garde => { for (const [i, j, c] of cases) if (garde(c)) d.rect(i * 2, j * 2, 1.95, 1.95, P[c]); };
+    poser(() => true); d.sur(); poser(c => c !== 'x');
+    ajouter('Spider-Man', d, yeux(29, 48, 27, 20, 1, '#ffffff', '#ffffff', P.k, P.k), null, 0, '#d8202a', '#1f4fc0');
+    L.at(-1).grain = 4;
+  }
+
+  // Iron Man, en pixel art : le masque dore seul, jusqu'au bord de l'ecran, en facettes plates sur une grille de 80 x 80 carres de 3 pixels.
+  // Les points sont donnes en [ecart au milieu, hauteur], de 0 a 120. Les yeux sont des lumieres pleines : leur couleur change avec l'humeur.
+  {
+    const P = { l: '#2a1604', A: '#6e430c', B: '#a26c16', C: '#c98f22', D: '#e6b23a', E: '#ffd870', F: '#fff3b8', x: '#010101' }, ZX = 1.3, ZY = 1.2;      // agrandi en largeur et en hauteur autour de (60, 57)
+    const FACETTES = [
+      ['l', [0, 7], [25, 7], [39, 17], [43, 36], [43, 62], [35, 75], [34, 94], [24, 113], [0, 113]],         // contour
+      ['C', [0, 9], [24, 9], [37, 18], [41, 37], [41, 61], [33, 74], [32, 93], [23, 111], [0, 111]],         // fond du masque
+      ['D', [0, 9], [15, 9], [10, 40], [0, 44]],                                                             // front, plaque du milieu
+      ['E', [0, 9], [6, 9], [4, 42], [0, 44]],
+      ['B', [30, 13], [37, 18], [41, 37], [41, 61], [36, 58], [36, 40]],                                     // tempe
+      ['E', [0, 44], [10, 40], [37, 36], [38, 43], [10, 50], [0, 52]],                                       // arcade, tres eclairee
+      ['F', [10, 41], [37, 37], [37, 39], [10, 44]],
+      ['A', [0, 52], [10, 50], [38, 43], [39, 50], [36, 60], [10, 64], [6, 60]],                              // creux des yeux
+      ['l', [7, 54], [36, 46], [38, 49], [35, 58], [11, 62], [8, 60]],
+      ['x', [9, 56], [35, 48.5], [36, 50], [33.5, 56], [12, 60], [10, 59]],                                  // fente de l'oeil
+      ['D', [0, 52], [5, 53], [9, 66], [12, 88], [0, 88]],                                                   // plaque centrale, plate : pas de nez
+      ['E', [0, 52], [4, 53], [5, 70], [0, 74]],
+      ['B', [5, 53], [9, 60], [12, 66], [16, 88], [12, 88], [9, 66]],
+      ['D', [12, 65], [36, 60], [38, 64], [32, 73], [17, 82]],                                               // pommette, taillee en biais
+      ['F', [13, 65], [36, 60], [37, 62], [14, 68]],
+      ['B', [17, 82], [32, 73], [33, 75], [32, 93], [23, 111], [21, 94]],                                    // joue creusee
+      ['A', [26, 78], [33, 74], [32, 93], [23, 111], [22, 102]],
+      ['l', [0, 90], [17, 90], [19, 92.8], [0, 92.8]],                                                       // bouche, une fente droite
+      ['D', [0, 93], [18, 93], [18, 104], [14, 111], [0, 111]],                                    // menton carre
+      ['E', [0, 93], [13, 93], [15, 96], [0, 96]],
+      ['C', [0, 105], [17, 105], [14, 111], [0, 111]],
+    ];
+    const JOINTS = [[15, 9, 10, 40], [17, 82, 21, 95], [20, 96, 19, 110], [32, 73, 40, 62]];                 // joints entre les plaques
+    const dedans = (p, x, y) => { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; };
+    const pres = ([a, b, c, e], x, y) => { const l = (c - a) ** 2 + (e - b) ** 2, t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (e - b)) / l)); return Math.hypot(x - a - t * (c - a), y - b - t * (e - b)) < .85; };
+    const ordre = 'lABCDEF', cases = [];
+    for (let j = 0; j < 80; j++) for (let i = 0; i < 80; i++) {
+      const x = Math.abs((i + .5) * 1.5 - 60) / ZX, y = ((j + .5) * 1.5 - 57) / ZY + 57; let c = 'A'; for (const [k, ...p] of FACETTES) if (dedans(p, x, y)) c = k;
+      if (!'lx'.includes(c)) { if (JOINTS.some(q => pres(q, x, y))) c = 'A'; else if (i >= 40 && c !== 'A') c = ordre[ordre.indexOf(c) - 1]; }   // lumiere venue de la gauche
+      cases.push([i, j, P[c]]);
+    }
+    d = dessin(P.C); const poser = garde => { for (const [i, j, c] of cases) if (garde(c)) d.rect(i * 1.5, j * 1.5, 1.45, 1.45, c); };
+    poser(() => true); d.sur(); poser(c => c !== P.x);
+    ajouter('Iron Man', d, yeux(29, 53, 27, 14, 1, '#f4fdff', '#f4fdff', P.B, P.l, { lueur: 2 }), null, 3, '#b8141c', '#e8b830');
+  }
+
+  // Dr Fatalis, en pixel art pose case par case : grille de 48 x 48 carres de 5 pixels, seule la moitie gauche est decrite.
+  // Masque d'acier froid sur fond noir (la capuche est la coque) : arcades en V tres epaisses, fentes des yeux en coin,
+  // lueur verte qui deborde sur le metal, arete du nez, lignes des joues, grille de la bouche a fentes verticales.
+  {
+    const P = { '.': '#000000', o: '#0c0f16', d: '#2a3140', m: '#4d5668', c: '#7d889c', w: '#b9c3d4', b: '#eef2f8', l: '#161a24', g: '#2f5a34', k: '#05070a', x: '#020409' };
+    const G = Array.from({ length: 48 }, () => Array(24).fill('.')), mettre = (x, y, c) => { if (x >= 0 && x < 24 && y >= 0 && y < 48) G[y][x] = c; };
+    const trait = (x0, y0, x1, y1, c) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) mettre(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), c); };
+    const bloc = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mettre(x, y, c); };
+    // silhouette : premiere colonne du masque, ligne par ligne (dessus arrondi, machoire resserree)
+    const E = [, , , 17, 14, 12, 11, 10, ...Array(22).fill(9), 10, 10, 11, 11, 12, 12, 13, 14, 15, 16, 17, 19];
+    for (let y = 3; y <= 41; y++) { const e = E[y]; for (let x = e; x < 24; x++) mettre(x, y, y === 3 || y === 41 ? 'o' : x === e ? 'o' : x === e + 1 ? 'd' : x === e + 2 ? 'm' : y < 5 || y > 38 ? 'm' : 'c'); }
+    bloc(13, 7, 16, 10, 'w'); mettre(14, 8, 'b'); mettre(15, 8, 'b'); mettre(14, 9, 'b');                       // reflet du front
+    for (const [x0, y0, x1, y1] of [[22, 14, 22, 8], [20, 15, 18, 9], [17, 15, 15, 11]]) { trait(x0, y0, x1, y1, 'd'); trait(x0 - 1, y0, x1 - 1, y1, 'w'); }   // rides du front en eventail
+    // arcades en V : reflet, sourcil sombre, puis la fente de l'oeil, en coin vers le nez, assez haute pour voir les paupieres
+    for (let x = 11; x < 24; x++) { const t = 15 + Math.floor((x - 11) / 2.5); mettre(x, t, 'w'); mettre(x, t + 1, 'l'); for (let y = t + 2; y <= 23; y++) mettre(x, y, x >= 12 && x <= 20 ? 'x' : x < 12 ? 'd' : 'm'); }
+    bloc(12, 24, 20, 24, 'g'); bloc(13, 25, 19, 25, 'd');                                                        // lueur verte et ombre sous les yeux
+    for (let y = 19; y <= 29; y++) { mettre(23, y, 'w'); mettre(22, y, 'c'); mettre(21, y, 'm'); if (y > 21) mettre(20, y, 'd'); }   // arete du nez
+    mettre(23, 27, 'b'); mettre(23, 28, 'b'); mettre(22, 28, 'w'); bloc(20, 29, 23, 29, 'd'); bloc(19, 30, 23, 30, 'l');   // bout du nez, ombre dessous
+    bloc(12, 25, 15, 27, 'w'); mettre(13, 25, 'b');                                                              // pommette
+    trait(12, 24, 14, 36, 'l'); trait(20, 25, 17, 31, 'l');                                                      // lignes des joues jusqu'a la bouche
+    bloc(17, 31, 23, 31, 'w'); bloc(16, 32, 23, 32, 'o'); bloc(16, 35, 23, 35, 'o'); mettre(16, 33, 'o'); mettre(16, 34, 'o');   // grille de la bouche
+    for (let x = 17; x < 24; x++) { mettre(x, 33, x % 2 ? 'k' : 'm'); mettre(x, 34, x % 2 ? 'k' : 'm'); }
+    bloc(17, 36, 23, 36, 'w'); bloc(20, 37, 23, 37, 'd'); bloc(20, 38, 23, 39, 'w'); mettre(23, 38, 'b');          // levre du bas, pli et reflet du menton
+    const ombre = (c, x) => x < 24 ? c : c === 'b' ? 'w' : c === 'w' ? 'c' : x > 35 && c === 'c' ? 'm' : c;   // lumiere venue de la gauche
+    d = dessin(P.c);
+    const poser = garde => G.forEach((l, y) => [...l, ...[...l].reverse()].forEach((c, x) => garde(c) && d.rect(x * 2.5, y * 2.5, 2.45, 2.45, P[ombre(c, x)])));
+    poser(() => true);
+    d.sur(); poser(c => c !== 'x');                      // le masque passe devant les yeux : fentes en coin, regard en colere
+    ajouter('Dr Fatalis', d, yeux(18.75, 52, 12.5, 9.5, 4.5, '#34c42a', '#c4ff7a', P.d, P.x, { lueur: 1 }), null, 0, '#2e6b2e', '#9aa0a6');
+  }
+
+  // Wolverine : masque jaune, ailerons noirs, rouflaquettes
+  d = dessin('#f2c21c').poly([[0, 70], [30, 66], [60, 74], [90, 66], [120, 70], [120, 120], [0, 120]], '#e0a878');
+  for (const c of [-1, 1]) { d.poly([[60 + c * 4, 56], [60 + c * 8, 34], [60 + c * 30, 0], [60 + c * 44, 30], [60 + c * 52, 58], [60 + c * 36, 70], [60 + c * 10, 66]], '#1a1a1a'); d.poly([[60 + c * 46, 70], [60 + c * 60, 64], [60 + c * 60, 110], [60 + c * 44, 100], [60 + c * 36, 84]], '#3a2414'); }
+  ajouter('Wolverine', d, yeux(23, 50, 14, 9, 1, '#ffffff', '#ffffff', '#1a1a1a', '#1a1a1a'), bouche(92, 22, 2, '#3a2414', '#6a1a20', '#ffffff', '#c05060'), 1, '#f2c21c', '#1a1a1a');
+
+  // Cyclope : masque bleu, visiere rouge sur monture doree
+  d = dessin('#e0a878').rect(0, 0, 120, 74, '#1f3c8c').poly([[0, 74], [26, 74], [36, 64], [84, 64], [94, 74], [120, 74], [120, 66], [0, 66]], '#1f3c8c');
+  d.rect(4, 36, 112, 26, '#e8b830', 12).rect(10, 40, 100, 18, '#7a0a10', 9);
+  ajouter('Cyclope', d, tpl(yeux(22, 49, 24, 8, 4, '#7a0a10', '#ff3a2a', '#7a0a10', '#7a0a10', { lueur: 1 }), 'Robot', { forme: 'rectangle', proportion: 0.32, arrondi: 60, couleur: '#ff3a2a', halo: 24, ecran: '#7a0a10', regard: 0 }), bouche(92, 18, 0, '#5a2a20', '#7a1838', '#ffffff', '#ff7088'), 0, '#1f3c8c', '#e8b830');
+
+  // Deadpool, en pixel art : cagoule rouge jusqu'au bord de l'ecran, cousue au milieu, grandes taches noires en goutte.
+  // Les taches sont ouvertes et les paupieres noires comme elles : seule la forme du blanc donne l'expression.
+  {
+    const P = { s: '#7e0f16', S: '#971419', t: '#b21a22', u: '#dc3a3e', v: '#ff8a84', k: '#0c0c10' };
+    const TACHE = [[40, 30], [30, 32], [14, 42], [6, 50], [6, 63], [12, 70], [18, 76], [26, 77], [36, 70], [43, 62], [46, 52], [46, 40]];      // [ecart au milieu, hauteur]
+    const dedans = (p, x, y) => { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; };
+    const cases = [];
+    for (let j = 0; j < 48; j++) for (let i = 0; i < 48; i++) {
+      const x = (i + .5) * 2.5 - 60, y = (j + .5) * 2.5, R = Math.hypot(x + 6, y - 54); let c = R > 62 ? 's' : R > 52 ? 'S' : 't';      // rond, eclaire d'en haut a gauche
+      if (Math.abs(x) < 2.5 && (y < 34 || y > 78)) c = 's';                                                     // couture du milieu
+      if (i >= 11 && i <= 16 && j >= 5 && j <= 7) c = i <= 13 && j === 6 ? 'v' : 'u';                           // reflet
+      if (dedans(TACHE, Math.abs(x), y)) c = 'k';
+      cases.push([i, j, c]);
+    }
+    d = dessin(P.t); const poser = garde => { for (const [i, j, c] of cases) if (garde(c)) d.rect(i * 2.5, j * 2.5, 2.45, 2.45, P[c]); };
+    poser(() => true); d.sur(); poser(c => c !== 'k');
+    ajouter('Deadpool', d, yeux(27, 54, 14, 11, 1, '#ffffff', '#ffffff', P.k, P.k), null, 0, '#b21a22', '#111111');
+    L.at(-1).grain = 4;                                // le blanc en gros pixels, comme le dessin
+  }
+}
+
+// categories de la galerie (liste dans public/app.js)
+const TAGS = {"Mokto": ["Monstres", "Mignons"], "Boulon": ["Robots"], "Potiron": ["Fêtes"], "Cyclopin": ["Monstres"], "Moustique": ["Animaux", "Mignons"], "Flocon": ["Fêtes"], "Bandelette": ["Monstres", "Fêtes"], "Rocaille": ["Monstres"], "Papi Noël": ["Fêtes"], "Ferraille": ["Robots", "Pixel art"], "Wall-E": ["Robots", "Pop culture"], "EVE": ["Robots", "Pop culture"], "Bender": ["Robots", "Pop culture"], "Minion": ["Pop culture"], "Mike": ["Monstres", "Pop culture"], "Kirby": ["Pop culture", "Mignons"], "Totoro": ["Animaux", "Pop culture"], "Pikachu": ["Animaux", "Pop culture", "Mignons"], "Baymax": ["Robots", "Pop culture"], "Hello Kitty": ["Animaux", "Pop culture", "Mignons"], "Cookie": ["Monstres", "Pop culture"], "Grogu": ["Pop culture", "Mignons"], "Spider-Man": ["Héros", "Pop culture", "Pixel art"], "Iron Man": ["Héros", "Pop culture", "Pixel art"], "Dr Fatalis": ["Héros", "Pop culture", "Pixel art"], "Wolverine": ["Héros", "Pop culture"], "Cyclope": ["Héros", "Pop culture"], "Deadpool": ["Héros", "Pop culture", "Pixel art"]};
+const sortie = L.map(({ d, y, b, ...r }) => { if (d.pal.length > 32) throw r.nom; const v = F.verifier(F.fermer({ ...r, pal: d.pal, fond: d.fond, devant: d.devant, yeux: y, bouche: b })); if (!v) throw 'invalide ' + r.nom; y.forEach((o, i) => { if (o.modele) v.yeux[i].modele = o.modele; }); if (TAGS[v.nom]) v.tags = TAGS[v.nom]; return v; });
+fs.writeFileSync(ici('galerie/base.json'), '[' + sortie.map(v => JSON.stringify(v)).join(',\n') + ']\n');

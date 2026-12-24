@@ -1,0 +1,279 @@
+// Mokto : comptes et galerie communautaire (Cloudflare Workers + D1).
+const SEUIL = 3;          // ecart de votes pour publier ou refuser un visage
+const SIGNALEMENTS = 3;   // signalements avant retrait automatique
+const JOUR = 86400, maintenant = () => Math.floor(Date.now() / 1000);
+
+class Refus extends Error { constructor(m, code = 400) { super(m); this.code = code; } }
+const refus = (m, code) => { throw new Refus(m, code); };
+const rendre = (v, code = 200, entetes = {}) => new Response(JSON.stringify(v), { status: code, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...entetes } });
+const hexa = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const sha = async s => hexa(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const alea = n => hexa(crypto.getRandomValues(new Uint8Array(n)));
+const propre = (s, max) => [...(typeof s === 'string' ? s : '').replace(/[\u0000-\u001f<>]/g, '').trim()].slice(0, max).join('');
+
+// Oeil en template (public/yeux/pont.js, meme regle) : { tpl, reglages }, ou rien.
+// "Dessiné" garde aussi son dessin plie (public/yeux/dessin.js, serrer) : verifie ici a grands traits, le site le relit en entier et retombe sur l'oeil classique s'il est abime.
+function dessinOeil(d) {
+  const TAILLES = [16, 20, 24, 32, 48, 64, 96, 128, 256], IDS = ['dessous', 'oeil', 'iris', 'pupille', 'reflet', 'dessus'];
+  if (!d || typeof d !== 'object' || !TAILLES.includes(d.taille) || !d.couleurs || typeof d.couleurs !== 'object') return;
+  const couleurs = {}; for (const [k, v] of Object.entries(d.couleurs)) { if (!/^[a-zA-Z]$/.test(k) || typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) return; couleurs[k] = v.toLowerCase(); }
+  const pieces = P => { if (!P || typeof P !== 'object') return; const r = {}; for (const id of IDS) { const t = P[id] ?? ''; if (typeof t !== 'string' || t.length > d.taille * d.taille * 2 || !/^[0-9a-zA-Z./]*$/.test(t)) return; r[id] = t; } return r; };
+  const r = { taille: d.taille, couleurs, pieces: pieces(d.pieces) }; if (!r.pieces) return;
+  if (d.droit) { r.droit = pieces(d.droit); if (!r.droit) return; }
+  const S = d.source; if (S && typeof S === 'object' && typeof S.tpl === 'string' && S.tpl.length <= 24) { const g = modeleOeil({ tpl: S.tpl, reglages: S.reglages }); if (g) r.source = { ...g, sig: typeof S.sig === 'number' && isFinite(S.sig) ? S.sig : 0 }; }
+  return JSON.stringify(r).length <= 300000 ? r : undefined;
+}
+function modeleOeil(m) {
+  if (!m || typeof m !== 'object' || typeof m.tpl !== 'string' || !m.tpl.trim() || m.tpl.length > 24) return;
+  const r = {}, l = m.reglages && typeof m.reglages === 'object' && !Array.isArray(m.reglages) ? Object.entries(m.reglages) : [];
+  if (l.length > 40) return;
+  for (const [k, v] of l) {
+    if (!/^[a-zA-Z_]\w{0,23}$/.test(k)) return;
+    if (typeof v === 'number' ? !isFinite(v) : typeof v === 'string' ? v.length > 24 || /[\u0000-\u001f<>]/.test(v) : typeof v !== 'boolean') return;
+    r[k] = v;
+  }
+  if (m.tpl !== 'Dessiné') return { tpl: m.tpl, reglages: r };
+  const d = dessinOeil(m.dessin); if (d) return { tpl: m.tpl, reglages: r, dessin: d };
+}
+
+const TAGS = ['Monstres', 'Animaux', 'Robots', 'Héros', 'Pop culture', 'Fêtes', 'Mignons', 'Pixel art'], lesTags = l => [...new Set(l.filter(t => TAGS.includes(t)))].slice(0, 4);
+// Ne garde que les champs connus, avec des valeurs valides.
+function verifier(d) {
+  const n = (v, a, b) => typeof v === 'number' && v >= a && v <= b ? Math.round(v) : refus('valeur hors limites');
+  const c = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : refus('couleur invalide');
+  const l = s => typeof s === 'string' && s.length <= 80000 && /^[A-Za-z0-9+/]*={0,2}$/.test(s) ? s : refus('dessin invalide');
+  if (!d || typeof d !== 'object' || !Array.isArray(d.pal) || !d.pal.length || d.pal.length > 32 || !Array.isArray(d.yeux) || d.yeux.length > 4) refus('format inconnu');
+  const m = d.bouche, k = d.coque && typeof d.coque === 'object' ? d.coque : {};
+  return {
+    nom: propre(d.nom, 24) || 'Sans nom', pal: d.pal.map(c), fond: l(d.fond), devant: l(d.devant), grain: [2, 4, 8].includes(d.grain) ? d.grain : 1,
+    yeux: d.yeux.map(o => o && typeof o === 'object' ? { x: n(o.x, 0, 119), y: n(o.y, 0, 119), rx: n(o.rx, 2, 40), ry: n(o.ry, 2, 40), cote: n(o.cote, -1, 1), ri: n(o.ri, 1, 38), fente: +!!o.fente, lueur: o.lueur === 2 ? 2 : +!!o.lueur, blanc: c(o.blanc), iris: c(o.iris), paup: c(o.paup), trt: c(o.trt), ...(modeleOeil(o.modele) ? { modele: modeleOeil(o.modele) } : {}) } : refus('format inconnu')),
+    coque: { type: n(k.type ?? 0, 0, 7), couleur: c(k.couleur ?? d.pal[0]), accent: c(k.accent ?? '#ffcb2e'), modele: lien(k.modele) },
+    ...(d.source && typeof d.source === 'object' && propre(d.source.nom, 24) ? { source: { ...(Number.isInteger(d.source.id) && d.source.id > 0 ? { id: d.source.id } : {}), nom: propre(d.source.nom, 24), auteur: propre(d.source.auteur, 24) || 'Anonyme' } } : {}),      // remix : d'apres quel visage
+    ...(Array.isArray(d.tags) ? (t => t.length ? { tags: t } : {})(lesTags(d.tags)) : {}),      // categories, meme liste que public/app.js
+    bouche: m && typeof m === 'object' ? { x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 5), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue) } : null
+  };
+}
+
+// Humeurs : des fiches de reglages (memes bornes que REGLAGES dans moteur.js). Les cinq premieres officielles sont dans moteur.js.
+const DE_BASE = ['neutre', 'content', 'fache', 'surpris', 'dodo'], REGLAGES = { haut: [0, 100, 10], bas: [0, 60, 0], incl: [-100, 100, 0], sourire: [-100, 100, 30], ouvert: [0, 200, 0], large: [20, 150, 100], pupille: [15, 90, 55], oeil: [-100, 100, 0], rx: [-100, 100, 0], ry: [-100, 100, 0], regard: [0, 100, 100], clin: [0, 50, 10], vitesse: [1, 30, 9], souffle: [0, 100, 0], souffleV: [0, 200, 0], duree: [5, 250, 50], alea: [0, 250, 50], poids: [0, 9, 1], forme: [0, 1, 0], drapeaux: [0, 7, 0] }, POSE = ['haut', 'bas', 'incl', 'sourire', 'ouvert', 'large', 'pupille', 'oeil', 'rx', 'ry'], TEMPS = { tenue: [0, 100, 5], passage: [0, 100, 4], effet: [0, 3, 0] };
+function verifierHumeur(h) {
+  if (!h || typeof h !== 'object') refus('format inconnu'); const r = { nom: propre(h.nom, 20) || 'Sans nom', base: Number.isInteger(h.base) && h.base >= 0 && h.base < 100 ? h.base : 0 };
+  for (const k in REGLAGES) { const [a, b, d] = REGLAGES[k], v = h[k] ?? d; if (typeof v !== 'number' || !(v >= a && v <= b)) refus('réglage hors limites : ' + k); r[k] = Math.round(v); }
+  if (h.etapes !== undefined) {               // animation : 2 a 6 etapes, la premiere est la pose de la fiche
+    if (!Array.isArray(h.etapes) || h.etapes.length > 6) refus('6 étapes maximum');
+    if (h.etapes.length > 1) { r.etapes = h.etapes.map(e => { const o = {}; for (const k of [...POSE, ...Object.keys(TEMPS)]) { const [a, b, d] = REGLAGES[k] ?? TEMPS[k], v = e?.[k] ?? d; if (typeof v !== 'number' || !(v >= a && v <= b)) refus('réglage hors limites : ' + k); o[k] = Math.round(v); } return o; }); for (const k of POSE) r[k] = r.etapes[0][k]; }
+  } return r;
+}
+function codeCustom() {                     // une lettre, cinq caracteres, au moins un chiffre : jamais un mot officiel
+  const L = 'abcdefghjkmnpqrstuvwxyz', T = L + '23456789';
+  for (;;) { const b = crypto.getRandomValues(new Uint8Array(6)), s = L[b[0] % L.length] + [...b.slice(1)].map(x => T[x % T.length]).join(''); if (/\d/.test(s)) return s; }
+}
+const HUMEUR = 'h.id, h.code, h.num, h.statut, h.json, c.pseudo, (SELECT COUNT(*) FROM humeurs_votes WHERE humeur=h.id AND v=1) pour, (SELECT COUNT(*) FROM humeurs_votes WHERE humeur=h.id AND v=-1) contre FROM humeurs h LEFT JOIN comptes c ON c.id=h.compte ';
+const sortirH = l => l.map(({ id, statut, json, pseudo, code, num, pour, contre, ...r }) => ({ id, statut, pour, contre, humeur: { ...JSON.parse(json), code, num, auteur: pseudo ?? 'ancien membre' }, ...r }));
+
+// Lien vers un modele 3D : https et sites connus seulement (meme regle que moteur.js).
+const SITES = ['makerworld.com', 'printables.com', 'thingiverse.com', 'cults3d.com', 'thangs.com', 'github.com'];
+function lien(u) { try { const l = new URL(u); return l.protocol === 'https:' && !l.username && SITES.includes(l.hostname.replace(/^www\./, '')) && l.href.length <= 200 ? l.href : ''; } catch { return ''; } }
+
+const CHAMPS = 'v.id, v.statut, v.json, c.pseudo, (SELECT COUNT(*) FROM votes WHERE visage=v.id AND v=1) pour, (SELECT COUNT(*) FROM votes WHERE visage=v.id AND v=-1) contre, (SELECT COUNT(*) FROM visages r WHERE json_extract(r.json, \'$.source.id\')=+v.id AND r.statut=\'public\') remix';
+const DE = ' FROM visages v JOIN comptes c ON c.id=v.compte ';
+const sortir = l => l.map(({ id, statut, json, pseudo, ...r }) => ({ id, statut, visage: { ...JSON.parse(json), auteur: pseudo }, ...r }));
+// la meme chose, sans relire ni reecrire le JSON des visages (environ 20 Ko chacun) : presque pas de calcul, meme pour une page entiere
+const liste = l => new Response('[' + l.map(({ id, statut, json, pseudo, ...r }) => { const x = JSON.stringify(r).slice(1, -1); return '{"id":' + JSON.stringify(id) + ',"statut":' + JSON.stringify(statut) + ',"visage":' + json.slice(0, -1) + ',"auteur":' + JSON.stringify(pseudo) + '}' + (x ? ',' + x : '') + '}'; }).join(',') + ']', { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+
+async function api(rq, env, a) {
+  const url = new URL(rq.url), poste = rq.method === 'POST', t = maintenant();
+  const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
+  const tout = async (sql, ...p) => (await q(sql, ...p).all()).results, un = (sql, ...p) => q(sql, ...p).first(), val = async (sql, ...p) => Object.values(await un(sql, ...p) ?? {})[0];
+  let d = {};
+  if (poste) {
+    if (rq.headers.get('X-Mokto') !== '1') refus('requête refusée', 403);      // un autre site ne peut pas envoyer cet en-tete
+    const brut = await rq.text(); if (brut.length > 1500000) refus('envoi trop lourd', 413);
+    try { d = JSON.parse(brut); } catch { } if (!d || typeof d !== 'object' || Array.isArray(d)) refus('format inconnu');
+  } else if (rq.method !== 'GET') refus('méthode refusée', 405);
+  const biscuit = (v, duree) => ({ 'Set-Cookie': `mokto=${v}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${duree}${url.protocol === 'https:' ? '; Secure' : ''}` });
+  const mail = () => { const e = typeof d.email === 'string' ? d.email.trim().toLowerCase() : ''; return e.length < 190 && /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(e) ? e : refus('adresse e-mail invalide'); };
+
+  // ---- sans compte ----
+  if (a === 'galerie' && !poste) { const p = Math.max(0, Math.min(500, parseInt(url.searchParams.get('p')) || 0)); return liste(await tout(`SELECT ${CHAMPS}${DE}WHERE statut='public' ORDER BY maj DESC, v.id DESC LIMIT 24 OFFSET ?`, p * 24)); }
+  if (a === 'retouches' && !poste) return rendre((await tout("SELECT ref, json FROM retouches WHERE genre='base'")).map(x => ({ ref: x.ref, ...JSON.parse(x.json) })));
+  if (a === 'remix' && !poste) {                       // les visages publies partis de celui-ci : ?id= pour la communaute, ?base= pour un personnage Mokto
+    const id = parseInt(url.searchParams.get('id')) || 0, b = (url.searchParams.get('base') ?? '').slice(0, 24), S = `SELECT ${CHAMPS}${DE}WHERE +statut='public' AND `;      // + : on cherche par la source (index i_remix, i_source_nom), pas par le statut
+    return liste(id ? await tout(`SELECT ${CHAMPS}${DE}WHERE +statut='public' AND ` + "json_extract(v.json, '$.source.id')=? ORDER BY maj DESC LIMIT 30", id) : await tout(S + "json_extract(v.json, '$.source.id') IS NULL AND json_extract(v.json, '$.source.auteur')='Mokto' AND json_extract(v.json, '$.source.nom')=? ORDER BY maj DESC LIMIT 30", b));
+  }
+  if (a === 'visage' && !poste) { const r = await un(`SELECT ${CHAMPS}${DE}WHERE statut='public' AND v.id=?`, parseInt(url.searchParams.get('id')) || 0); return rendre(r ? sortir([r])[0] : null); }
+  if (a === 'humeurs' && !poste) {
+    const l = sortirH(await tout(`SELECT ${HUMEUR}WHERE statut IN ('officielle','public') ORDER BY num, maj DESC LIMIT 300`));
+    return rendre({ officielles: l.filter(x => x.statut === 'officielle').map(x => x.humeur), communaute: l.filter(x => x.statut === 'public'), alias: Object.fromEntries((await tout('SELECT de, vers FROM humeurs_alias')).map(x => [x.de, x.vers])) });
+  }
+  if (a === 'code' && poste) {
+    const email = mail(), m = 'm:' + await sha(email), ip = 'i:' + await sha(rq.headers.get('CF-Connecting-IP') ?? '');
+    await q('DELETE FROM envois WHERE cree<?', t - 3600).run();
+    if (await val('SELECT COUNT(*) FROM envois WHERE qui=?', m) >= 5 || await val('SELECT COUNT(*) FROM envois WHERE qui=?', ip) >= 20) refus('trop de demandes, réessaie dans une heure', 429);
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0'), sel = alea(16);
+    await env.DB.batch([q('INSERT INTO envois VALUES(?,?),(?,?)', m, t, ip, t), q('REPLACE INTO codes VALUES(?,?,?,0,?)', email, sel, await sha(sel + code), t + 600)]);
+    if (env.ESSAI === '1' && ['localhost', '127.0.0.1'].includes(url.hostname)) return rendre({ ok: true, essai: code });
+    if (!env.RESEND_KEY) refus("l'envoi d'e-mails n'est pas configuré", 503);
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: env.EXPEDITEUR, to: [email], subject: 'Ton code Mokto : ' + code, text: `Voici ton code pour te connecter à Mokto : ${code}\n\nIl est valable 10 minutes. Si tu n'as rien demandé, ignore ce message.` }) });
+    return r.ok ? rendre({ ok: true }) : refus("le code n'a pas pu être envoyé", 502);
+  }
+  if (a === 'entrer' && poste) {
+    const email = mail(), code = typeof d.code === 'string' ? d.code.trim() : '';
+    const c = await un('UPDATE codes SET essais=essais+1 WHERE email=? AND expire>? AND essais<5 RETURNING sel, hash', email, t);   // compte avant de verifier
+    if (!c || await sha(c.sel + code) !== c.hash) refus('code faux ou expiré', 403);
+    if (!(await q('DELETE FROM codes WHERE email=? AND hash=?', email, c.hash).run()).meta.changes) refus('code faux ou expiré', 403);  // un code ne sert qu'une fois
+    await q('INSERT OR IGNORE INTO comptes(email,pseudo,cree) VALUES(?,?,?)', email, 'Mokto ' + (1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000), t).run();
+    const jeton = alea(32);
+    await env.DB.batch([q('DELETE FROM sessions WHERE expire<?', t), q('INSERT INTO sessions SELECT ?, id, ? FROM comptes WHERE email=?', await sha(jeton), t + 90 * JOUR, email)]);
+    return rendre({ ok: true }, 200, biscuit(jeton, 90 * JOUR));
+  }
+
+  // ---- avec compte ----
+  const jeton = await sha(/(?:^|;\s*)mokto=([0-9a-f]{64})/.exec(rq.headers.get('Cookie') ?? '')?.[1] ?? '');
+  const moi = await un('SELECT c.* FROM sessions s JOIN comptes c ON c.id=s.compte WHERE jeton=? AND expire>?', jeton, t);
+  if (a === 'moi' && !poste && !moi) return rendre({ connecte: false });
+  if (!moi) refus("connecte-toi d'abord", 401);
+  const uid = moi.id, admin = !!env.ADMIN && env.ADMIN.toLowerCase() === moi.email, id = Number.isInteger(d.id) ? d.id : 0;
+  if (!poste) {
+    if (a === 'moi') return rendre({ connecte: true, pseudo: moi.pseudo, email: moi.email, admin, prefs: JSON.parse(moi.prefs ?? 'null') });
+    if (a === 'mes') return liste(await tout(`SELECT ${CHAMPS}${DE}WHERE v.compte=? ORDER BY maj DESC`, uid));
+    if (a === 'attente') return liste(await tout(`SELECT ${CHAMPS}, COALESCE((SELECT v FROM votes WHERE visage=v.id AND compte=?),0) monvote${DE}WHERE statut='attente' AND v.compte<>? ORDER BY maj LIMIT 30`, uid, uid));
+    if (a === 'signales' && admin) return liste(await tout(`SELECT ${CHAMPS}, (SELECT GROUP_CONCAT(motif || CASE WHEN texte<>'' THEN ' : ' || texte ELSE '' END, ' / ') FROM signalements WHERE visage=v.id) motifs${DE}WHERE v.id IN (SELECT visage FROM signalements) OR statut='attente' ORDER BY statut, maj LIMIT 40`));
+    if (a === 'collection') {                // ce qui a un coeur : les personnages Mokto par leur nom, le reste tel qu'il est maintenant
+      const l = await tout('SELECT genre, ref FROM collection WHERE compte=? ORDER BY cree DESC', uid), de = g => l.filter(x => x.genre === g).map(x => x.ref);
+      const ids = de('visage').map(Number).filter(Number.isInteger).slice(0, 500), codes = de('humeur').slice(0, 500), marques = n => Array(n).fill('?').join(',');
+      const v = ids.length ? sortir(await tout(`SELECT ${CHAMPS}${DE}WHERE v.id IN (${marques(ids.length)}) AND (statut='public' OR v.compte=?)`, ...ids, uid)) : [];
+      const h = codes.length ? sortirH(await tout(`SELECT ${HUMEUR}WHERE h.code IN (${marques(codes.length)}) AND (statut IN ('public','officielle') OR h.compte=?)`, ...codes, uid)) : [];
+      return rendre({ base: de('base'), visages: v, humeurs: h });
+    }
+    if (a === 'packs') return rendre((await tout('SELECT id, nom, json, maj FROM packs WHERE compte=? ORDER BY maj DESC', uid)).map(({ json, ...r }) => ({ ...r, ...JSON.parse(json) })));
+    if (a === 'h-mes') return rendre(sortirH(await tout(`SELECT ${HUMEUR}WHERE h.compte=? ORDER BY maj DESC`, uid)));
+    if (a === 'h-attente') return rendre(sortirH(await tout(`SELECT ${HUMEUR}WHERE statut='attente' AND h.compte<>? ORDER BY maj LIMIT 30`, uid)));
+    if (a === 'h-merge' && admin) return rendre(sortirH(await tout(`SELECT ${HUMEUR}WHERE statut IN ('attente','public') ORDER BY pour-contre DESC, maj LIMIT 60`)));
+    refus('inconnu', 404);
+  }
+  const mienH = async () => await un('SELECT * FROM humeurs WHERE id=? AND compte=?', id, uid) ?? refus('humeur introuvable', 404);
+  const libre = async () => { for (;;) { const c = codeCustom(); if (!await un('SELECT 1 FROM humeurs WHERE code=? UNION SELECT 1 FROM humeurs_alias WHERE de=?', c, c)) return c; } };
+  const mien = async () => await un('SELECT * FROM visages WHERE id=? AND compte=?', id, uid) ?? refus('visage introuvable', 404);
+  const vider = () => [q('DELETE FROM votes WHERE visage=?', id), q('DELETE FROM signalements WHERE visage=?', id)];
+  switch (a) {
+    case 'sortir': await q('DELETE FROM sessions WHERE jeton=?', jeton).run(); return rendre({ ok: true }, 200, biscuit('', 0));
+    case 'effacer': await env.DB.batch([q("DELETE FROM humeurs WHERE compte=? AND statut<>'officielle'", uid), q('DELETE FROM collection WHERE compte=?', uid), q('DELETE FROM packs WHERE compte=?', uid), q('DELETE FROM comptes WHERE id=?', uid), q('DELETE FROM codes WHERE email=?', moi.email)]); return rendre({ ok: true }, 200, biscuit('', 0));
+    case 'pseudo': { const p = propre(d.pseudo, 24); if (p.length < 2) refus('pseudo trop court'); await q('UPDATE comptes SET pseudo=? WHERE id=?', p, uid).run(); return rendre({ pseudo: p }); }
+    case 'prefs': if (!d.prefs || typeof d.prefs !== 'object') refus('format inconnu'); await q('UPDATE comptes SET prefs=? WHERE id=?', JSON.stringify(d.prefs), uid).run(); return rendre({ ok: true });
+    case 'coeur': {                          // ajoute a ma collection, ou retire
+      const g = d.genre, ref = typeof d.ref === 'string' ? d.ref : String(d.ref ?? '');
+      if (!['base', 'visage', 'humeur'].includes(g) || !ref || ref.length > 40 || /[\u0000-\u001f<>]/.test(ref)) refus('format inconnu');
+      if (!d.garder) { await q('DELETE FROM collection WHERE compte=? AND genre=? AND ref=?', uid, g, ref).run(); return rendre({ garde: false }); }
+      if (await val('SELECT COUNT(*) FROM collection WHERE compte=?', uid) >= 500) refus('500 éléments maximum dans ta collection');
+      await q('INSERT OR IGNORE INTO collection VALUES(?,?,?,?)', uid, g, ref, t).run(); return rendre({ garde: true });
+    }
+    case 'pack': {                           // une selection enregistree : ses visages en entier, ses humeurs en plus des officielles
+      const nom = propre(d.nom, 30) || 'Mon pack', v = d.visages, h = d.humeurs;
+      if (!Array.isArray(v) || v.length > 24 || !Array.isArray(h) || h.length > 60 || h.some(x => !x || typeof x !== 'object' || Array.isArray(x))) refus('format inconnu');
+      const j = JSON.stringify({ nom, visages: v.map(verifier), humeurs: h }); if (j.length > 1400000) refus('pack trop lourd : retire quelques visages');
+      if (id) { if (!(await q('UPDATE packs SET nom=?, json=?, maj=? WHERE id=? AND compte=?', nom, j, t, id, uid).run()).meta.changes) refus('pack introuvable', 404); return rendre({ id }); }
+      if (await val('SELECT COUNT(*) FROM packs WHERE compte=?', uid) >= 50) refus('50 packs maximum');
+      return rendre(await un('INSERT INTO packs(compte,nom,json,maj) VALUES(?,?,?,?) RETURNING id', uid, nom, j, t));
+    }
+    case 'pack-supprimer': await q('DELETE FROM packs WHERE id=? AND compte=?', id, uid).run(); return rendre({ ok: true });
+    case 'garder': {
+      const j = JSON.stringify(verifier(d.visage));
+      if (id) { if ((await mien()).statut === 'public') refus('ce visage est déjà publié : enregistre une copie'); await env.DB.batch([q("UPDATE visages SET json=?, statut='prive', maj=? WHERE id=?", j, t, id), ...vider()]); return rendre({ id }); }
+      if (await val('SELECT COUNT(*) FROM visages WHERE compte=?', uid) >= 200) refus('200 visages maximum par compte');
+      return rendre(await un("INSERT INTO visages(compte,json,statut,maj) VALUES(?,?,'prive',?) RETURNING id", uid, j, t));
+    }
+    case 'soumettre':
+      if (!['prive', 'refuse'].includes((await mien()).statut)) refus('déjà soumis');
+      if (await val("SELECT COUNT(*) FROM visages WHERE compte=? AND statut='attente'", uid) >= 10) refus('10 visages en attente maximum');
+      await env.DB.batch([...vider(), q("UPDATE visages SET statut='attente', maj=? WHERE id=?", t, id)]); return rendre({ ok: true });
+    case 'retirer': await mien(); await q("UPDATE visages SET statut='prive' WHERE id=?", id).run(); return rendre({ ok: true });
+    case 'supprimer': await mien(); await q('DELETE FROM visages WHERE id=?', id).run(); return rendre({ ok: true });
+    case 'voter': {
+      const r = await env.DB.batch([
+        q("REPLACE INTO votes SELECT id, ?, ? FROM visages WHERE id=? AND statut='attente' AND compte<>?", uid, d.pour ? 1 : -1, id, uid),
+        q(`UPDATE visages SET maj=?, statut=CASE WHEN (SELECT SUM(v) FROM votes WHERE visage=visages.id)>0 THEN 'public' ELSE 'refuse' END WHERE id=? AND statut='attente' AND ABS((SELECT SUM(v) FROM votes WHERE visage=visages.id))>=${SEUIL}`, t, id),
+        q('SELECT statut FROM visages WHERE id=?', id)]);
+      if (!r[0].meta.changes) refus("ce visage n'est plus à valider", 404);
+      return rendre(r[2].results[0]);
+    }
+    case 'signaler':
+      if (!['copie', 'choquant', 'casse', 'autre'].includes(d.motif)) refus('choisis un motif');
+      if (!await un("SELECT 1 FROM visages WHERE id=? AND statut='public' AND compte<>?", id, uid)) refus('visage introuvable', 404);
+      await q('REPLACE INTO signalements VALUES(?,?,?,?)', id, uid, d.motif, propre(d.texte, 300)).run();
+      if (await val('SELECT COUNT(*) FROM signalements WHERE visage=?', id) >= SIGNALEMENTS) await env.DB.batch([q("UPDATE visages SET statut='attente' WHERE id=?", id), q('DELETE FROM votes WHERE visage=?', id)]);
+      return rendre({ ok: true });
+    // ---- humeurs ----
+    case 'h-garder': {
+      const j = JSON.stringify(verifierHumeur(d.humeur));
+      if (id) { const h = await mienH(); if (['public', 'officielle'].includes(h.statut)) refus('cette humeur est déjà publiée : enregistre une copie'); await env.DB.batch([q("UPDATE humeurs SET json=?, statut='prive', accord=NULL, maj=? WHERE id=?", j, t, id), q('DELETE FROM humeurs_votes WHERE humeur=?', id)]); return rendre({ id, code: h.code }); }
+      if (await val('SELECT COUNT(*) FROM humeurs WHERE compte=?', uid) >= 100) refus('100 humeurs maximum par compte');
+      return rendre(await un("INSERT INTO humeurs(compte,code,json,statut,maj) VALUES(?,?,?,'prive',?) RETURNING id, code", uid, await libre(), j, t));
+    }
+    case 'h-soumettre':                      // accord : elle pourra devenir officielle et open source, avec le nom de l'auteur
+      if (d.accord !== true) refus("il faut accepter que l'humeur puisse devenir officielle");
+      if (!['prive', 'refuse'].includes((await mienH()).statut)) refus('déjà soumise');
+      if (await val("SELECT COUNT(*) FROM humeurs WHERE compte=? AND statut='attente'", uid) >= 10) refus('10 humeurs en attente maximum');
+      await env.DB.batch([q('DELETE FROM humeurs_votes WHERE humeur=?', id), q("UPDATE humeurs SET statut='attente', accord=?, maj=? WHERE id=?", t, t, id)]); return rendre({ ok: true });
+    case 'h-retirer': case 'h-supprimer':
+      if ((await mienH()).statut === 'officielle') refus('une humeur officielle ne peut plus être retirée');
+      await q(a === 'h-retirer' ? "UPDATE humeurs SET statut='prive', accord=NULL WHERE id=? AND statut<>'officielle'" : "DELETE FROM humeurs WHERE id=? AND statut<>'officielle'", id).run(); return rendre({ ok: true });
+    case 'h-voter': {
+      const r = await env.DB.batch([
+        q("REPLACE INTO humeurs_votes SELECT id, ?, ? FROM humeurs WHERE id=? AND statut='attente' AND compte<>?", uid, d.pour ? 1 : -1, id, uid),
+        q(`UPDATE humeurs SET maj=?, statut=CASE WHEN (SELECT SUM(v) FROM humeurs_votes WHERE humeur=humeurs.id)>0 THEN 'public' ELSE 'refuse' END WHERE id=? AND statut='attente' AND ABS((SELECT SUM(v) FROM humeurs_votes WHERE humeur=humeurs.id))>=${SEUIL}`, t, id),
+        q('SELECT statut FROM humeurs WHERE id=?', id)]);
+      if (!r[0].meta.changes) refus("cette humeur n'est plus à valider", 404);
+      return rendre(r[2].results[0]);
+    }
+    case 'h-moderer':
+      if (!admin) refus("réservé à l'administrateur", 403);
+      if (!['public', 'refuse'].includes(d.faire)) refus('action inconnue');
+      await q("UPDATE humeurs SET statut=?, maj=? WHERE id=? AND statut IN ('attente','public')", d.faire, t, id).run(); return rendre({ ok: true });
+    case 'h-fusionner': {                    // une custom devient officielle, ou est redirigee vers une officielle. Son ancien code marche toujours.
+      if (!admin) refus("réservé à l'administrateur", 403);
+      const h = await un("SELECT * FROM humeurs WHERE id=? AND statut IN ('attente','public') AND accord IS NOT NULL", id) ?? refus('humeur introuvable', 404);
+      if (typeof d.vers === 'string') {
+        if (!DE_BASE.includes(d.vers) && !await un("SELECT 1 FROM humeurs WHERE code=? AND statut='officielle'", d.vers)) refus('humeur officielle inconnue');
+        await env.DB.batch([q('INSERT INTO humeurs_alias VALUES(?,?)', h.code, d.vers), q("UPDATE humeurs SET code=?, statut='prive', accord=NULL, maj=? WHERE id=?", await libre(), t, id), q('DELETE FROM humeurs_votes WHERE humeur=?', id)]);      // l'auteur garde sa version, en prive
+        return rendre({ code: d.vers });
+      }
+      const code = typeof d.code === 'string' ? d.code.trim().toLowerCase() : '';
+      if (!/^[a-z]{3,15}$/.test(code) || code === 'auto') refus('nom officiel : 3 à 15 lettres, sans accent ni espace');
+      if (DE_BASE.includes(code) || await un('SELECT 1 FROM humeurs WHERE code=?', code)) refus('ce nom officiel existe déjà');
+      if (await val('SELECT COALESCE(MAX(num),4) FROM humeurs') >= 99) refus('il ne reste plus de numéro officiel');
+      const r = await env.DB.batch([q('INSERT INTO humeurs_alias VALUES(?,?)', h.code, code), q("UPDATE humeurs SET code=?, num=(SELECT COALESCE(MAX(num),4)+1 FROM humeurs), statut='officielle', maj=? WHERE id=? RETURNING code, num", code, t, id)]);
+      return rendre(r[1].results[0]);
+    }
+    case 'b-retoucher': {                    // un visage de base : le masquer, le renommer, changer ses categories (ref = son nom d'origine)
+      if (!admin) refus("réservé à l'administrateur", 403);
+      const ref = propre(d.ref, 24) || refus('format inconnu'), nom = propre(d.nom, 24);
+      const r = { ...(d.cache === true ? { cache: true } : {}), ...(nom && nom !== ref ? { nom } : {}), ...(Array.isArray(d.tags) ? { tags: lesTags(d.tags) } : {}) };
+      if (!Object.keys(r).length) await q("DELETE FROM retouches WHERE genre='base' AND ref=?", ref).run();
+      else await q("INSERT INTO retouches VALUES('base',?,?,?) ON CONFLICT(genre, ref) DO UPDATE SET json=excluded.json, maj=excluded.maj", ref, JSON.stringify(r), t).run();
+      return rendre({ ok: true });
+    }
+    case 'meta': {                           // un visage de la communaute : son nom et ses categories
+      if (!admin) refus("réservé à l'administrateur", 403);
+      const v = await un('SELECT json FROM visages WHERE id=?', id) ?? refus('visage introuvable', 404), j = JSON.parse(v.json), nom = propre(d.nom, 24);
+      if (nom) j.nom = nom; if (Array.isArray(d.tags)) { const l = lesTags(d.tags); if (l.length) j.tags = l; else delete j.tags; }
+      await q('UPDATE visages SET json=? WHERE id=?', JSON.stringify(j), id).run(); return rendre({ ok: true });
+    }
+    case 'moderer':
+      if (!admin) refus("réservé à l'administrateur", 403);
+      if (!['public', 'refuse'].includes(d.faire)) refus('action inconnue');
+      await env.DB.batch([q('UPDATE visages SET statut=?, maj=? WHERE id=?', d.faire, t, id), q('DELETE FROM signalements WHERE visage=?', id)]); return rendre({ ok: true });
+  }
+  refus('inconnu', 404);
+}
+
+export default {
+  async fetch(rq, env) {
+    const p = new URL(rq.url).pathname;
+    if (!p.startsWith('/api/')) return env.ASSETS.fetch(rq);
+    try { return await api(rq, env, p.slice(5)); } catch (e) {
+      if (e instanceof Refus) return rendre({ erreur: e.message }, e.code);
+      console.error(e); return rendre({ erreur: 'erreur du serveur' }, 500);
+    }
+  }
+};
