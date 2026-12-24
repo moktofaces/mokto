@@ -61,7 +61,7 @@ Les humeurs restent les mêmes fiches (`Mokto.HUMEURS`, mêmes numéros), elles 
 
 ## Lancer
 
-`npm start`, puis http://localhost:8787/proto-yeux/. Ou, sans wrangler : `cd public && python -m http.server 8799`, puis http://localhost:8799/proto-yeux/.
+`cd public && python -m http.server 8799`, puis http://localhost:8799/proto-yeux/. La page n'est pas mise en ligne (`public/.assetsignore`), et `npm start` ne la sert pas non plus.
 
 La page offre :
 - **Mes yeux** : choisir des yeux enregistrés, ou partir d'un template ; enregistrer, copier, supprimer.

@@ -2,8 +2,15 @@
   "name": "mokto",
   "main": "serveur/index.js",
   "compatibility_date": "2026-06-01",
+  // Le site ne répond que sur son domaine. Pour ta propre copie : change "pattern", "database_id" et EXPEDITEUR.
+  "routes": [{ "pattern": "moktofaces.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Fichiers de public/ à ne pas mettre en ligne : public/.assetsignore
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "mokto", "database_id": "00000000-0000-0000-0000-000000000000" }],
-  // ADMIN : e-mail du compte administrateur. EXPEDITEUR : adresse d'envoi des codes, validée chez Resend.
-  "vars": { "ADMIN": "", "EXPEDITEUR": "Mokto <code@ton-domaine.fr>" }
+  // preview_database_id : la base locale de "npm start", jamais celle en ligne.
+  "d1_databases": [{ "binding": "DB", "database_name": "mokto", "database_id": "56d93faf-057c-41a6-81cc-2750613281d3", "preview_database_id": "00000000-0000-0000-0000-000000000000" }],
+  // EXPEDITEUR : adresse d'envoi des codes, validée chez Resend.
+  // Secrets, jamais ici (npx wrangler secret put NOM) : ADMIN, l'e-mail du compte administrateur, et RESEND_KEY.
+  "vars": { "EXPEDITEUR": "Mokto <code@moktofaces.com>" }
 }
