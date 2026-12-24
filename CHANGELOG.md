@@ -1,6 +1,6 @@
 # Ce qui change
 
-## 0.4.0, en cours
+## 0.4.0, 24 décembre 2026
 
 - Wifi du Mokto : chaque carte a son propre mot de passe, tiré au sort, à la place de « moktofaces ». Au démarrage, l'écran montre « 1. Wifi », un QR code rouge à viser avec le téléphone pour rejoindre son wifi, puis « 2. Ouvrir », un code bleu-vert qui ouvre sa page. Le deuxième apparaît dès qu'un téléphone se connecte, jusqu'à trois minutes après le démarrage. Un anneau autour de l'écran montre le temps qui reste. Le site affiche aussi le mot de passe après l'envoi par USB (commande `wifi`, `docs/usb.md`). Firmware à reflasher : une carte garde l'ancien mot de passe jusqu'à son prochain envoi complet.
 - Page du Mokto : « Tourner l'image » fait pivoter l'écran par quarts de tour, sans reflasher (`/set?r=1`, commande USB `rotation`). Le grand visage de la page tourne avec lui. La carte garde ce choix.
