@@ -54,8 +54,8 @@ const dansCarte = d => carte.findIndex(c => cle(c) === cle(d));
 // ---------- galerie ----------
 let vueH = null;                                    // la fiche montre un visage (courant) ou une humeur de la communaute (vueH)
 function ouvrirFiche() { if (!$('fiche').open) $('fiche').showModal(); }
-// partage : chaque visage en ligne a son adresse, /v/12 ou /v/Boulon (serveur/partage.js)
-const adresseDe = d => heberge ? null : d.id && d.info?.statut === 'public' ? location.origin + '/v/' + d.id : d.ref && !d.cache ? location.origin + '/v/' + encodeURIComponent(d.ref) : null;
+// partage : chaque visage en ligne a son adresse, /v/k7x2p9ab ou /v/Boulon (serveur/partage.js)
+const adresseDe = d => heberge ? null : d.id ? d.info?.statut === 'public' && d.info.code ? location.origin + '/v/' + d.info.code : null : d.ref && !d.cache ? location.origin + '/v/' + encodeURIComponent(d.ref) : null;
 const partager = d => tenter(async () => {
   const url = adresseDe(d); if (!url) return;
   if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: d.nom + ', par ' + d.auteur, url }); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }      // telephone : la fenetre de partage habituelle
@@ -65,7 +65,7 @@ $('partage').onclick = () => partager(courant);
 let lienVu = null; { const m = /^\/v\/(.+)$/.exec(location.pathname); if (m) { try { lienVu = decodeURIComponent(m[1]); } catch { lienVu = ' '; } history.replaceState(null, '', '/' + location.hash); } }
 const ouvrirLien = () => tenter(async () => {
   const r = lienVu; if (r === null) return; lienVu = null;
-  const d = /^\d+$/.test(r) ? recus([await api('visage?id=' + r)].filter(Boolean))[0] : base.find(x => x.ref === r && !x.cache);
+  const d = /^[a-z0-9]{8}$/.test(r) ? recus([await api('visage?code=' + r)].filter(Boolean))[0] : base.find(x => x.ref === r && !x.cache);
   if (d) montrer(d, 1); else dire('Ce visage n\'est plus publié. En voici d\'autres.');
 });
 function montrer(d, ouvrir) {

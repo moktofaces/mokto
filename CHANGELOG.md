@@ -2,7 +2,7 @@
 
 ## À venir
 
-- Partager : chaque visage publié a son adresse (`/v/12`, ou `/v/Boulon` pour un personnage Mokto). Collée dans une messagerie, elle montre le nom, l'auteur et une image du personnage dans sa coque, dessinée par le serveur avec le moteur du site (`serveur/partage.js`). Bouton « Partager » dans la fiche et dans Ma collection. Un visage retiré n'a plus ni adresse, ni image.
+- Partager : chaque visage publié a son adresse (`/v/k7x2p9ab`, un code au hasard, ou `/v/Boulon` pour un personnage Mokto). Collée dans une messagerie, elle montre le nom, l'auteur et une image du personnage dans sa coque, dessinée par le serveur avec le moteur du site (`serveur/partage.js`). Bouton « Partager » dans la fiche et dans Ma collection. Un visage retiré n'a plus ni adresse, ni image. Table `liens` : `npm run base` la crée et donne un code aux visages déjà là.
 - Modération à plusieurs : trois rôles, administrateur (le secret `ADMIN`), modérateur et membre. L'administrateur nomme les modérateurs par leur e-mail, dans la page Compte. Un modérateur peut publier, refuser ou retirer les visages et les humeurs des autres, depuis leur fiche ou la page Compte.
 - « Retirer » : l'auteur voit le motif, et cette création est bloquée. L'administrateur voit ce qui a été retiré, par qui, et peut le remettre (tables `roles` et `moderations`, `npm run base` pour les créer en ligne).
 - Après un refus (par vote ou par la modération), il faut une modification majeure pour soumettre à nouveau : au moins 30 % du dessin d'un visage, ou 3 réglages d'une humeur. Le nom, les couleurs et la coque ne comptent pas, et une copie est reconnue. Avant, un contenu refusé pouvait revenir au vote tel quel (table `refus`, `serveur/ressemblance.js`).

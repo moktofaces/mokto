@@ -1,5 +1,5 @@
-// Partage : /v/12 (un visage de la communaute) ou /v/Totoro (un personnage Mokto) ouvre sa fiche, avec un titre et une image pour les messageries.
-// /v/12.png est cette image : le personnage dans sa coque, dessine ici avec le meme moteur que le site.
+// Partage : /v/k7x2p9ab (un visage de la communaute, table liens) ou /v/Totoro (un personnage Mokto) ouvre sa fiche, avec un titre et une image pour les messageries.
+// La meme adresse suivie de .png est cette image : le personnage dans sa coque, dessine ici avec le meme moteur que le site.
 import charger from './moteur.genere.js';
 let moteur; const F = () => moteur ??= charger();
 const VERSION = 1;                        // a augmenter quand le dessin change : les images gardees en cache sont refaites
@@ -77,8 +77,8 @@ export async function image(visage) {
 
 // ---- le visage demande : { nom, auteur, json } s'il est en ligne, sinon rien ----
 async function trouver(env, url, ref) {
-  if (/^\d{1,15}$/.test(ref)) {
-    const r = await env.DB.prepare("SELECT v.json, c.pseudo FROM visages v JOIN comptes c ON c.id=v.compte WHERE v.id=? AND v.statut='public'").bind(+ref).first();
+  if (/^[a-z0-9]{8}$/.test(ref)) {
+    const r = await env.DB.prepare("SELECT v.json, c.pseudo FROM visages v JOIN comptes c ON c.id=v.compte WHERE v.id=(SELECT visage FROM liens WHERE code=?) AND v.statut='public'").bind(ref).first();
     return r && { nom: JSON.parse(r.json).nom, auteur: r.pseudo, json: r.json };
   }
   const [l, r] = await Promise.all([env.ASSETS.fetch(new URL('/galerie/base.json', url)).then(x => x.json()), env.DB.prepare("SELECT json FROM retouches WHERE genre='base' AND ref=?").bind(ref).first('json')]);
