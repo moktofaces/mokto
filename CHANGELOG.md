@@ -1,5 +1,12 @@
 # Ce qui change
 
+## À venir
+
+- Modération à plusieurs : trois rôles, administrateur (le secret `ADMIN`), modérateur et membre. L'administrateur nomme les modérateurs par leur e-mail, dans la page Compte. Un modérateur peut publier, refuser ou retirer les visages et les humeurs des autres, depuis leur fiche ou la page Compte.
+- « Retirer » : l'auteur voit le motif, et cette création est bloquée. L'administrateur voit ce qui a été retiré, par qui, et peut le remettre (tables `roles` et `moderations`, `npm run base` pour les créer en ligne).
+- Après un refus (par vote ou par la modération), il faut une modification majeure pour soumettre à nouveau : au moins 30 % du dessin d'un visage, ou 3 réglages d'une humeur. Le nom, les couleurs et la coque ne comptent pas, et une copie est reconnue. Avant, un contenu refusé pouvait revenir au vote tel quel (table `refus`, `serveur/ressemblance.js`).
+- Les visages signalés passent en premier dans la modération, et un visage signalé redevenu privé n'y apparaît plus.
+
 ## 0.4.0, 24 décembre 2026
 
 - Wifi du Mokto : chaque carte a son propre mot de passe, tiré au sort, à la place de « moktofaces ». Au démarrage, l'écran montre « 1. Wifi », un QR code rouge à viser avec le téléphone pour rejoindre son wifi, puis « 2. Ouvrir », un code bleu-vert qui ouvre sa page. Le deuxième apparaît dès qu'un téléphone se connecte, jusqu'à trois minutes après le démarrage. Un anneau autour de l'écran montre le temps qui reste. Le site affiche aussi le mot de passe après l'envoi par USB (commande `wifi`, `docs/usb.md`). Firmware à reflasher : une carte garde l'ancien mot de passe jusqu'à son prochain envoi complet.

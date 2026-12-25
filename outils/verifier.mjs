@@ -17,7 +17,7 @@ const octets = texte('sources-firmware/moteur_js.h').match(/MOTEUR_JS\[\] PROGME
 voir(octets && gunzipSync(Buffer.from(octets[1].split(',').map(Number))).toString('utf8').replace(/\r/g, '') === texte('public/moteur.js'), 'moteur_js.h ne correspond plus à moteur.js : npm run firmware -- tout');
 for (const p of ['esp32', 'esp32s3', 'esp32c3', 'esp32c6']) voir(readFileSync(`public/firmware/${p}.bin`).includes(version + '+'), `${p}.bin n'est pas compilé en ${version} : npm run firmware -- tout`);
 
-const js = ['demarrer.mjs', 'serveur/index.js', ...['public', 'public/yeux', 'public/coques', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
+const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', ...['public', 'public/yeux', 'public/coques', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
 for (const f of js) voir(!spawnSync(process.execPath, ['--check', f]).status, 'erreur de syntaxe dans ' + f);
 JSON.parse(texte('public/galerie/base.json'));
 
