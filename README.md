@@ -37,7 +37,7 @@ Il faut Node.js 22 ou plus récent, et Chrome ou Edge.
     npm start
 
 Ouvre http://localhost:8787. Le code de connexion s'affiche à l'écran, aucun e-mail n'est envoyé.
-Pour voir la modération, connecte-toi avec admin@mokto.test.
+Pour voir la modération, connecte-toi avec admin@mokto.test. Pour essayer le rôle de modérateur, connecte-toi une fois avec une autre adresse, puis nomme-la depuis la page Compte de l'administrateur.
 
 ## Mettre en ligne
 
