@@ -91,8 +91,17 @@ function majFicheX(d) {
     if (courant !== d) return; const r = recus(l); $('f-remix').hidden = !r.length; $('f-remix-t').textContent = 'Ses remix (' + r.length + ')'; oublier($('f-remix-l'));
     $('f-remix-l').replaceChildren(...r.map(v => { const c = el('canvas', { className: 'rond' }); animer(c, v); return el('button', { title: v.nom + ', par ' + v.auteur, onclick: () => montrer(v) }, c, el('span', { textContent: v.nom })); }));
   }).catch(() => {});
-  majAdminF(d);
+  majAdminF(d); majModF(d.id, ['public', 'attente'].includes(d.info?.statut), 'moderer', d.auteur);
 }
+// retirer un visage ou une humeur, depuis sa fiche : moderateurs et admin. Le serveur refuse de toute facon les autres.
+const modo = () => !!moi && ['admin', 'moderateur'].includes(moi.role);
+function majModF(id, enLigne, action, pseudo) {
+  const bp = $('fm-pseudo'), dit = () => { delete bp.dataset.sur; bp.className = ''; bp.ariaLabel = null; bp.textContent = 'Refuser le pseudo « ' + pseudo + ' »'; }; dit();
+  bp.onclick = () => { if (!bp.dataset.sur) return demander(bp, 'Confirmer : refuser « ' + pseudo + ' »'); tenter(async () => { const r = await api('pseudo-refuser', { id, genre: action === 'h-moderer' ? 'humeur' : 'visage', pseudo }); $('fiche').close(); dire('Pseudo remplacé par « ' + r.pseudo + ' ».'); await apresMod(); }); dit(); };
+  $('f-mod').hidden = !modo() || !id || !enLigne; $('f-mod').open = false; $('fm-texte').value = '';
+  $('fm-ok').onclick = () => tenter(async () => { await api(action, { id, faire: 'retire', motif: $('fm-motif').value, texte: $('fm-texte').value }); $('fiche').close(); dire('Retiré de la galerie.'); await apresMod(); });
+}
+const apresMod = async () => { await Promise.all([rafraichir(), majHumeurs()]); await majCompte(); };
 const memes = (a, b) => JSON.stringify([...(a ?? [])].sort()) === JSON.stringify([...(b ?? [])].sort());
 function majAdminF(d) {
   const ok = !!moi?.admin && !!(d.id || d.ref); $('f-admin').hidden = !ok; if (!ok) return;
@@ -116,7 +125,7 @@ async function chargerRetouches() {
 function montrerH(x) {
   const d = base[0]; if (!d) return; vueH = x; $('z-hum').hidden = true; $('modele').hidden = true; $('signaler').hidden = true; $('rap').hidden = true;
   $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('modif').textContent = 'Partir de cette humeur';
-  perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-ses-yeux').replaceChildren(); ouvrirFiche();
+  perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-ses-yeux').replaceChildren(); majModF(x.id, ['public', 'attente'].includes(x.statut), 'h-moderer', x.f.auteur); $('f-plus').hidden = $('signaler').hidden = !x.id || x.statut !== 'public' || !!window.claude?.use; ouvrirFiche();
 }
 $('fermer').onclick = () => $('fiche').close();
 $('fiche').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };      // clic a cote de la fiche
@@ -231,21 +240,21 @@ function filtrer() {
   $('etat-com').hidden = l.length > 0; $('etat-com').textContent = com.length ? 'Aucun visage ne correspond' + (tagG ? ' à « ' + tagG + ' »' : ' à ta recherche') + '.' : "Encore aucun visage publié. Dessine le premier dans l'éditeur.";
 }
 $('cherche').oninput = filtrer;
-$('signaler').onclick = () => { if (!moi) return versCompte('Connecte-toi pour signaler un visage.'); $('rap').hidden = !$('rap').hidden; };
-$('rap-ok').onclick = () => tenter(async () => { await api('signaler', { id: courant.id, motif: $('rap-motif').value, texte: $('rap-texte').value }); $('rap').hidden = true; $('rap-texte').value = ''; dire('Merci, le signalement est envoyé.'); });
+$('signaler').onclick = () => { if (!moi) return versCompte('Connecte-toi pour signaler.'); $('rap').hidden = !$('rap').hidden; };
+$('rap-ok').onclick = () => tenter(async () => { await api(vueH ? 'h-signaler' : 'signaler', { id: vueH ? vueH.id : courant.id, motif: $('rap-motif').value, texte: $('rap-texte').value }); $('rap').hidden = true; $('rap-texte').value = ''; dire('Merci, le signalement est envoyé.'); });
 
 // ---------- humeurs : les officielles ajoutees apres les cinq premieres viennent du serveur ----------
 const prendreHumeurs = r => { F.chargerHumeurs(r?.officielles, r?.alias); majHum(); };
 prendreHumeurs(lire('humeurs', null));
 async function majHumeurs() { try { const r = await api('humeurs'); prendreHumeurs(r); hcom = recuesH(r.communaute ?? []); filtrer(); majDepart(); const n = hcarte.length; hcarte = fichesH(hcarte); if (hcarte.length < n) ecrire('hcarte', hcarte); majCarteH(); ecrire('humeurs', { officielles: r.officielles, alias: r.alias }); } catch {} }
 function listeMerge(l) {
-  const recues = l.map(x => ({ ...x, f: F.verifierHumeur(x.humeur) })).filter(x => x.f); $('hm-vide').hidden = recues.length > 0; $('hm-aide').hidden = !recues.length; oublier($('g-merge'));
+  const recues = l.map(x => ({ ...x, f: F.verifierHumeur(x.humeur) })).filter(x => x.f); $('hm-vide').hidden = recues.length > 0; $('hm-aide').hidden = !recues.length || !moi?.admin; oublier($('g-merge'));
   const agir = (c, t, a = 'h-fusionner') => tenter(async () => { const r = await api(a, c); dire(t(r)); await majHumeurs(); majCompte(); });
-  $('g-merge').replaceChildren(...recues.map(({ id, f, pour, contre, statut }) => {
+  $('g-merge').replaceChildren(...recues.map(({ id, f, pour, contre, statut, motifs }) => {
     const c = el('canvas', { className: 'rond' }), nom = el('input', { id: 'hm-' + id, value: F.nomCarte(f.nom).replace(/[^a-z]/g, '').slice(0, 15), maxLength: 15, ariaLabel: 'Nom officiel, sans accent' }), vers = el('select', { id: 'hv-' + id, ariaLabel: 'Humeur officielle existante' }, ...F.HUMEURS.map(h => el('option', { value: h.code, textContent: h.nom })));
-    const b = el('div', { className: 'carte' }, c, el('span', {}, f.nom, el('small', { textContent: f.code + ', par ' + f.auteur + ', ' + pour + ' pour, ' + contre + ' contre' + (statut === 'attente' ? ', en vote' : '') })), nom,
+    const b = el('div', { className: 'carte' }, c, el('span', {}, f.nom, el('small', { textContent: f.code + ', par ' + f.auteur + ', ' + pour + ' pour, ' + contre + ' contre' + (statut === 'attente' ? ', en vote' : '') + (motifs ? '. Signalée : ' + motifs : '') })), ...(!moi?.admin ? [] : [nom,
       el('button', { textContent: 'Rendre officielle', className: 'fort', onclick: e => { if (!e.target.dataset.sur) { e.target.dataset.sur = 1; e.target.textContent = 'Confirmer, c\'est définitif'; return; } agir({ id, code: nom.value }, r => 'Humeur officielle numéro ' + r.num + ' : ' + r.code + '.'); } }), vers,
-      el('button', { textContent: 'Rediriger', onclick: () => agir({ id, vers: vers.value }, r => 'Redirigée vers ' + r.code + '. L\'auteur garde sa version en privé.') }), el('button', { textContent: 'Refuser', onclick: () => agir({ id, faire: 'refuse' }, () => 'Humeur refusée.', 'h-moderer') }));
+      el('button', { textContent: 'Rediriger', onclick: () => agir({ id, vers: vers.value }, r => 'Redirigée vers ' + r.code + '. L\'auteur garde sa version en privé.') })]), el('button', { textContent: 'Publier', onclick: () => agir({ id, faire: 'public' }, () => 'Humeur publiée.', 'h-moderer') }), el('button', { textContent: 'Refuser', onclick: () => agir({ id, faire: 'refuse' }, () => 'Humeur refusée.', 'h-moderer') }), el('button', { textContent: 'Retirer ou pseudo…', className: 'go', onclick: () => { montrerH({ id, f, statut }); $('f-mod').open = true; } }));
     if (base[0]) { const a = animer(c, base[0]); a.figer(f); } return b;
   }));
 }
@@ -261,33 +270,43 @@ async function quiSuisJe() {
   }
   majCompte();
 }
-const STATUTS = { prive: 'Privé', attente: 'En cours de vote', public: 'Publié', refuse: 'Refusé' }, STATUTSH = { prive: 'Privée', attente: 'En cours de vote', public: 'Publiée', refuse: 'Refusée', officielle: 'Officielle' };
+const STATUTS = { prive: 'Privé', attente: 'En cours de vote', public: 'Publié', refuse: 'Refusé', retire: 'Retiré par la modération' }, STATUTSH = { prive: 'Privée', attente: 'En cours de vote', public: 'Publiée', refuse: 'Refusée', retire: 'Retirée par la modération', officielle: 'Officielle' };
 function liste(id, l, boutons, texte) {
   oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', { textContent: texte(d) })), el('div', { className: 'l actions' }, ...boutons(d).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); perso(c, d); animer(c, d); return b; }));
 }
 async function majCompte() {
-  $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
+  $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) return;
-  $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !moi.admin;
+  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) majAdmin();
   await tenter(async () => {
-    const [m, at, sg, hm] = await Promise.all([api('mes'), api('attente'), moi.admin ? api('signales') : [], moi.admin ? api('h-merge') : []]); listeMerge(hm);
+    const [m, at, sg, hm] = await Promise.all([api('mes'), api('attente'), modo() ? api('signales') : [], modo() ? api('h-merge') : []]); listeMerge(hm);
+    const ns = [...sg, ...hm].filter(x => x.motifs).length; $('nbs').hidden = !ns; $('nbs').textContent = ns; $('nbs').title = ns + (ns > 1 ? ' signalements à traiter' : ' signalement à traiter');
     const agir = (a, c, t) => () => tenter(async () => { const r = await api(a, c); dire(t(r)); await rafraichir(); majCompte(); });
     const ms = recus(m); $('m-vide').hidden = ms.length > 0;
-    liste('g-miens', ms, d => [['+ Sélection', () => { basculer(d, true); location.hash = 'selection'; }], ['Modifier', () => { editer(d, d.info.statut === 'public' ? null : d.id); location.hash = 'editeur'; }],
-      d.info.statut === 'prive' || d.info.statut === 'refuse' ? ['Soumettre', agir('soumettre', { id: d.id }, () => 'Soumis. La communauté peut voter.'), 'fort'] : ['Retirer', agir('retirer', { id: d.id }, () => 'Le visage est de nouveau privé.')],
+    liste('g-miens', ms, d => [['+ Sélection', () => { basculer(d, true); location.hash = 'selection'; }], ['Modifier', () => { editer(d, ['public', 'retire'].includes(d.info.statut) ? null : d.id); location.hash = 'editeur'; }],
+      ...(['retire', 'refuse'].includes(d.info.statut) ? [] : [d.info.statut === 'prive' ? ['Soumettre', agir('soumettre', { id: d.id }, () => 'Soumis. La communauté peut voter.'), 'fort'] : ['Retirer', agir('retirer', { id: d.id }, () => 'Le visage est de nouveau privé.')]]),
       ['Supprimer', e => { if (e.currentTarget.dataset.sur) agir('supprimer', { id: d.id }, () => 'Visage supprimé.')(); else demander(e.currentTarget, 'Confirmer'); }]],
-      d => STATUTS[d.info.statut] + (d.info.statut === 'attente' ? ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre' : ''));
+      d => STATUTS[d.info.statut] + (d.info.statut === 'attente' ? ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre' : '') + (d.info.retrait ? '. Motif : ' + d.info.retrait : '') + (d.info.statut === 'refuse' ? '. Modifie-le nettement pour le soumettre à nouveau.' : ''));
     const ls = recus(at); $('v-vide').hidden = ls.length > 0;
     const R = { public: 'Vote compté : le visage est publié.', refuse: 'Vote compté : le visage est refusé.', attente: 'Vote compté.' };
     liste('g-vote', ls, d => [['Pour', agir('voter', { id: d.id, pour: 1 }, r => R[r.statut]), d.info.monvote > 0 ? 'fort' : ''], ['Contre', agir('voter', { id: d.id, pour: 0 }, r => R[r.statut]), d.info.monvote < 0 ? 'fort' : '']], d => 'par ' + d.auteur + ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre');
     const sl = recus(sg); $('s-vide').hidden = sl.length > 0;
-    liste('g-mod', sl, d => [['Publier', agir('moderer', { id: d.id, faire: 'public' }, () => 'Visage publié.'), 'fort'], ['Refuser', agir('moderer', { id: d.id, faire: 'refuse' }, () => 'Visage refusé.'), 'go']], d => STATUTS[d.info.statut] + (d.info.motifs ? '. Signalé : ' + d.info.motifs : ''));
+    liste('g-mod', sl, d => [['Publier', agir('moderer', { id: d.id, faire: 'public' }, () => 'Visage publié.'), 'fort'], ['Refuser', agir('moderer', { id: d.id, faire: 'refuse' }, () => 'Visage refusé.')], ['Retirer ou pseudo…', () => { montrer(d, 1); $('f-mod').open = true; }, 'go']], d => 'par ' + d.auteur + '. ' + STATUTS[d.info.statut] + (d.info.motifs ? '. Signalé : ' + d.info.motifs : ''));
   });
 }
+// admin seulement : ce que la moderation a retire, et qui modere
+const majAdmin = () => tenter(async () => {
+  const [v, h, e] = await Promise.all([api('retires'), api('h-retires'), api('equipe')]), lv = recus(v), lh = recuesH(h); $('r-vide').hidden = lv.length + lh.length > 0;
+  const agir = (a, c, t) => () => tenter(async () => { await api(a, c); dire(t); await apresMod(); }), texte = x => 'par ' + x.auteur + '. Retiré par ' + (x.par ?? 'un ancien membre') + ' : ' + x.retrait;
+  liste('g-retires', lv, d => [['Remettre', agir('moderer', { id: d.id, faire: 'public' }, 'Visage remis dans la galerie.')]], d => texte({ ...d.info, auteur: d.auteur }));
+  listeH('h-retires', lh, x => [['Remettre', agir('h-moderer', { id: x.id, faire: 'public' }, 'Humeur remise en ligne.')]], x => texte({ ...x, auteur: x.f.auteur }));
+  $('eq-l').replaceChildren(...(e.length ? e.map(m => el('li', {}, m.pseudo + ' (' + m.email + ') ', el('button', { className: 'lien', textContent: 'Retirer ce rôle', onclick: () => tenter(async () => { await api('role', { email: m.email, role: 'membre' }); dire(m.pseudo + ' n\'est plus modérateur.'); majAdmin(); }) }))) : [el('li', { textContent: 'Aucun modérateur pour l\'instant.' })]));
+});
+$('f-equipe').onsubmit = e => { e.preventDefault(); tenter(async () => { await api('role', { email: $('eq-mail').value.trim(), role: 'moderateur' }); $('eq-mail').value = ''; dire('Modérateur nommé. Il verra la modération en rechargeant la page.'); majAdmin(); }); };
 let adresse = '';
 $('f-mail').onsubmit = e => { e.preventDefault(); tenter(async () => { adresse = $('c-email').value.trim(); const r = await api('code', { email: adresse }); $('f-entrer').hidden = false; $('c-code').value = ''; $('c-code').focus(); dire(r.essai ? 'Mode essai sur ton ordinateur. Ton code : ' + r.essai : 'Code envoyé à ' + adresse + '. Regarde aussi dans les indésirables.'); }); };
 $('f-entrer').onsubmit = e => { e.preventDefault(); tenter(async () => { await api('entrer', { email: adresse, code: $('c-code').value.trim() }); $('f-entrer').hidden = true; const v = lire('carte3', null) ? carte : [], h = hcarte; await quiSuisJe(); dire('Te voilà connecté.'); mettreDeCote(v, h); proposer(); }); };
-$('c-pseudo-ok').onclick = () => tenter(async () => { moi.pseudo = (await api('pseudo', { pseudo: $('c-pseudo').value })).pseudo; dire('Pseudo enregistré.'); await rafraichir(); majCompte(); });
+$('c-pseudo-ok').onclick = () => tenter(async () => { moi.pseudo = (await api('pseudo', { pseudo: $('c-pseudo').value })).pseudo; moi.pseudoRefuse = null; dire('Pseudo enregistré.'); await rafraichir(); majCompte(); });
 $('c-sortir').onclick = () => tenter(async () => { await api('sortir', {}); moi = null; ident = null; majCompte(); dire('Tu es déconnecté.'); });
 $('c-effacer').onclick = e => { if (!e.target.dataset.sur) { e.target.dataset.sur = 1; e.target.textContent = 'Confirmer : tout effacer'; return; } tenter(async () => { await api('effacer', {}); moi = null; ident = null; await rafraichir(); majCompte(); dire('Ton compte et tes visages sont effacés.'); }); e.target.textContent = 'Supprimer mon compte'; delete e.target.dataset.sur; };
 
@@ -900,7 +919,7 @@ function majCarteH() { majAjout(); if (asF && !F.HUMEURS.includes(asF) && !hcart
 async function enregistrerH() {
   const f = ficheH(); if (!f) throw new Error('un réglage est hors limites');
   if (moi) {
-    const deja = hmiennes.find(x => x.id === hid)?.statut, copie = ['public', 'officielle'].includes(deja);      // une humeur publiee ne change plus : on enregistre une copie
+    const deja = hmiennes.find(x => x.id === hid)?.statut, copie = ['public', 'officielle', 'retire'].includes(deja);      // une humeur publiee ne change plus : on enregistre une copie
     const r = await api('h-garder', { id: copie ? null : hid, humeur: f }); const i = copie || !hcode ? -1 : enCarte({ code: hcode }); if (i >= 0) hcarte[i].code = r.code;      // creee sans compte : elle y entre, avec le code du serveur
     if (!copie) { hlocal = hlocal.filter(h => h.code !== hcode); ecrire('hmes', hlocal); } hid = r.id; hcode = r.code; f.code = r.code; await chargerMesH();
   } else { hcode ??= codeLocal(); f.code = hcode; hlocal = [f, ...hlocal.filter(h => h.code !== f.code)].slice(0, 60); if (!ecrire('hmes', hlocal)) throw new Error('la mémoire de ce navigateur est pleine'); }
@@ -924,9 +943,9 @@ function majListesH() {
   const carteB = x => enCarte(x.f) < 0 ? ['Ajouter à ma sélection', () => poserH(x.f), 'fort'] : ['Retirer de ma sélection', () => retirerH(x.f)], haut = () => scrollTo({ top: 0, behavior: calme ? 'auto' : 'smooth' });
   const l = [...hmiennes, ...hlocal.map(f => ({ f }))]; $('h-vide').hidden = l.length > 0; $('z-hmes').hidden = !l.length && !moi;
   listeH('h-miennes', l, x => x.statut === 'officielle' ? [] : [carteB(x), ['Modifier', () => { editerH(x.f, x.id, x.f.code); haut(); }],
-    ...(!x.id ? [] : x.statut === 'prive' || x.statut === 'refuse' ? [['Partager', confirmer('J\'accepte qu\'elle devienne officielle et open source, avec mon pseudo', agir('h-soumettre', { id: x.id, accord: true }, () => 'Soumise. La communauté peut voter.'))]] : [['Retirer du partage', agir('h-retirer', { id: x.id }, () => 'L\'humeur est de nouveau privée.')]]),
+    ...(!x.id || ['retire', 'refuse'].includes(x.statut) ? [] : x.statut === 'prive' ? [['Partager', confirmer('J\'accepte qu\'elle devienne officielle et open source, avec mon pseudo', agir('h-soumettre', { id: x.id, accord: true }, () => 'Soumise. La communauté peut voter.'))]] : [['Retirer du partage', agir('h-retirer', { id: x.id }, () => 'L\'humeur est de nouveau privée.')]]),
     ['Supprimer', confirmer('Confirmer', () => { const fin = () => { if (hcode === x.f.code) { hid = hcode = null; garderH(); majBoutonsH(); } }; if (x.id) agir('h-supprimer', { id: x.id }, () => { fin(); return 'Humeur supprimée.'; })(); else { hlocal = hlocal.filter(h => h.code !== x.f.code); ecrire('hmes', hlocal); fin(); majListesH(); } })]],
-    x => (x.statut ? STATUTSH[x.statut] : 'Sur cet appareil') + (x.statut === 'attente' ? ', ' + x.pour + ' pour, ' + x.contre + ' contre' : ''));
+    x => (x.statut ? STATUTSH[x.statut] : 'Sur cet appareil') + (x.statut === 'attente' ? ', ' + x.pour + ' pour, ' + x.contre + ' contre' : '') + (x.retrait ? '. Motif : ' + x.retrait : '') + (x.statut === 'refuse' ? '. Modifie-la nettement pour la soumettre à nouveau.' : ''));
   const R = { public: 'Vote compté : l\'humeur est publiée.', refuse: 'Vote compté : l\'humeur est refusée.', attente: 'Vote compté.' };
   $('h-z-vote').hidden = !moi; $('h-v-vide').hidden = hvote.length > 0;
   listeH('h-vote', moi ? hvote : [], x => [['Pour', agir('h-voter', { id: x.id, pour: 1 }, r => R[r.statut])], ['Contre', agir('h-voter', { id: x.id, pour: 0 }, r => R[r.statut])]], x => 'par ' + x.f.auteur + ', ' + x.pour + ' pour, ' + x.contre + ' contre');

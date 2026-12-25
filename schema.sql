@@ -21,3 +21,19 @@ CREATE TABLE IF NOT EXISTS retouches(genre TEXT NOT NULL, ref TEXT NOT NULL, jso
 -- 0.2 : remix. Sans ces index, compter les remix relit toute la table pour chaque visage affiche.
 CREATE INDEX IF NOT EXISTS i_remix ON visages(json_extract(json, '$.source.id'), statut);
 CREATE INDEX IF NOT EXISTS i_source_nom ON visages(json_extract(json, '$.source.nom'));
+-- Moderation. roles : les moderateurs nommes par l'admin (l'admin est le secret ADMIN, sans ligne ici ; sans ligne : membre).
+-- moderations : chaque decision, sur un visage ou une humeur, avec qui l'a prise. Statut retire : l'auteur ne peut plus soumettre.
+CREATE TABLE IF NOT EXISTS roles(compte INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE, role TEXT NOT NULL, cree INTEGER);
+CREATE TABLE IF NOT EXISTS moderations(id INTEGER PRIMARY KEY, visage INTEGER REFERENCES visages(id) ON DELETE CASCADE, humeur INTEGER REFERENCES humeurs(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE SET NULL, faire TEXT NOT NULL, motif TEXT, cree INTEGER);
+CREATE INDEX IF NOT EXISTS i_moderations_v ON moderations(visage);
+CREATE INDEX IF NOT EXISTS i_moderations_h ON moderations(humeur);
+CREATE INDEX IF NOT EXISTS i_moderations_c ON moderations(compte);
+-- refus : les versions refusees, gardees tant que le compte existe, pour qu'elles ne reviennent pas au vote sans modification majeure.
+CREATE TABLE IF NOT EXISTS refus(id INTEGER PRIMARY KEY, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, genre TEXT NOT NULL, json TEXT NOT NULL, cree INTEGER);
+CREATE INDEX IF NOT EXISTS i_refus ON refus(compte, genre);
+INSERT INTO refus(compte,genre,json,cree) SELECT compte, 'visage', json, maj FROM visages x WHERE statut='refuse' AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre='visage' AND r.json=x.json);
+INSERT INTO refus(compte,genre,json,cree) SELECT compte, 'humeur', json, maj FROM humeurs x WHERE statut='refuse' AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre='humeur' AND r.json=x.json);
+-- signalements des humeurs ; pseudos refuses par la moderation (nouveau : le pseudo neutre donne a la place, par : qui l'a refuse).
+CREATE TABLE IF NOT EXISTS h_signalements(humeur INTEGER REFERENCES humeurs(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, motif TEXT, texte TEXT, PRIMARY KEY(humeur, compte));
+CREATE TABLE IF NOT EXISTS pseudos_refuses(compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, pseudo TEXT NOT NULL, nouveau TEXT NOT NULL, par INTEGER REFERENCES comptes(id) ON DELETE SET NULL, cree INTEGER);
+CREATE INDEX IF NOT EXISTS i_pseudos_refuses ON pseudos_refuses(compte);
