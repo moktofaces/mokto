@@ -33,3 +33,7 @@ CREATE TABLE IF NOT EXISTS refus(id INTEGER PRIMARY KEY, compte INTEGER REFERENC
 CREATE INDEX IF NOT EXISTS i_refus ON refus(compte, genre);
 INSERT INTO refus(compte,genre,json,cree) SELECT compte, 'visage', json, maj FROM visages x WHERE statut='refuse' AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre='visage' AND r.json=x.json);
 INSERT INTO refus(compte,genre,json,cree) SELECT compte, 'humeur', json, maj FROM humeurs x WHERE statut='refuse' AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre='humeur' AND r.json=x.json);
+-- signalements des humeurs ; pseudos refuses par la moderation (nouveau : le pseudo neutre donne a la place, par : qui l'a refuse).
+CREATE TABLE IF NOT EXISTS h_signalements(humeur INTEGER REFERENCES humeurs(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, motif TEXT, texte TEXT, PRIMARY KEY(humeur, compte));
+CREATE TABLE IF NOT EXISTS pseudos_refuses(compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, pseudo TEXT NOT NULL, nouveau TEXT NOT NULL, par INTEGER REFERENCES comptes(id) ON DELETE SET NULL, cree INTEGER);
+CREATE INDEX IF NOT EXISTS i_pseudos_refuses ON pseudos_refuses(compte);

@@ -2,7 +2,8 @@
 import { MAJEUR, changeVisage, changeHumeur } from './ressemblance.js';
 const SEUIL = 3;          // ecart de votes pour publier ou refuser un visage
 const SIGNALEMENTS = 3;   // signalements avant retrait automatique
-const MOTIFS = ['copie', 'choquant', 'casse', 'autre'];
+const MOTIFS = ['copie', 'choquant', 'casse', 'autre'], SIGNALER = [...MOTIFS, 'pseudo'];
+const plat = s => s.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();      // pour comparer deux pseudos
 const JOUR = 86400, maintenant = () => Math.floor(Date.now() / 1000);
 
 class Refus extends Error { constructor(m, code = 400) { super(m); this.code = code; } }
@@ -140,7 +141,7 @@ async function api(rq, env, a) {
   if (!moi) refus("connecte-toi d'abord", 401);
   const uid = moi.id, admin = !!env.ADMIN && env.ADMIN.toLowerCase() === moi.email, role = admin ? 'admin' : moi.role === 'moderateur' ? 'moderateur' : 'membre', modo = role !== 'membre', id = Number.isInteger(d.id) ? d.id : 0;
   if (!poste) {
-    if (a === 'moi') return rendre({ connecte: true, pseudo: moi.pseudo, email: moi.email, admin, role, prefs: JSON.parse(moi.prefs ?? 'null') });
+    if (a === 'moi') return rendre({ connecte: true, pseudoRefuse: await val('SELECT pseudo FROM pseudos_refuses WHERE compte=? AND nouveau=? LIMIT 1', uid, moi.pseudo) ?? null, pseudo: moi.pseudo, email: moi.email, admin, role, prefs: JSON.parse(moi.prefs ?? 'null') });
     if (a === 'mes') return liste(await tout(`SELECT ${CHAMPS}, CASE WHEN statut='retire' THEN ${retrait('visage', 'v.id')} END retrait${DE}WHERE v.compte=? ORDER BY maj DESC`, uid));
     if (a === 'attente') return liste(await tout(`SELECT ${CHAMPS}, COALESCE((SELECT v FROM votes WHERE visage=v.id AND compte=?),0) monvote${DE}WHERE statut='attente' AND v.compte<>? ORDER BY maj LIMIT 30`, uid, uid));
     if (a === 'signales' && modo) return liste(await tout(`SELECT ${CHAMPS}, (SELECT GROUP_CONCAT(motif || CASE WHEN texte<>'' THEN ' : ' || texte ELSE '' END, ' / ') FROM signalements WHERE visage=v.id) motifs${DE}WHERE (statut='attente' OR (statut='public' AND v.id IN (SELECT visage FROM signalements))) AND (? OR v.compte<>?) ORDER BY motifs IS NULL, maj LIMIT 40`, +admin, uid));      // les signales d'abord ; jamais un visage prive
@@ -156,7 +157,7 @@ async function api(rq, env, a) {
     if (a === 'packs') return rendre((await tout('SELECT id, nom, json, maj FROM packs WHERE compte=? ORDER BY maj DESC', uid)).map(({ json, ...r }) => ({ ...r, ...JSON.parse(json) })));
     if (a === 'h-mes') return rendre(sortirH(await tout(`SELECT CASE WHEN statut='retire' THEN ${retrait('humeur', 'h.id')} END retrait, ${HUMEUR}WHERE h.compte=? ORDER BY maj DESC`, uid)));
     if (a === 'h-attente') return rendre(sortirH(await tout(`SELECT ${HUMEUR}WHERE statut='attente' AND h.compte<>? ORDER BY maj LIMIT 30`, uid)));
-    if (a === 'h-merge' && modo) return rendre(sortirH(await tout(`SELECT ${HUMEUR}WHERE statut IN ('attente','public') AND (? OR h.compte<>?) ORDER BY pour-contre DESC, maj LIMIT 60`, +admin, uid)));
+    if (a === 'h-merge' && modo) return rendre(sortirH(await tout(`SELECT (SELECT GROUP_CONCAT(motif || CASE WHEN texte<>'' THEN ' : ' || texte ELSE '' END, ' / ') FROM h_signalements WHERE humeur=h.id) motifs, ${HUMEUR}WHERE statut IN ('attente','public') AND (? OR h.compte<>?) ORDER BY motifs IS NULL, pour-contre DESC, maj LIMIT 60`, +admin, uid)));
     if (a === 'h-retires' && admin) return rendre(sortirH(await tout(`SELECT ${retrait('humeur', 'h.id')} retrait, ${retirePar('humeur', 'h.id')}, ${HUMEUR}WHERE statut='retire' ORDER BY maj DESC LIMIT 60`)));
     refus('inconnu', 404);
   }
@@ -173,6 +174,14 @@ async function api(rq, env, a) {
   };
   // Moderation. refuse : l'auteur peut soumettre une version nettement modifiee. retire : cette creation est bloquee, seul l'admin remet en ligne.
   // Un moderateur ne touche pas a ses propres creations. Chaque decision est notee dans moderations.
+  const SIGN = { visage: 'signalements', humeur: 'h_signalements' };
+  const signaler = async (table, col) => {
+    if (!SIGNALER.includes(d.motif)) refus('choisis un motif');
+    if (!await un(`SELECT 1 FROM ${table} WHERE id=? AND statut='public' AND compte<>?`, id, uid)) refus('introuvable', 404);
+    await q(`REPLACE INTO ${SIGN[col]} VALUES(?,?,?,?)`, id, uid, d.motif, propre(d.texte, 300)).run();
+    if (await val(`SELECT COUNT(*) FROM ${SIGN[col]} WHERE ${col}=?`, id) >= SIGNALEMENTS) await env.DB.batch([q(`UPDATE ${table} SET statut='attente' WHERE id=? AND statut='public'`, id), q(`DELETE FROM ${col === 'visage' ? 'votes' : 'humeurs_votes'} WHERE ${col}=?`, id)]);
+    return rendre({ ok: true });
+  };
   const moderer = async (table, col) => {
     if (!modo) refus('réservé aux modérateurs', 403);
     const de = { public: admin ? "'attente','public','retire'" : "'attente','public'", refuse: "'attente','public'", retire: "'attente','public'" }, faire = Object.hasOwn(de, d.faire) ? d.faire : refus('action inconnue');
@@ -180,7 +189,7 @@ async function api(rq, env, a) {
     const x = propre(d.texte, 300), motif = faire === 'retire' ? d.motif + (x ? ' : ' + x : '') : null, si = `id=? AND statut IN (${de[faire]}) AND (? OR compte<>?)`, p = [id, +admin, uid];
     const r = await env.DB.batch([
       q(`INSERT INTO moderations(${col},compte,faire,motif,cree) SELECT id,?,?,?,? FROM ${table} WHERE ${si}`, uid, faire, motif, t, ...p),
-      ...(col === 'visage' ? [q(`DELETE FROM signalements WHERE visage IN (SELECT id FROM visages WHERE ${si})`, ...p)] : []),
+      q(`DELETE FROM ${SIGN[col]} WHERE ${col} IN (SELECT id FROM ${table} WHERE ${si})`, ...p),
       q(`UPDATE ${table} SET statut=?, maj=? WHERE ${si}`, faire, t, ...p),
       faire === 'public' ? q(`DELETE FROM refus WHERE genre=? AND EXISTS (SELECT 1 FROM ${table} x WHERE x.id=? AND x.statut='public' AND x.compte=refus.compte AND x.json=refus.json)`, col, id) : noter(table, col)]);
     if (!r[0].meta.changes) refus('impossible : déjà traité, ou c\'est ta propre création', 409);
@@ -189,7 +198,7 @@ async function api(rq, env, a) {
   switch (a) {
     case 'sortir': await q('DELETE FROM sessions WHERE jeton=?', jeton).run(); return rendre({ ok: true }, 200, biscuit('', 0));
     case 'effacer': await env.DB.batch([q("DELETE FROM humeurs WHERE compte=? AND statut<>'officielle'", uid), q('DELETE FROM collection WHERE compte=?', uid), q('DELETE FROM packs WHERE compte=?', uid), q('DELETE FROM comptes WHERE id=?', uid), q('DELETE FROM codes WHERE email=?', moi.email)]); return rendre({ ok: true }, 200, biscuit('', 0));
-    case 'pseudo': { const p = propre(d.pseudo, 24); if (p.length < 2) refus('pseudo trop court'); await q('UPDATE comptes SET pseudo=? WHERE id=?', p, uid).run(); return rendre({ pseudo: p }); }
+    case 'pseudo': { const p = propre(d.pseudo, 24); if (p.length < 2) refus('pseudo trop court'); if ((await tout('SELECT pseudo FROM pseudos_refuses WHERE compte=?', uid)).some(x => plat(x.pseudo) === plat(p))) refus('ce pseudo a été refusé par la modération'); await q('UPDATE comptes SET pseudo=? WHERE id=?', p, uid).run(); return rendre({ pseudo: p }); }
     case 'prefs': if (!d.prefs || typeof d.prefs !== 'object') refus('format inconnu'); await q('UPDATE comptes SET prefs=? WHERE id=?', JSON.stringify(d.prefs), uid).run(); return rendre({ ok: true });
     case 'coeur': {                          // ajoute a ma collection, ou retire
       const g = d.genre, ref = typeof d.ref === 'string' ? d.ref : String(d.ref ?? '');
@@ -229,16 +238,12 @@ async function api(rq, env, a) {
       if (!r[0].meta.changes) refus("ce visage n'est plus à valider", 404);
       return rendre(r[2].results[0]);
     }
-    case 'signaler':
-      if (!MOTIFS.includes(d.motif)) refus('choisis un motif');
-      if (!await un("SELECT 1 FROM visages WHERE id=? AND statut='public' AND compte<>?", id, uid)) refus('visage introuvable', 404);
-      await q('REPLACE INTO signalements VALUES(?,?,?,?)', id, uid, d.motif, propre(d.texte, 300)).run();
-      if (await val('SELECT COUNT(*) FROM signalements WHERE visage=?', id) >= SIGNALEMENTS) await env.DB.batch([q("UPDATE visages SET statut='attente' WHERE id=?", id), q('DELETE FROM votes WHERE visage=?', id)]);
-      return rendre({ ok: true });
+    case 'signaler': return signaler('visages', 'visage');
+    case 'h-signaler': return signaler('humeurs', 'humeur');
     // ---- humeurs ----
     case 'h-garder': {
       const j = JSON.stringify(verifierHumeur(d.humeur));
-      if (id) { const h = await mienH(); if (['public', 'officielle'].includes(h.statut)) refus('cette humeur est déjà publiée : enregistre une copie'); await pasRetire(mienH); await env.DB.batch([q("UPDATE humeurs SET json=?, statut='prive', accord=NULL, maj=? WHERE id=? AND statut NOT IN ('public','officielle','retire')", j, t, id), q('DELETE FROM humeurs_votes WHERE humeur=?', id)]); return rendre({ id, code: h.code }); }
+      if (id) { const h = await mienH(); if (['public', 'officielle'].includes(h.statut)) refus('cette humeur est déjà publiée : enregistre une copie'); await pasRetire(mienH); await env.DB.batch([q("UPDATE humeurs SET json=?, statut='prive', accord=NULL, maj=? WHERE id=? AND statut NOT IN ('public','officielle','retire')", j, t, id), q('DELETE FROM h_signalements WHERE humeur=?', id), q('DELETE FROM humeurs_votes WHERE humeur=?', id)]); return rendre({ id, code: h.code }); }
       if (await val('SELECT COUNT(*) FROM humeurs WHERE compte=?', uid) >= 100) refus('100 humeurs maximum par compte');
       return rendre(await un("INSERT INTO humeurs(compte,code,json,statut,maj) VALUES(?,?,?,'prive',?) RETURNING id, code", uid, await libre(), j, t));
     }
@@ -248,7 +253,7 @@ async function api(rq, env, a) {
       if (!['prive', 'refuse'].includes((await mienH()).statut)) refus('déjà soumise');
       await nouveau('humeur', (await mienH()).json);
       if (await val("SELECT COUNT(*) FROM humeurs WHERE compte=? AND statut='attente'", uid) >= 10) refus('10 humeurs en attente maximum');
-      await env.DB.batch([q('DELETE FROM humeurs_votes WHERE humeur=?', id), q("UPDATE humeurs SET statut='attente', accord=?, maj=? WHERE id=? AND statut IN ('prive','refuse')", t, t, id)]); return rendre({ ok: true });
+      await env.DB.batch([q('DELETE FROM humeurs_votes WHERE humeur=?', id), q('DELETE FROM h_signalements WHERE humeur=?', id), q("UPDATE humeurs SET statut='attente', accord=?, maj=? WHERE id=? AND statut IN ('prive','refuse')", t, t, id)]); return rendre({ ok: true });
     case 'h-retirer': case 'h-supprimer':
       if ((await mienH()).statut === 'officielle') refus('une humeur officielle ne peut plus être retirée');
       if (a === 'h-retirer') await pasRetire(mienH);
@@ -292,6 +297,18 @@ async function api(rq, env, a) {
       await q('UPDATE visages SET json=? WHERE id=?', JSON.stringify(j), id).run(); return rendre({ ok: true });
     }
     case 'moderer': return moderer('visages', 'visage');
+    case 'pseudo-refuser': {                 // l'auteur d'un visage ou d'une humeur en ligne reprend un pseudo neutre, et ne peut plus remettre l'ancien
+      if (!modo) refus('réservé aux modérateurs', 403);
+      const c = await un(`SELECT c.id, c.pseudo, c.email FROM ${d.genre === 'humeur' ? 'humeurs' : 'visages'} x JOIN comptes c ON c.id=x.compte WHERE x.id=? AND x.statut IN ('attente','public')`, id) ?? refus('introuvable', 404);
+      if (c.id === uid || c.email === env.ADMIN?.toLowerCase()) refus('impossible : change ton pseudo toi-même, et celui de l\'administrateur ne se refuse pas', 409);
+      if (d.pseudo !== c.pseudo) refus('ce pseudo a déjà changé', 409);
+      const neuf = 'Mokto ' + (1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
+      await env.DB.batch([
+        q('INSERT INTO pseudos_refuses VALUES(?,?,?,?,?)', c.id, c.pseudo, neuf, uid, t), q('UPDATE comptes SET pseudo=? WHERE id=?', neuf, c.id),
+        q("UPDATE visages SET json=json_set(json, '$.source.auteur', ?) WHERE json_extract(json, '$.source.id') IN (SELECT id FROM visages WHERE compte=?)", neuf, c.id),      // les remix citent son nom
+        q("DELETE FROM signalements WHERE motif='pseudo' AND visage IN (SELECT id FROM visages WHERE compte=?)", c.id), q("DELETE FROM h_signalements WHERE motif='pseudo' AND humeur IN (SELECT id FROM humeurs WHERE compte=?)", c.id)]);
+      return rendre({ pseudo: neuf });
+    }
     case 'role': {                           // l'admin nomme un moderateur, ou lui retire ce role. L'admin, lui, vient toujours du secret ADMIN.
       if (!admin) refus("réservé à l'administrateur", 403);
       if (!['moderateur', 'membre'].includes(d.role)) refus('rôle inconnu');

@@ -5,6 +5,7 @@
 - Modération à plusieurs : trois rôles, administrateur (le secret `ADMIN`), modérateur et membre. L'administrateur nomme les modérateurs par leur e-mail, dans la page Compte. Un modérateur peut publier, refuser ou retirer les visages et les humeurs des autres, depuis leur fiche ou la page Compte.
 - « Retirer » : l'auteur voit le motif, et cette création est bloquée. L'administrateur voit ce qui a été retiré, par qui, et peut le remettre (tables `roles` et `moderations`, `npm run base` pour les créer en ligne).
 - Après un refus (par vote ou par la modération), il faut une modification majeure pour soumettre à nouveau : au moins 30 % du dessin d'un visage, ou 3 réglages d'une humeur. Le nom, les couleurs et la coque ne comptent pas, et une copie est reconnue. Avant, un contenu refusé pouvait revenir au vote tel quel (table `refus`, `serveur/ressemblance.js`).
+- Signalement : les humeurs aussi, et un motif « Pseudo offensant ». Un modérateur peut refuser un pseudo : l'auteur en reçoit un neutre et ne peut plus reprendre l'ancien (tables `h_signalements` et `pseudos_refuses`). Une pastille sur le bouton compte montre aux modérateurs combien de créations signalées attendent.
 - Les visages signalés passent en premier dans la modération, et un visage signalé redevenu privé n'y apparaît plus.
 
 ## 0.4.0, 24 décembre 2026
