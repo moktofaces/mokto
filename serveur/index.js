@@ -1,4 +1,5 @@
 // Mokto : comptes et galerie communautaire (Cloudflare Workers + D1).
+import { partage } from './partage.js';
 import { MAJEUR, changeVisage, changeHumeur } from './ressemblance.js';
 const SEUIL = 3;          // ecart de votes pour publier ou refuser un visage
 const SIGNALEMENTS = 3;   // signalements avant retrait automatique
@@ -323,8 +324,9 @@ async function api(rq, env, a) {
 }
 
 export default {
-  async fetch(rq, env) {
+  async fetch(rq, env, ctx) {
     const p = new URL(rq.url).pathname;
+    if (p.startsWith('/v/')) try { return await partage(rq, env, ctx); } catch (e) { console.error(e); return Response.redirect(new URL('/', rq.url), 302); }
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(rq);
     try { return await api(rq, env, p.slice(5)); } catch (e) {
       if (e instanceof Refus) return rendre({ erreur: e.message }, e.code);
