@@ -1,5 +1,12 @@
 # Ce qui change
 
+## À venir
+
+- L'atelier 3D devient un éditeur : on ouvre un STL ou un OBJ, on clique pour poser l'écran, l'ESP32, un trou ou une coupe, et on les fait glisser sur la pièce. La pièce se recalcule toute seule. Vue finie, transparente ou en coupe ; intérieur à vider à l'épaisseur voulue ; copie en miroir pour deux yeux ; annuler et refaire. L'ancien atelier reste dans « Montage automatique ».
+- La pièce garde sa vraie taille, au lieu d'être agrandie d'après sa hauteur.
+- Les gros modèles s'ouvrent, jusqu'à 6 millions de triangles, et sont allégés tout seuls. Un anneau abîmé garde son trou quand on le répare.
+- Le calcul 3D rend sa mémoire : l'atelier ne grossit plus à chaque réglage.
+
 ## 0.6.0, 26 décembre 2026
 
 - Cerclage : depuis la page du Mokto, avec le téléphone, un anneau de couleur au bord de l'écran, réglé pour chaque visage. Il prend la couleur du personnage (blanc pour EVE, bleu pour Cyclope), une deuxième couleur, ou celle qu'on veut. Sans rien toucher, le visage reste en plein écran.

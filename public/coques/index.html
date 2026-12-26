@@ -5,31 +5,38 @@
 @font-face{font-family:"Pixelify Sans";font-weight:600;font-display:swap;src:url(../polices/pixelify-sans-latin-600-normal.woff2)}@font-face{font-family:"DM Sans";font-weight:400;font-display:swap;src:url(../polices/dm-sans-latin-400-normal.woff2)}@font-face{font-family:"DM Sans";font-weight:600;font-display:swap;src:url(../polices/dm-sans-latin-600-normal.woff2)}
 :root{color-scheme:light dark;--bg:light-dark(#ffcb2e,#21123a);--ink:light-dark(#21123a,#fff1c9);--card:light-dark(#fff6dc,#33205a);--fort:light-dark(#21123a,#ffcb2e);--sur:light-dark(#fff6dc,#21123a);--rouge:#ee4438}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
-h1,h2{font:600 32px/1.05 "Pixelify Sans",system-ui,sans-serif;margin:0}h1{font-size:clamp(34px,6vw,48px)}h3{font-size:17px;margin:0}p{margin:0;max-width:64ch}main{max-width:1120px;margin:auto;padding:16px;display:grid;gap:18px}
+h1,h2{font:600 32px/1.05 "Pixelify Sans",system-ui,sans-serif;margin:0}h1{font-size:clamp(34px,6vw,48px)}h3{font-size:17px;margin:0}p{margin:0;max-width:64ch}main{max-width:1400px;margin:auto;padding:16px;display:grid;gap:18px}
 button,a.bt{font:inherit;font-weight:600;color:inherit;background:var(--card);border:0;border-radius:12px;min-height:44px;padding:10px 14px;cursor:pointer;text-decoration:none;display:inline-block}button[aria-pressed=true]{background:var(--fort);color:var(--sur)}.go{background:var(--rouge)!important;color:#fff!important}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}.l{display:flex;flex-wrap:wrap;gap:8px;align-items:center}input[type=range]{width:100%;min-height:32px;accent-color:var(--rouge)}input[type=checkbox]{width:22px;height:22px;accent-color:var(--rouge);flex:none}
 .bloc{background:var(--card);border-radius:20px;padding:16px;display:grid;gap:12px;align-content:start}.bloc button,.bloc a.bt{background:var(--bg)}.bloc button[aria-pressed=true]{background:var(--fort)}
-#atelier{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}#vue{display:block;width:100%;height:min(62vh,600px);min-height:340px;touch-action:none;cursor:grab;border-radius:20px}
-.r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;font-size:15px}.r input{grid-column:1/-1}.dep{outline:3px dashed var(--rouge);outline-offset:-3px}#etat{font-weight:600;min-height:3em}
+
+.r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;font-size:15px}.r input{grid-column:1/-1}.dep{outline:3px dashed var(--rouge);outline-offset:-3px}
 .pret{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}.pret a{font-size:15px}
-@media(max-width:760px){#atelier{grid-template-columns:minmax(0,1fr)}}
-.liaison{border:0;margin:0;padding:0;display:grid;gap:6px}.liaison legend{font-weight:600;padding:0;margin-bottom:4px}
+select{font:inherit;color:inherit;background:var(--bg);border:0;border-radius:12px;min-height:44px;padding:8px 12px;width:100%}
+#atelier{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}#scene{position:sticky;top:12px;height:calc(100vh - 104px);min-height:420px;max-height:900px;border-radius:20px;overflow:hidden;background:light-dark(#fff1c9,#2a1849)}
+#vue{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}#vue.pose{cursor:crosshair}#scene .barre{position:absolute;left:12px;right:12px;pointer-events:none}#scene .barre>*{pointer-events:auto}#scene button{padding:8px 12px;box-shadow:0 1px 4px #0003}
+#outils{top:12px}#bas{bottom:12px;display:grid;gap:8px}#aide{justify-self:start;background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 12px;font-weight:600;max-width:100%}#bas #aide{pointer-events:none}.barre label{background:var(--card);border-radius:12px;padding:0 12px;display:flex;gap:8px;align-items:center;min-height:44px}
+#cote{display:grid;gap:12px}#cote button,#cote a.bt{padding:8px 12px}#objets button{text-align:left}#objets{display:grid;gap:6px}.ligne{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}#alertes{margin:0;padding-left:20px;color:var(--rouge);font-weight:600;font-size:15px}#alertes:empty{display:none}#depot{position:absolute;inset:12px;border:4px dashed var(--rouge);border-radius:16px;pointer-events:none}.petit{font-size:15px}
+#cale{display:flex;gap:6px;align-items:center;color:inherit}.case{flex-wrap:nowrap}
+@media(max-width:860px){#atelier{grid-template-columns:minmax(0,1fr)}#scene{height:62vh;top:0;z-index:2}main{padding:10px}#scene button{padding:6px 10px;font-size:15px}}
 </style></head><body><main>
-<div class="l" style="justify-content:space-between"><h1>Coques 3D</h1><a class="bt" href="../">Retour à la galerie</a></div>
-<p>Dépose un modèle 3D <b>plein</b>, par exemple sorti de Meshy. Mokto le creuse, y cache l'écran et l'ESP32, et te donne les pièces à imprimer. Tout se calcule sur ton appareil, rien n'est envoyé.</p>
+<div class="l" style="justify-content:space-between"><h1>Atelier 3D</h1><div class="l"><a class="bt" href="auto/">Montage automatique</a><a class="bt" href="../">Retour à la galerie</a></div></div>
 <div id="atelier">
- <div style="display:grid;gap:8px"><canvas id="vue" tabindex="0" aria-label="Aperçu 3D, à tourner avec le doigt, la souris ou les flèches"></canvas>
-  <div class="l"><button data-vue="face">Face</button><button data-vue="cote">Côté</button><button data-vue="dos">Dos</button><button id="rayon" aria-pressed="true">Voir l'intérieur</button></div></div>
- <div style="display:grid;gap:18px">
-  <div class="bloc"><div class="l"><button class="go" id="ouvrir">Choisir un modèle</button><button id="exemple">Essayer avec Spore</button></div><input type="file" id="fichier" accept=".stl,.obj" hidden><p id="etat" role="status">STL ou OBJ, à glisser ici aussi.</p></div>
-  <div class="bloc" id="reglages" hidden>
-   <h3>Orientation</h3><div class="l"><button id="bascule">Basculer</button><button id="quart">Quart de tour</button><button id="auto">Placer tout seul</button></div>
-   <h3>Réglages, en mm</h3><div id="curseurs" style="display:grid;gap:8px"></div>
-   <label class="l" style="flex-wrap:nowrap"><input type="checkbox" id="couper" checked><span>Séparer la tête du corps, pour brancher plus facilement</span></label>
-   <fieldset id="z-liaison" class="liaison"><legend>Tenir la tête sur le corps</legend><label class="l" style="flex-wrap:nowrap"><input type="radio" name="liaison" value="cle"><span>Bague à clé : la tête s'emboîte, un ergot donne le sens</span></label><label class="l" style="flex-wrap:nowrap"><input type="radio" name="liaison" value="tetons"><span>Tétons à imprimer : 3 trous en face dans la tête et le corps, et 3 tétons de 4 mm pour les relier</span></label></fieldset>
-   <button class="go" id="creuser">Creuser et découper</button></div>
-  <div class="bloc" id="resultat" hidden><h3>Pièces à imprimer</h3><label class="r" for="eclate"><span>Ouvrir le modèle</span><input id="eclate" type="range" min="0" max="100" value="60"></label><div class="l" id="liens"></div><button class="go" id="zip">Tout télécharger</button><p id="bilan" style="font-size:15px"></p><button id="retour">Modifier les réglages</button></div>
+ <div id="scene"><canvas id="vue" tabindex="0" aria-label="La pièce en 3D. Flèches : tourner la vue. Suppr : enlever l'objet choisi."></canvas>
+  <div class="barre l" id="outils" role="toolbar" aria-label="Poser sur la pièce"><button data-pose="ecran">+ Écran</button><button data-pose="esp">+ ESP32</button><button data-pose="trou">+ Trou</button><button data-pose="coupe">+ Coupe</button><button id="annuler" title="Ctrl+Z">Annuler</button><button id="refaire" title="Ctrl+Y">Refaire</button></div>
+  <div class="barre" id="bas"><span id="aide" role="status"></span>
+   <div class="l"><button data-aff="fini">Fini</button><button data-aff="transparent">Transparent</button><button data-aff="coupe">En coupe</button><label id="z-tranche" hidden>Tranche <input id="tranche" type="range" min="0" max="100" value="50" aria-label="Position de la tranche"></label><label id="z-eclate" hidden>Écarter <input id="eclate" type="range" min="0" max="100" value="0" aria-label="Écarter les pièces"></label></div>
+   <div class="l"><button data-vue="face">Face</button><button data-vue="cote">Côté</button><button data-vue="dos">Dos</button><button data-vue="dessus">Dessus</button></div></div>
+  <div id="depot" hidden></div></div>
+ <div id="cote">
+  <div class="bloc"><button class="go" id="ouvrir">Ouvrir mon modèle 3D</button><input type="file" id="fichier" accept=".stl,.obj" hidden><p id="etat" class="petit">STL ou OBJ, à glisser dans la vue aussi. Rien n'est envoyé : tout se calcule sur ton appareil.</p></div>
+  <div class="bloc" id="p-objet" hidden></div>
+  <div class="bloc"><h3>Sur la pièce</h3><div id="objets"></div><ul id="alertes" role="status"></ul></div>
+  <div class="bloc"><h3>La pièce</h3><label class="r" for="taille"><span>Plus grand côté, en mm</span><input id="taille" type="number" min="10" max="1000" step="1" style="grid-column:auto;width:96px;font:inherit;color:inherit;background:var(--bg);border:0;border-radius:12px;padding:8px"></label><p id="dim" class="petit"></p>
+   <div class="l"><button data-rot="x">Basculer</button><button data-rot="z">Quart de tour</button></div>
+   <label class="l case"><input type="checkbox" id="vider"><span>Vider l'intérieur</span></label><div id="z-vider" hidden style="display:grid;gap:8px"><label class="r" for="ep"><span>Épaisseur des parois</span><b id="v-ep"></b><input type="range" id="ep" min="1.2" max="8" step=".2"></label><label class="l case"><input type="checkbox" id="dessous"><span>Ouvrir le dessous</span></label></div></div>
+  <div class="bloc"><h3>Pièces à imprimer</h3><div class="l" id="liens"></div><button class="go" id="zip" disabled>Tout télécharger</button></div>
  </div></div>
 <h2>Coques prêtes à imprimer</h2><div class="pret" id="prets"></div>
-<p style="font-size:15px">Les mesures de l'écran sont des estimations : imprime d'abord la jauge et les clips, et essaie ton écran dedans avant de lancer une grande pièce. Les clips tiennent mieux en PETG.</p>
-</main><script src="three.min.js"></script><script src="../moteur.js"></script><script src="atelier.js"></script></body></html>
+<p class="petit">Les mesures de l'écran sont des estimations : imprime d'abord la jauge et les clips, et essaie ton écran dedans avant de lancer une grande pièce. Les clips tiennent mieux en PETG.</p>
+</main><script src="three.min.js"></script><script src="poignees.js"></script><script src="commun.js"></script><script src="../moteur.js"></script><script src="editeur.js"></script></body></html>

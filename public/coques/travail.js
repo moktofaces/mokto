@@ -1,71 +1,13 @@
 // Calculs 3D, dans un fil a part : lire un modele plein, y cacher l'ecran et l'ESP32, couper les pieces.
 // Repere : x = largeur, -y = devant, z = hauteur, en millimetres.
-import Module from './manifold.js';
-let M, noyau, brut = null, base = null, orient = { rx: 0, rz: 0 };
-const pret = (async () => {
-  const w = await Module({ locateFile: () => new URL('manifold.wasm', import.meta.url).href }); w.setup(); M = w;
-  const j = await (await fetch(new URL('noyau.json', import.meta.url))).json(); noyau = {};
-  for (const n in j) noyau[n] = new M.Manifold(new M.Mesh({ numProp: 3, vertProperties: new Float32Array(j[n].v), triVerts: new Uint32Array(j[n].f) }));
-})();
-const FOND = 28, LARG = 48.2, HAUT = 50, LOIN = 600;           // FOND : du devant de l'ecran au couvercle, avec la place du Dupont de l'ecran
+import { M, noyau, pret, garder, jeter, menage, cyl, pave, prisme, maillage, LARG, HAUT, lire, ouvrir } from './solide.js';
+let brut = null, base = null, orient = { rx: 0, rz: 0 };
+const FOND = 28, LOIN = 600;           // FOND : du devant de l'ecran au couvercle, avec la place du Dupont de l'ecran
 const TET = { d: 4, long: 12, prof: 6.5, r: 14, angles: [20, 160, 270], jt: .35, jc: .2, manchon: 8.4 };      // tetons du cou : 3 trous de chaque cote, places de travers pour un seul sens de montage
-const cyl = (d, h, d2 = d, n = 96) => M.Manifold.cylinder(h, d / 2, d2 / 2, n);
-const pave = (x, y, z, l, p, h) => M.Manifold.cube([l, p, h]).translate([x, y, z]);
-function prisme(l, h, r, y0, y1) {                              // pave aux angles arrondis, couche le long de y
-  const c = M.CrossSection.square([l - 2 * r, h - 2 * r], true).offset(r, 'Round', 2, 48);
-  return c.extrude(y1 - y0).rotate([90, 0, 0]).translate([0, y1, 0]);
-}
-function maillage(m) { const g = m.getMesh(), n = g.numProp, k = g.vertProperties.length / n, v = new Float32Array(k * 3); for (let i = 0; i < k; i++) for (let a = 0; a < 3; a++) v[i * 3 + a] = g.vertProperties[i * n + a]; return { v, f: new Uint32Array(g.triVerts) }; }
-
-function lire(buf, nom) {
-  const d = new DataView(buf), n = buf.byteLength > 84 ? d.getUint32(80, true) : 0; let t;
-  if (/\.obj$/i.test(nom)) {
-    const p = [], o = []; for (const l of new TextDecoder().decode(buf).split('\n')) { const s = l.trim().split(/\s+/); if (s[0] === 'v') p.push([+s[1], +s[2], +s[3]]); else if (s[0] === 'f') { const i = s.slice(1).map(q => { const k = parseInt(q); return k < 0 ? p.length + k : k - 1; }); for (let k = 2; k < i.length; k++) for (const q of [i[0], i[k - 1], i[k]]) o.push(...(p[q] || [NaN, 0, 0])); } }
-    t = new Float32Array(o);
-  } else if (84 + n * 50 === buf.byteLength) { t = new Float32Array(n * 9); for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) t[i * 9 + k] = d.getFloat32(96 + i * 50 + k * 4, true); }
-  else { const o = []; for (const m of new TextDecoder().decode(buf).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)) o.push(+m[1], +m[2], +m[3]); t = new Float32Array(o); }
-  if (t.length < 36 || t.length % 9 || !t.every(Number.isFinite)) throw Error('Ce fichier ne contient pas de modèle 3D lisible. Utilise un STL ou un OBJ.');
-  if (t.length / 9 > 1500000) throw Error('Ce modèle est trop lourd. Réduis-le sous 500 000 triangles avant de le déposer.');
-  const a = [1 / 0, 1 / 0, 1 / 0], b = [-1 / 0, -1 / 0, -1 / 0]; for (let i = 0; i < t.length; i++) { const k = i % 3; a[k] = Math.min(a[k], t[i]); b[k] = Math.max(b[k], t[i]); }
-  const T = Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]); if (!(T > 0)) throw Error('Ce modèle est vide.');
-  for (let i = 0; i < t.length; i++) t[i] = (t[i] - (a[i % 3] + b[i % 3]) / 2) * 100 / T;                                  // 100 unites dans sa plus grande dimension
-  return t;
-}
-function souder(t) {
-  const c = new Map(), v = [], f = [];
-  for (let i = 0; i < t.length; i += 9) { const q = [0, 3, 6].map(k => { const p = [t[i + k], t[i + k + 1], t[i + k + 2]], s = p.map(x => Math.round(x * 5000)).join(); let j = c.get(s); if (j === undefined) { j = v.length / 3; c.set(s, j); v.push(...p); } return j; }); if (q[0] !== q[1] && q[1] !== q[2] && q[0] !== q[2]) f.push(...q); }
-  return new M.Mesh({ numProp: 3, vertProperties: new Float32Array(v), triVerts: new Uint32Array(f) });
-}
-function direct(t) {
-  const g = souder(t); let m; try { m = new M.Manifold(g); } catch { g.merge(); try { m = new M.Manifold(g); } catch { return null; } }
-  if (m.status() !== 'NoError' || m.isEmpty()) return null;
-  const gros = m.decompose().filter(p => p.volume() > 1);       // les vides internes ont un volume negatif : on les rebouche
-  if (!gros.length) return null; m = gros.length > 1 ? M.Manifold.union(gros) : gros[0];
-  return m.isEmpty() ? null : m;
-}
-function reparer(t) {                                           // modele troue ou mal ferme : on le refait en petits cubes, puis on lisse
-  const N = 150, pas = 104 / N, o = -52, vol = new Uint8Array(N * N * N), S = [1, N, N * N];
-  for (let ax = 0; ax < 3; ax++) {
-    const u = (ax + 1) % 3, w = (ax + 2) % 3, col = new Map();
-    for (let i = 0; i < t.length; i += 9) {
-      const A = [t[i + u], t[i + w], t[i + ax]], B = [t[i + 3 + u], t[i + 3 + w], t[i + 3 + ax]], C = [t[i + 6 + u], t[i + 6 + w], t[i + 6 + ax]], D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]); if (!D) continue;
-      const b = k => [Math.max(0, Math.ceil((Math.min(A[k], B[k], C[k]) - o) / pas - .5137)), Math.min(N - 1, Math.floor((Math.max(A[k], B[k], C[k]) - o) / pas - .5137))], [x0, x1] = b(0), [y0, y1] = b(1);
-      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-        const X = o + (x + .5137) * pas, Y = o + (y + .5137) * pas, p = ((X - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (Y - A[1])) / D, q = ((B[0] - A[0]) * (Y - A[1]) - (X - A[0]) * (B[1] - A[1])) / D;
-        if (p < 0 || q < 0 || p + q > 1) continue; const k = x * N + y; let l = col.get(k); if (!l) col.set(k, l = []); l.push(A[2] + p * (B[2] - A[2]) + q * (C[2] - A[2]));
-      }
-    }
-    for (const [k, l] of col) { l.sort((a, b) => a - b); if (l.length < 2) continue; const x = Math.floor(k / N), y = k % N, b0 = Math.max(0, Math.ceil((l[0] - o) / pas - .5)), b1 = Math.min(N - 1, Math.floor((l[l.length - 1] - o) / pas - .5)); for (let z = b0; z <= b1; z++) vol[x * S[u] + y * S[w] + z * S[ax]]++; }
-  }
-  const c = new Float32Array(N * N * N); for (let i = 0; i < c.length; i++) c[i] = vol[i] > 1 ? 1 : 0;           // plein s'il l'est vu d'au moins deux cotes
-  for (const s of [...S, ...S]) { const a = c.slice(); for (let i = s; i < c.length - s; i++) c[i] = (a[i - s] + 2 * a[i] + a[i + s]) / 4; }
-  const val = p => { const x = (p[0] - o) / pas - .5, y = (p[1] - o) / pas - .5, z = (p[2] - o) / pas - .5, i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); if (i < 0 || j < 0 || k < 0 || i > N - 2 || j > N - 2 || k > N - 2) return -.5; const a = x - i, b = y - j, e = z - k, n = i + j * N + k * N * N; const L = q => (c[q] * (1 - a) + c[q + 1] * a) * (1 - b) + (c[q + N] * (1 - a) + c[q + N + 1] * a) * b; return L(n) * (1 - e) + L(n + N * N) * e - .5; };
-  const m = M.Manifold.levelSet(val, { min: [-52, -52, -52], max: [52, 52, 52] }, .9), g = m.decompose().filter(p => p.volume() > 1); if (!g.length) return null; return g.length > 1 ? M.Manifold.union(g) : g[0];
-}
 function orienter(o) {
   orient = o; let m = brut.rotate([o.rx, 0, 0]).rotate([0, 0, o.rz]), b = m.boundingBox(); m = m.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, -b.min[2]]);
   const H = b.max[2] - b.min[2], c = m.slice(H * .12).bounds(); if (Number.isFinite(c.min[0])) m = m.translate([-(c.min[0] + c.max[0]) / 2, -(c.min[1] + c.max[1]) / 2, 0]);
-  base = m.scale(1 / H);                                        // hauteur 1, centre sur le bas du corps
+  jeter(base); base = garder(m.scale(1 / H));                                        // hauteur 1, centre sur le bas du corps
 }
 const forme = p => { let m = base.scale(p.h).translate([0, 0, -p.bas]); return p.bas > 0 ? m.trimByPlane([0, 0, 1], 0) : m; };
 const couY = p => { const c = p.F.slice(p.cou).bounds(), m = (c.min[1] + c.max[1]) / 2; return Math.max(p.fy + 8, Math.min(p.fy + 20, Number.isFinite(m) ? m : p.fy + 14)); };
@@ -144,11 +86,13 @@ let file = Promise.resolve();
 onmessage = ({ data: d }) => { file = file.then(async () => {
   try {
     await pret; let r = {};
-    if (d.quoi === 'lire') { const t = lire(d.buf, d.nom); let m = direct(t); r.repare = !m; m ??= reparer(t); if (!m) throw Error("Ce modèle n'a pas pu être fermé. Répare-le dans Bambu Studio, puis redépose-le."); brut = m; orienter({ rx: /\.obj$/i.test(d.nom) ? 90 : 0, rz: 0 }); r.modele = maillage(base); r.orient = orient; }
-    if (d.quoi === 'orienter') { orienter(d.orient); r.modele = maillage(base); }
-    if (d.quoi === 'placer') r = placer(d.p);
-    if (d.quoi === 'controler') r = controler(d.p);
-    if (d.quoi === 'creuser') r = creuser(d.p);
+    menage(() => {
+      if (d.quoi === 'lire') { const o = ouvrir(lire(d.buf, d.nom).t); r.repare = o.repare; jeter(brut); brut = garder(o.m); orienter({ rx: /\.obj$/i.test(d.nom) ? 90 : 0, rz: 0 }); r.modele = maillage(base); r.orient = orient; }
+      if (d.quoi === 'orienter') { orienter(d.orient); r.modele = maillage(base); }
+      if (d.quoi === 'placer') r = placer(d.p);
+      if (d.quoi === 'controler') r = controler(d.p);
+      if (d.quoi === 'creuser') r = creuser(d.p);
+    });
     postMessage({ id: d.id, r });
   } catch (x) { console.error(x); postMessage({ id: d.id, erreur: typeof x === 'object' && x?.message || 'Le calcul a échoué.' }); }
 }); };
