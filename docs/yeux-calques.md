@@ -1,6 +1,6 @@
 # Yeux en templates : reprise
 
-Prototype commencé le 20/12/2026, passé en templates le 21/12/2026, **branché dans l'éditeur du site** le même jour. **Site seulement** : la carte ne lit pas encore ce format, et `moteur.js` comme `moteur.h` ne sont pas touchés.
+Prototype commencé le 20/12/2026, passé en templates le 21/12/2026, **branché dans l'éditeur du site** le même jour. **Sur la carte depuis le 26/12/2026** : voir « Sur la carte ».
 
 ## Dans l'éditeur du site
 
@@ -11,9 +11,9 @@ Onglet « Yeux et bouche », pour chaque œil :
 - « Les deux yeux pareils » recopie aussi le template et ses réglages sur l'autre œil.
 - **Mes yeux** : « Garder ces yeux dans « Mes yeux » » les range à part (`localStorage`, clé `mokto.mes-yeux`, 40 au maximum). La liste « Mes yeux » les pose sur l'œil choisi, sur n'importe quel visage.
 
-Dans un visage, un œil en template a un champ en plus : `"modele": { "tpl": "Chat", "reglages": { ... } }`. Ses autres champs restent ceux de l'œil classique : **la carte dessine l'œil classique** tant qu'elle ne sait pas lire les templates. Le paquet envoyé à la carte ignore `modele`.
+Dans un visage, un œil en template a un champ en plus : `"modele": { "tpl": "Chat", "reglages": { ... } }`. Ses autres champs restent ceux de l'œil classique, que dessine une carte dont le programme est trop ancien.
 
-Comment c'est branché, sans toucher à `moteur.js` (donc sans recompiler le firmware) : `public/yeux/pont.js`, chargé après `moteur.js` et avant `app.js`.
+Comment c'est branché : `public/yeux/pont.js`, chargé après `moteur.js` et avant `app.js`.
 - Il étend `Mokto.verifier` pour garder `modele` (même règle que `modeleOeil` dans `serveur/index.js`, qui le garde aussi à l'enregistrement).
 - Il étend `Mokto.Acteur` : `charger` retire les yeux en template de la liste classique, `dessiner` les pose par-dessus l'image de l'Acteur (sauf sur les pixels `devant`). Partout où le site montre un visage (éditeur, aperçu, galerie, humeurs), les yeux en template apparaissent.
 - Le template est retrouvé **par son nom** dans `MODELES`. Un nom inconnu, ou un template en erreur : l'œil classique est dessiné.
@@ -130,6 +130,16 @@ Le template est résolu **une fois**, quand un réglage change, pas à chaque im
 
 Les calques qui suivent, avec `paupiere: false`, passent par-dessus. Sur un visage relié, les pixels de son calque `devant` ne sont pas touchés.
 
+## Sur la carte
+
+- Le site résout le template (ou le dessin) et envoie seulement le modèle, en binaire : `public/yeux/carte.js` (`coder`, `decoder`). Un bloc par œil, après le calque `devant` du visage ; deux yeux pareils partagent le même. Sa position est dans `Visage.calques[4]` (0 = œil classique). Le paquet reste en `MKT2` : une ancienne carte ignore ces octets.
+- Le bloc commence par un numéro de version. Un format que la carte ne connaît pas : elle dessine l'œil classique. **Changer `YeuxC`, `CalqueC` ou `LienC` demande un nouveau numéro**, comme changer l'ordre de `Calques.VARS` ou `PROPS`.
+- `moteur.h` : `calquesValides` vérifie les blocs au démarrage, `preparerCalques` fait les calculs d'une image, `ligneCalques` et `ligneCalque` dessinent une ligne, en entiers. Limites : 16 calques par œil, 256 arêtes de polygone par visage (`pont.js` envoie l'œil classique au-delà). 35 Ko de mémoire, pris au premier visage qui en a besoin.
+- **Exception à la règle « au pixel près »** : `calques.js` calcule en virgule flottante, la carte en entiers. Comparés sur 400 images (tous les templates, réglages au hasard, dessins de 16 à 256 cases) : moins de 0,2 niveau sur 255 d'écart en moyenne, 31 au plus, sur quelques pixels de bord. Seules les paupières en gros pixels peuvent se décaler d'une colonne.
+- La page de la carte reçoit `moteur.js`, `calques.js`, `carte.js` et `pont.js` (`outils/moteur-carte.mjs`) : une modification d'un de ces fichiers demande de recompiler.
+
+Vitesse sur l'ESP32-C3 avec écran, humeur neutre, en images/s : EVE 27, Bender et Cyclope 25, Pixel 22, Grogu 18, Chat 14, Mécanique 13. Templates convertis en dessins : 16 à 23. Dessins très chargés : 12 en 32 cases, 8 en 256. À côté, l'œil classique fait 21 à 23 sur Cyclopin.
+
 ## Ce qui a été vérifié (21/12/2026, Chrome)
 
 - Les 5 templates : par défaut, au hasard, tous les choix ; mes yeux enregistrés ; liés à plusieurs visages de la galerie ; le lien repris en revenant au visage ; mode Eyes ; une erreur d'expression bien signalée. Pas d'erreur dans la page.
@@ -137,7 +147,6 @@ Les calques qui suivent, avec `paupiere: false`, passent par-dessus. Sur un visa
 
 ## Limites connues du prototype
 
-- **Calculs en virgule flottante.** Pour la carte, il faudra des entiers, et le même calcul au pixel près dans `moteur.js` et `moteur.h`.
 - Les templates sont dans `modeles.js` ; un template modifié dans le JSON reste dans le navigateur. Pas encore de templates partagés ou enregistrés à part.
 - « Mes yeux » retrouvent leur template **par son nom** : renommer un template casse le lien.
 - Pas de bouche en calques : sur un visage relié, la bouche est celle du visage.
@@ -150,8 +159,8 @@ Les calques qui suivent, avec `paupiere: false`, passent par-dessus. Sur un visa
 
 1. **Jouer avec dans l'éditeur**, faire d'autres templates, éventuellement avec une IA, et noter ce qui manque. Idées : forme `amande`, paupière libre, calque « image » importée, `liens` avec une courbe, variables de template animées.
 2. **Ranger les données** : un template a un id et une version ; « mes yeux » = id du template + réglages ; un visage peut référencer des yeux. Côté serveur : une table d'yeux et une de templates, comme les humeurs (officiels et customs).
-3. **Figer le format pour la carte** : le site résout le template et envoie seulement le modèle, en binaire compact (nouveau paquet `MKT3`, la carte continue à lire `MKT2`). La carte n'a pas besoin de connaître les paramètres ni les expressions.
-4. **Porter l'interpréteur de calques en C++** dans `moteur.h`, en entiers, identique à `moteur.js` au pixel près, et **mesurer la vitesse sur le C3** (`ips`, `msImage` dans `/etat`), avec deux écrans en mode Eyes.
+3. Fait : le format pour la carte.
+4. Fait : les calques dans `moteur.h`. Reste le mode Eyes, avec deux écrans.
 5. **Refaire l'œil actuel en template**, pour qu'il n'y ait plus qu'un seul moteur d'yeux. Tant que les deux existent, garder l'ancien.
 6. **L'éditeur** : fait pour le style, les réglages, « Mes yeux » et le style « Dessiné ». Reste : une galerie d'yeux partagée.
 7. **MCP ou outil IA** : `creer_template(json)`, qui renvoie une image PNG du rendu pour que l'IA corrige elle-même.

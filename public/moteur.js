@@ -254,7 +254,8 @@ const Mokto = (() => {
     const a = new Uint8Array(buf), d = new DataView(a.buffer, a.byteOffset, a.byteLength), h = p => '#' + (d.getUint32(p, true) & 0xFFFFFF).toString(16).padStart(6, '0');
     const calque = o => { const r = new Uint8Array(N * N), debut = d.getUint32(o, true); for (let y = 0; y < N; y++) { let p = debut + N * 2 + d.getUint16(debut + y * 2, true); for (let x = 0; x < N;) { const c = a[p++]; for (let n = (c >> 5) + 1; n-- && x < N;) r[y * N + x++] = c & 31; } } return r; };
     const yeux = []; for (let i = 0; i < Math.min(4, a[160]); i++) { const p = 164 + i * 24; yeux.push({ x: a[p], y: a[p + 1], rx: a[p + 2], ry: a[p + 3], cote: d.getInt8(p + 4), ri: a[p + 5], fente: a[p + 6], lueur: a[p + 7], blanc: h(p + 8), iris: h(p + 12), paup: h(p + 16), trt: h(p + 20) }); }
-    return { nom: new TextDecoder().decode(a.slice(0, 32)).replace(/\0.*$/s, ''), pal: Array.from({ length: 32 }, (_, i) => h(32 + i * 4)), grain: a[161], yeux, fond: calque(284), devant: calque(288),
+    yeux.forEach((e, i) => { const p = d.getUint32(292 + i * 4, true); if (p >= 320 && p + 60 <= a.length) e.calques = a.subarray(p, p + d.getUint32(p + 56, true)); });      // les yeux en calques, lus par yeux/carte.js
+    return { nom: new TextDecoder().decode(a.slice(0, 32)).replace(/\0.*$/s, ''), pal: Array.from({ length: 32 }, (_, i) => h(32 + i * 4)), grain: a[161], yeux, cercles: [308, 312].filter(p => a[p + 3]).map(h), fond: calque(284), devant: calque(288),
       bouche: a[264] ? { x: a[260], y: a[261], w: a[262], style: a[263], lueur: a[265], trt: h(268), dedans: h(272), dent: h(276), langue: h(280), ...(a[264] > 1 ? { dents: a[264] } : {}), ...(a[266] ? { ep: a[266] } : {}), ...(a[267] ? { haut: a[267] } : {}) } : null };
   }
   function deballerHumeurs(buf, n) {                 // les fiches lues dans la carte, adresse /humeurs : n fiches, puis les etapes
@@ -263,9 +264,15 @@ const Mokto = (() => {
     return Array.from({ length: n }, (_, i) => { const p = i * 64, f = { code: t(p, 16), nom: t(p + 16, 24), ...lis(K, p + 40) }, ne = a[p + 62], de = a[p + 63]; f.etapes = n * 64 + (de + ne) * 16 <= a.length ? Array.from({ length: ne }, (_, j) => lis([...POSE, ...Object.keys(TEMPS)], n * 64 + (de + j) * 16)) : []; return f; });
   }
   const nomCarte = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^mokto-/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20).replace(/-+$/, '');
+  // le cerclage de l'ecran, choisi sur la page de la carte : la couleur de la coque, ou son accent si elle se confond avec la peau ; puis l'autre
+  function cercles(d) {
+    const c = [d.coque?.couleur, d.coque?.accent].filter(h => /^#[0-9a-f]{6}$/i.test(h)), loin = h => [16, 8, 0].reduce((s, b) => s + abs((coul(h) >> b & 255) - (coul(d.pal[0]) >> b & 255)), 0);
+    return c.length > 1 && loin(c[0]) < 90 && loin(c[1]) > loin(c[0]) ? c.reverse() : c;
+  }
+  const pareil = (a, b) => a === b || a.length === b.length && a.every((v, i) => v === b[i]);
   function paquet(liste, cfg, customs = []) {
-    const enc = new TextEncoder(), blocs = liste.map(d => { const v = ouvrir(d); return { v, f: calque(v.fond), d: calque(v.devant) }; }), al = n => n + 3 & ~3;
-    const debuts = []; let fin = 384; for (const b of blocs) { debuts.push(fin); fin += al(320 + b.f.length) + al(b.d.length); }
+    const enc = new TextEncoder(), blocs = liste.map(d => { const v = ouvrir(d), c = []; v.yeux.forEach(e => { if (e.calques && !c.some(b => pareil(b, e.calques))) c.push(e.calques); }); return { v, c, f: calque(v.fond), d: calque(v.devant) }; }), al = n => n + 3 & ~3;
+    const debuts = []; let fin = 384; for (const b of blocs) { debuts.push(fin); fin += al(320 + b.f.length) + al(b.d.length) + b.c.reduce((s, c) => s + al(c.length), 0); }
     if (fin > PLACE - 12000) throw new Error('ces visages prennent trop de place : ' + Math.ceil(fin / 1024) + ' Ko sur ' + PLACE / 1024 + '. Retires-en un ou deux');
     const hs = [...HUMEURS, ...customs.filter(h => !trouver(h.code))].slice(0, 60), al2 = Object.entries(ALIAS).slice(-200), oh = fin, oa = oh + hs.length * 64, oe = oa + al2.length * 32, ets = hs.flatMap(h => h.etapes ?? []); if (ets.length > 250) throw new Error('trop d\'humeurs animées. Retires-en quelques-unes'); fin = oe + ets.length * 16;
     const a = new Uint8Array(fin), dv = new DataView(a.buffer);
@@ -277,12 +284,14 @@ const Mokto = (() => {
     hs.forEach((h, i) => { const o = oh + i * 64; texte(h.code, o, 15); texte(h.nom, o + 16, 23); a.set([h.num, h.base, h.drapeaux, h.forme, h.haut, h.bas, h.incl & 255, h.sourire & 255, h.ouvert, h.large, h.pupille, h.oeil & 255, h.rx & 255, h.ry & 255, h.regard, h.clin, h.vitesse, h.souffle, h.souffleV, h.duree, h.alea, h.poids, h.etapes?.length ?? 0, ne], o + 40); ne += h.etapes?.length ?? 0; });
     ets.forEach((e, i) => a.set([...POSE, ...Object.keys(TEMPS)].map(k => e[k] & 255), oe + i * 16));
     al2.forEach(([de, vers], i) => { texte(de, oa + i * 32, 15); texte(vers, oa + i * 32 + 16, 15); });
-    blocs.forEach(({ v, f, d }, i) => {
+    blocs.forEach(({ v, c, f, d }, i) => {
       const o = debuts[i], w = (p, h) => dv.setUint32(p, coul(h), true); dv.setUint32(256 + i * 4, o, true);
       texte(v.nom, o, 31); v.pal.forEach((c, j) => w(o + 32 + j * 4, c)); a[o + 160] = v.yeux.length; a[o + 161] = v.grain ?? 1;
       v.yeux.forEach((e, j) => { const p = o + 164 + j * 24; a.set([e.x, e.y, e.rx, e.ry, e.cote & 255, e.ri, e.fente, e.lueur], p); ['blanc', 'iris', 'paup', 'trt'].forEach((c, q) => w(p + 8 + q * 4, e[c])); });
       const m = v.bouche, p = o + 260; if (m) { a.set([m.x, m.y, m.w, m.style, m.dents ?? 1, m.lueur, m.ep ?? 0, m.haut ?? 0], p); ['trt', 'dedans', 'dent', 'langue'].forEach((c, q) => w(p + 8 + q * 4, m[c])); }
       const df = 320, dd = al(320 + f.length); dv.setUint32(o + 284, df, true); dv.setUint32(o + 288, dd, true); a.set(f, o + df); a.set(d, o + dd);
+      cercles(v).forEach((h, j) => dv.setUint32(o + 308 + j * 4, coul(h) + 0x1000000, true));
+      let q = dd + al(d.length); for (const b of c) { a.set(b, o + q); v.yeux.forEach((e, j) => { if (e.calques && pareil(b, e.calques)) dv.setUint32(o + 292 + j * 4, q, true); }); q += al(b.length); }      // un bloc par oeil en calques ; deux yeux pareils le partagent
     });
     return a;
   }
