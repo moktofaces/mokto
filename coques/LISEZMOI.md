@@ -16,3 +16,17 @@ Les mesures sont des estimations tant qu'elles n'ont pas été vérifiées sur u
 3. Exporter `tete_avant`, `tete_arriere`, `corps`, `fond` et `clips`.
 
 Sans fichier, il construit l'exemple : Spore, le champignon. Tailles minimales : tête de 62 x 64 mm et 45 mm de profondeur, corps de 60 mm de diamètre sur 30 mm de haut.
+
+## Le chapeau de sorcier
+
+`mokto-chapeau.mjs` calcule un vieux chapeau de sorcier original et écrit ses STL dans `chapeau/` : `node coques/mokto-chapeau.mjs`, ou une seule version avec `visage` ou `yeux`. **Jamais imprimé pour l'instant.**
+
+| Version | Écrans | Bouche | Taille | Pièces |
+|---|---|---|---|---|
+| `visage` | 1 | dans l'écran | 168 x 161 x 216 mm | corps, couvercle, fond, 1 planche de clips |
+| `yeux` | 2, à 54 mm l'un de l'autre | sculptée | 200 x 165 x 216 mm | corps, couvercle gauche, couvercle droit, fond, 2 planches de clips |
+
+- `chapeau-visage-plein.stl` et `chapeau-yeux-plein.stl` sont les formes pleines, à modifier dans un logiciel 3D. L'atelier du site ne place qu'un écran.
+- Le corps s'imprime debout, bord sur le plateau. Mettre des supports dans les logements d'écran, ouverts à l'arrière : leur plafond est plat.
+- L'écran entre par l'arrière, la SuperMini par dessous. La prise USB passe sous le pli à l'arrière du bord.
+- Avec deux écrans branchés sur les mêmes broches, le firmware actuel affiche la même image sur les deux. Un œil différent par écran demande le mode Eyes, pas encore programmé (`docs/mode-eyes.md`).
