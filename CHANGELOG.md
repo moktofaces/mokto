@@ -1,5 +1,9 @@
 # Ce qui change
 
+## À venir
+
+- Deux écrans sur une seule carte, un œil sur chacun : les yeux du personnage, agrandis, avec ses couleurs et ses humeurs. Rien à redessiner. Le deuxième écran se branche sur les mêmes fils que le premier, sauf CS (GPIO 5 sur la C3 SuperMini). À cocher dans « Réglages de la carte », puis envoi complet ; l'aperçu de Ma sélection montre alors deux ronds. Sur la page du Mokto, un bouton passe de deux yeux à un seul visage (`docs/mode-eyes.md`).
+
 ## 0.6.0, 26 décembre 2026
 
 - Cerclage : depuis la page du Mokto, avec le téléphone, un anneau de couleur au bord de l'écran, réglé pour chaque visage. Il prend la couleur du personnage (blanc pour EVE, bleu pour Cyclope), une deuxième couleur, ou celle qu'on veut. Sans rien toucher, le visage reste en plein écran.

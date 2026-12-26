@@ -160,7 +160,7 @@ Vitesse sur l'ESP32-C3 avec écran, humeur neutre, en images/s : EVE 27, Bender 
 1. **Jouer avec dans l'éditeur**, faire d'autres templates, éventuellement avec une IA, et noter ce qui manque. Idées : forme `amande`, paupière libre, calque « image » importée, `liens` avec une courbe, variables de template animées.
 2. **Ranger les données** : un template a un id et une version ; « mes yeux » = id du template + réglages ; un visage peut référencer des yeux. Côté serveur : une table d'yeux et une de templates, comme les humeurs (officiels et customs).
 3. Fait : le format pour la carte.
-4. Fait : les calques dans `moteur.h`. Reste le mode Eyes, avec deux écrans.
+4. Fait : les calques dans `moteur.h`. Le mode Eyes, avec deux écrans, est écrit (`docs/mode-eyes.md`), sa vitesse reste à mesurer.
 5. **Refaire l'œil actuel en template**, pour qu'il n'y ait plus qu'un seul moteur d'yeux. Tant que les deux existent, garder l'ancien.
 6. **L'éditeur** : fait pour le style, les réglages, « Mes yeux » et le style « Dessiné ». Reste : une galerie d'yeux partagée.
 7. **MCP ou outil IA** : `creer_template(json)`, qui renvoie une image PNG du rendu pour que l'IA corrige elle-même.
