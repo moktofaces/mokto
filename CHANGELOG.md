@@ -1,6 +1,6 @@
 # Ce qui change
 
-## À venir
+## 0.5.0, 26 décembre 2026
 
 - Partager : chaque visage publié a son adresse (`/v/k7x2p9ab`, un code au hasard, ou `/v/Boulon` pour un personnage Mokto). Collée dans une messagerie, elle montre le nom, l'auteur et une image du personnage dans sa coque, dessinée par le serveur avec le moteur du site (`serveur/partage.js`). Bouton « Partager » dans la fiche et dans Ma collection. Un visage retiré n'a plus ni adresse, ni image. Table `liens` : `npm run base` la crée et donne un code aux visages déjà là.
 - Modération à plusieurs : trois rôles, administrateur (le secret `ADMIN`), modérateur et membre. L'administrateur nomme les modérateurs par leur e-mail, dans la page Compte. Un modérateur peut publier, refuser ou retirer les visages et les humeurs des autres, depuis leur fiche ou la page Compte.
