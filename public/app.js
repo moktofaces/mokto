@@ -54,11 +54,25 @@ const dansCarte = d => carte.findIndex(c => cle(c) === cle(d));
 // ---------- galerie ----------
 let vueH = null;                                    // la fiche montre un visage (courant) ou une humeur de la communaute (vueH)
 function ouvrirFiche() { if (!$('fiche').open) $('fiche').showModal(); }
+// partage : chaque visage en ligne a son adresse, /v/k7x2p9ab ou /v/Boulon (serveur/partage.js)
+const adresseDe = d => heberge ? null : d.id ? d.info?.statut === 'public' && d.info.code ? location.origin + '/v/' + d.info.code : null : d.ref && !d.cache ? location.origin + '/v/' + encodeURIComponent(d.ref) : null;
+const partager = d => tenter(async () => {
+  const url = adresseDe(d); if (!url) return;
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: d.nom + ', par ' + d.auteur, url }); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }      // telephone : la fenetre de partage habituelle
+  await navigator.clipboard.writeText(url); dire('Lien copié. Colle-le où tu veux.');
+});
+$('partage').onclick = () => partager(courant);
+let lienVu = null; { const m = /^\/v\/(.+)$/.exec(location.pathname); if (m) { try { lienVu = decodeURIComponent(m[1]); } catch { lienVu = ' '; } history.replaceState(null, '', '/' + location.hash); } }
+const ouvrirLien = () => tenter(async () => {
+  const r = lienVu; if (r === null) return; lienVu = null;
+  const d = /^[a-z0-9]{8}$/.test(r) ? recus([await api('visage?code=' + r)].filter(Boolean))[0] : base.find(x => x.ref === r && !x.cache);
+  if (d) montrer(d, 1); else dire('Ce visage n\'est plus publié. En voici d\'autres.');
+});
 function montrer(d, ouvrir) {
   vueH = null; $('z-hum').hidden = false; $('modif').textContent = 'Partir de ce visage'; $('aut').hidden = false;
   courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur;
   const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
-  majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
+  $('partage').hidden = !adresseDe(d); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
 }
 // ---- la galerie des yeux : les modeles de base et les tiens, sur fond noir ; on voit les visages qui les ont, ou on les pose sur son visage ----
 function grilleYeux(m) {
@@ -125,7 +139,7 @@ async function chargerRetouches() {
 function montrerH(x) {
   const d = base[0]; if (!d) return; vueH = x; $('z-hum').hidden = true; $('modele').hidden = true; $('signaler').hidden = true; $('rap').hidden = true;
   $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('modif').textContent = 'Partir de cette humeur';
-  perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-ses-yeux').replaceChildren(); majModF(x.id, ['public', 'attente'].includes(x.statut), 'h-moderer', x.f.auteur); $('f-plus').hidden = $('signaler').hidden = !x.id || x.statut !== 'public' || !!window.claude?.use; ouvrirFiche();
+  perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('partage').hidden = $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-ses-yeux').replaceChildren(); majModF(x.id, ['public', 'attente'].includes(x.statut), 'h-moderer', x.f.auteur); $('f-plus').hidden = $('signaler').hidden = !x.id || x.statut !== 'public' || !!window.claude?.use; ouvrirFiche();
 }
 $('fermer').onclick = () => $('fiche').close();
 $('fiche').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };      // clic a cote de la fiche
@@ -267,6 +281,7 @@ async function quiSuisJe() {
   if (moi) {
     if (moi.prefs) { applique = true; regler(moi.prefs.cfg); if (Array.isArray(moi.prefs.carte)) carte = moi.prefs.carte.map(F.verifier).filter(Boolean).slice(0, MAX); if (Array.isArray(moi.prefs.humeurs)) hcarte = fichesH(moi.prefs.humeurs); ecrire('cfg', cfg); ecrire('carte3', carte); ecrire('hcarte', hcarte); majReglages(); majCarte(); applique = false; }
     else synchro();
+    if ($('fiche').open && !vueH) montrer(courant);      // arrive par un lien : la fiche s'est ouverte avant de savoir qui je suis
   }
   majCompte();
 }
@@ -285,6 +300,7 @@ async function majCompte() {
     const ms = recus(m); $('m-vide').hidden = ms.length > 0;
     liste('g-miens', ms, d => [['+ Sélection', () => { basculer(d, true); location.hash = 'selection'; }], ['Modifier', () => { editer(d, ['public', 'retire'].includes(d.info.statut) ? null : d.id); location.hash = 'editeur'; }],
       ...(['retire', 'refuse'].includes(d.info.statut) ? [] : [d.info.statut === 'prive' ? ['Soumettre', agir('soumettre', { id: d.id }, () => 'Soumis. La communauté peut voter.'), 'fort'] : ['Retirer', agir('retirer', { id: d.id }, () => 'Le visage est de nouveau privé.')]]),
+      ...(d.info.statut === 'public' ? [['Partager', () => partager(d)]] : []),
       ['Supprimer', e => { if (e.currentTarget.dataset.sur) agir('supprimer', { id: d.id }, () => 'Visage supprimé.')(); else demander(e.currentTarget, 'Confirmer'); }]],
       d => STATUTS[d.info.statut] + (d.info.statut === 'attente' ? ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre' : '') + (d.info.retrait ? '. Motif : ' + d.info.retrait : '') + (d.info.statut === 'refuse' ? '. Modifie-le nettement pour le soumettre à nouveau.' : ''));
     const ls = recus(at); $('v-vide').hidden = ls.length > 0;
@@ -1208,7 +1224,7 @@ function page() {
 addEventListener('resize', () => { const c = getComputedStyle($('g-base')).gridTemplateColumns; if (base.length && c !== 'none' && 2 * c.split(' ').length !== colsG) filtrer(); });
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = true; else $('publier').textContent = 'Proposer à la communauté';
 fetch('galerie/base.json').then(r => r.json()).then(l => {
-  base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches(); montrer(base[0]); vitrine(); demarrerH(); lireRecette();
+  base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); demarrerH(); lireRecette();
   if (!lire('carte3', null)) { carte = base.slice(0, 4); } majCarte(); editer(F.verifier(lire('brouillon', null) || {}) || vierge(), lire('ident', null));
 }).catch(() => dire("Les visages de départ n'ont pas pu être chargés. Recharge la page."));
 connecter().then(d => { depot = d; }).catch(() => recevoir(null));

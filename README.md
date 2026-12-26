@@ -13,7 +13,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | `sources-firmware/` | Le firmware Mokto (Arduino, bibliothèque LovyanGFX) |
 | `coques/` | Les coques à imprimer, en OpenSCAD |
 | `outils/visages.js` | Redessine les personnages de départ : `node outils/visages.js` |
-| `serveur/` | Comptes, votes et signalements (Cloudflare Workers et base D1) |
+| `serveur/` | Comptes, votes, modération et liens de partage (Cloudflare Workers et base D1) |
 
 ## Cartes
 
