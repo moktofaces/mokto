@@ -1183,8 +1183,11 @@ async function fermerDirect() {                       // rend le port, libre pou
   try { await d.lecteur?.cancel(); } catch {} await d.boucle; try { d.lecteur?.releaseLock(); } catch {} try { d.ecrivain?.releaseLock(); } catch {} try { await d.port.close(); } catch {}
   return d.port;
 }
+// version.json : ecrit par outils/apercu.mjs a chaque publication. site : ce qui est en ligne ; programme : celui des firmwares proposes
+let enLigne = null; const nombre = v => String(v).split('+')[0].split('.').reduce((a, x) => a * 1000 + (+x || 0), 0), enRetard = v => !!enLigne && nombre(v) < nombre(enLigne.programme);
+fetch('version.json').then(r => r.json()).then(v => { enLigne = v; $('version').textContent = 'Version ' + v.site; $('version').hidden = false; majDirect(); }).catch(() => {});
 function majDirect(tout) {
-  const d = direct, e = d?.etat; if (!e) return; $('d-oui').hidden = false; $('d-info').textContent = 'mokto-' + e.nom + ', version ' + e.version;
+  const d = direct, e = d?.etat; if (!e) return; $('d-oui').hidden = false; $('d-info').textContent = 'mokto-' + e.nom + ', version ' + e.version.split('+')[0] + (enRetard(e.version) ? '. La ' + enLigne.programme + ' est disponible : « Envoyer sur ma carte » l\'installe.' : enLigne ? ', à jour.' : '');
   for (const [k] of dStats) $('d-' + k).textContent = e[k] == null ? '–' : k === 'memoireLibre' ? Math.round(e[k] / 1024) + ' Ko' : k === 'ips' ? Math.round(e[k]) : Math.round(e[k]) + ' ms';
   const agir = (b, ligne, change) => b.onclick = async () => { try { await ordonner(d, ligne); Object.assign(e, change()); majDirect(); } catch (x) { if (direct === d) dire('Raté : ' + x.message + '.'); } };
   if (tout) {

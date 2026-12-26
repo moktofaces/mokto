@@ -200,16 +200,16 @@ const char PAGE[] PROGMEM = R"html(<!DOCTYPE html><html lang="fr"><meta charset=
 <style>body{margin:0;padding:20px;background:#ffcf33;color:#1d1233;font:17px system-ui}main{max-width:720px;margin:auto}#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
 button,input{font:inherit;border:0;background:#fff8;color:inherit;border-radius:14px;padding:10px;min-height:44px}button.on{background:#1d1233;color:#fff}
 canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6px;background:#0002}#g canvas{max-width:120px}#grand{max-width:min(240px,60vw);margin-bottom:18px;box-shadow:0 0 0 8px #1d1233}
-.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}</style>
+.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ve{font-size:14px}</style>
 <main><h1 id="n">Mokto</h1><div id="v" class="l"></div><canvas id="grand"></canvas><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button></div><div id="h" class="l"></div><div id="g"></div>
-<form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><p id="m"></p></main>
+<form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><p id="m"></p><p id="ve"></p></main>
 <script src="/moteur.js?)html" VERSION R"html("></script><script>
 const $=i=>document.getElementById(i),dit=t=>$('m').textContent=t,pause=ms=>new Promise(r=>setTimeout(r,ms));
 const lis=async u=>{const r=await fetch(u,{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.erreur);return j};
 const go=q=>lis('/set?'+q).then(e=>{dit('');dessine(e)}).catch(x=>dit('Raté : '+x.message));
 let e,dessins=[],petits=[],montre=-1,quarts=0;const grand=new Mokto.Acteur($('grand'));
 let fiches=[];const fiche=c=>fiches.find(f=>f.code==c)||Mokto.trouver(c)||Mokto.HUMEURS[0];
-function dessine(n){e=n;const d=(e.rotation-quarts)&3;quarts+=d==3?-1:d;$('grand').style.transform='rotate('+quarts*90+'deg)';$('n').textContent=document.title='mokto-'+e.nom;
+function dessine(n){e=n;const d=(e.rotation-quarts)&3;quarts+=d==3?-1:d;$('grand').style.transform='rotate('+quarts*90+'deg)';$('n').textContent=document.title='mokto-'+e.nom;$('ve').textContent='Version '+e.version.split('+')[0];
 $('h').replaceChildren(...[...e.humeurs,{code:'auto',nom:'Auto'}].map(m=>{const b=document.createElement('button');b.textContent=m.nom;b.className=m.code==(e.auto?'auto':e.humeur)?'on':'';b.onclick=()=>go('h='+m.code);return b}));
 if(!petits.length)$('g').replaceChildren(...e.visages.map((n,i)=>{const b=document.createElement('button'),c=document.createElement('canvas');petits[i]=new Mokto.Acteur(c);b.append(c,n);b.onclick=()=>go('v='+i);return b}));
 [...$('g').children].forEach((b,i)=>b.className=i==e.visage?'on':'');
@@ -267,23 +267,23 @@ void choisirMotWifi() {                      // a appeler wifi allume : c'est lu
 // assez clair pour que le lecteur l'ignore. Les trois reperes restent presque carres, sinon beaucoup de lecteurs ne les voient plus.
 void montrerCode(const char *titre, const char *lien, const char *gros, const char *petit, uint32_t teinte) {
   const uint16_t creme = tft.color888(0xFF, 0xF6, 0xDC), violet = tft.color888(0x21, 0x12, 0x3A), vif = tft.color888(teinte >> 16, teinte >> 8 & 255, teinte & 255), jaune = tft.color888(0xFF, 0xCB, 0x2E);
-  static uint8_t t[128]; QRCode q; int ecc = 2;      // version 3, 29 cases : 52 lettres au plus, avec la meilleure correction possible
-  while (ecc >= 0 && lgfx_qrcode_initText(&q, t, 3, ecc, lien)) ecc--;
+  static uint8_t t[128]; QRCode q; int c = 5, ecc = 2;      // c : cote d'une case en pixels. Un lien court tient en version 2, 25 cases de 5 : plus facile a viser
+  if (lgfx_qrcode_initText(&q, t, 2, ecc, lien)) { c = 4; while (ecc >= 0 && lgfx_qrcode_initText(&q, t, 3, ecc, lien)) ecc--; }      // sinon version 3, 29 cases de 4 : 52 lettres au plus, avec la meilleure correction possible
   tft.startWrite(); tft.fillScreen(creme);
   if (ecc >= 0) {
-    const int n = q.size, ox = N / 2 - n * 2, oy = 102 - n * 2;
+    const int n = q.size, ox = N / 2 - n * c / 2, oy = 102 - n * c / 2;
     for (int iy = -12; iy < n + 12; iy++) for (int ix = -16; ix < n + 16; ix++) {
-      const int x = ox + ix * 4, y = oy + iy * 4, dx = x + 2 - N / 2, dy = y + 2 - N / 2;
+      const int x = ox + ix * c, y = oy + iy * c, dx = x + 2 - N / 2, dy = y + 2 - N / 2;
       if (ix >= 0 && ix < n && iy >= 0 && iy < n) {
         if ((ix < 7 || ix >= n - 7) && iy < 7 || ix < 7 && iy >= n - 7) continue;
-        if (lgfx_qrcode_getModule(&q, ix, iy)) { tft.fillRect(x + 1, y, 2, 4, violet); tft.fillRect(x, y + 1, 4, 2, violet); }
+        if (lgfx_qrcode_getModule(&q, ix, iy)) { tft.fillRect(x + 1, y, c - 2, c, violet); tft.fillRect(x, y + 1, c, c - 2, violet); }
       } else if ((ix < -2 || ix >= n + 2 || iy < -2 || iy >= n + 2) && y < 166 && y > 38 && dx * dx + dy * dy < 111 * 111 && ((ix * 7 + iy * 13 + ix * iy * 5) % 11 + 11) % 11 < 5) {
         tft.fillRect(x, y + 1, 3, 1, jaune); tft.fillRect(x + 1, y, 1, 3, jaune);
       }
     }
     for (int k = 0; k < 3; k++) {
-      const int x = ox + (k == 1 ? (n - 7) * 4 : 0), y = oy + (k == 2 ? (n - 7) * 4 : 0);
-      tft.fillRoundRect(x, y, 28, 28, 2, violet); tft.fillRoundRect(x + 4, y + 4, 20, 20, 1, creme); tft.fillRoundRect(x + 8, y + 8, 12, 12, 2, vif);
+      const int x = ox + (k == 1 ? (n - 7) * c : 0), y = oy + (k == 2 ? (n - 7) * c : 0);
+      tft.fillRoundRect(x, y, 7 * c, 7 * c, 2, violet); tft.fillRoundRect(x + c, y + c, 5 * c, 5 * c, 1, creme); tft.fillRoundRect(x + 2 * c, y + 2 * c, 3 * c, 3 * c, 2, vif);
     }
   }
   ecrire(petit, 207); tft.setFont(&fonts::FreeSansBold12pt7b); tft.drawString(gros, N / 2, 183); tft.setTextColor(vif); tft.drawString(titre, N / 2, 26);
@@ -297,7 +297,7 @@ const uint32_t DUREE_CODE[3] = { 0, 25000, 20000 }, RETARD_MAX = 180000;
 void lancerCode(int n) {
   code = n; videCode = 0;
   if (n == 1) montrerCode("1. Wifi", (String("WIFI:T:WPA;S:") + reseau + ";P:" + motWifi + ";;").c_str(), motWifi, nom, 0xEE4438);
-  else { const String ip = WiFi.softAPIP().toString(); pageProposee = true; montrerCode("2. Ouvrir", ("http://" + ip).c_str(), ip.c_str(), nom, 0x0B8F8F); }
+  else { const String ip = WiFi.softAPIP().toString(); pageProposee = true; montrerCode("2. Ouvrir", ("http://" + ip).c_str(), ip.c_str(), nom, 0x044248); }      // tres fonce : l'ecran eclaircit les verts, et les reperes devenaient illisibles
   debutCode = millis();
 }
 bool gererCode() {
