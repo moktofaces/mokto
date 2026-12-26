@@ -1,0 +1,40 @@
+# La page « Release » d'une version : ses changements et le programme des quatre puces.
+# Lancé par publier.yml après la mise en ligne, ou à la main pour une version déjà sortie : Actions > Release > Run workflow.
+name: Release
+on:
+  workflow_call:
+    inputs:
+      etiquette:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      etiquette:
+        description: Version déjà publiée, par exemple v0.5.1
+        required: true
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.repository == 'moktofaces/mokto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Créer la page de la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETTE: ${{ inputs.etiquette }}
+        run: |
+          [[ "$ETIQUETTE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Étiquette attendue : v0.5.1"; exit 1; }
+          v="${ETIQUETTE#v}"
+          node outils/notes.mjs "$v" > notes.md
+          mkdir paquet
+          for p in esp32 esp32c3 esp32c6 esp32s3; do git show "refs/tags/$ETIQUETTE:public/firmware/$p.bin" > "paquet/mokto-$v-$p.bin"; done
+          (cd paquet && sha256sum *.bin > sha256.txt)
+          gh release create "$ETIQUETTE" paquet/* --verify-tag --title "Mokto $v" --notes-file notes.md
