@@ -8,7 +8,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | Dossier | Contenu |
 |---|---|
 | `public/` | Le site : galerie, éditeur, flash USB. Sans compilation, installable, utilisable hors ligne |
-| `public/coques/` | L'atelier 3D : on ouvre un STL, on y pose l'écran, l'ESP32, des trous et des coupes, et on télécharge les pièces à imprimer. `auto/` : le montage automatique d'une figurine. Les coques prêtes y sont aussi |
+| `public/coques/` | L'atelier 3D : la coque de chaque personnage, ou un STL à soi. L'écran et l'ESP32 y sont placés tout seuls, à la taille du matériel choisi, puis on ajuste à la main et on télécharge les pièces |
 | `moteur/` | **MoktoFaces**, le moteur de visages en bibliothèque Arduino, réutilisable seul |
 | `sources-firmware/` | Le firmware Mokto (Arduino, bibliothèque LovyanGFX) |
 | `coques/` | Les coques à imprimer, en OpenSCAD |

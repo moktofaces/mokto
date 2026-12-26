@@ -2,8 +2,10 @@
 
 ## À venir
 
-- L'atelier 3D devient un éditeur : on ouvre un STL ou un OBJ, on clique pour poser l'écran, l'ESP32, un trou ou une coupe, et on les fait glisser sur la pièce. La pièce se recalcule toute seule. Vue finie, transparente ou en coupe ; intérieur à vider à l'épaisseur voulue ; copie en miroir pour deux yeux ; annuler et refaire. L'ancien atelier reste dans « Montage automatique ».
-- La pièce garde sa vraie taille, au lieu d'être agrandie d'après sa hauteur.
+- L'atelier 3D devient un éditeur. On choisit un personnage ou on ouvre un STL ou un OBJ : l'écran et l'ESP32 se placent tout seuls, l'intérieur se vide, la pièce se coupe en deux pour le montage. On peut ensuite tout faire glisser, percer, couper, copier en miroir, annuler.
+- Une coque pour chaque personnage de la galerie, plus un chevalier : 11 formes, avec les cornes, bonnets, oreilles et barbes à imprimer dans leur couleur. Spore est retiré.
+- Le modèle est agrandi tout seul quand l'écran et la carte ne rentrent pas, jusqu'à 256 mm. « Taille au plus juste » cherche la plus petite taille possible.
+- On choisit son écran et sa carte dans une liste, ou on donne ses mesures. Le cadre, les clips et les rails sont calculés d'après ces tailles.
 - Les gros modèles s'ouvrent, jusqu'à 6 millions de triangles, et sont allégés tout seuls. Un anneau abîmé garde son trou quand on le répare.
 - Le calcul 3D rend sa mémoire : l'atelier ne grossit plus à chaque réglage.
 

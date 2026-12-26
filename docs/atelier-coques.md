@@ -2,7 +2,11 @@
 
 **Première version programmée le 26 décembre 2026** : étapes 0 (sauf la mesure d'un vrai écran) à 5, et la copie en miroir pour deux écrans. Essayée dans Chrome avec Spore, un anneau de 300 mm et un fichier de 1,1 million de triangles. **Rien n'a encore été imprimé.**
 
-Reste à faire : imprimer et corriger les cotes, enregistrer un projet, un socle serré pour deux yeux, essayer sur un vrai téléphone, aller plus vite sur les gros fichiers (environ 9 s par million de triangles à l'ouverture).
+Deuxième version le même jour : placement et taille automatiques, 11 formes de personnages (`personnages.js`), choix du matériel. Le montage automatique d'avant et Spore sont retirés.
+
+Tailles relevées en ligne, à confirmer avec de vraies pièces : écran courant 38 × 45,5 mm (fiche d'un module à 7 broches), Waveshare 37,5 × 40,4, Waveshare tactile 38,5 × 39,9 (une autre page dit 37 × 39,15), Adafruit 36,2 × 42,4, C3 SuperMini 18 × 22,5, S3 Zero 18 × 23,5, XIAO 17,5 × 21, S3 DevKitC-1 28 × 70. Pas de source trouvée pour le DevKit 30 broches (28,5 × 51,5), l'épaisseur du verre et des circuits. Les C6 SuperMini changent trop d'un vendeur à l'autre (23 à 30 mm) : mesures à donner à la main.
+
+Reste à faire : imprimer et corriger les cotes, enregistrer un projet, un visage pour le chevalier (il emprunte celui de Ferraille), essayer sur un vrai téléphone, aller plus vite sur les gros fichiers (environ 9 s par million de triangles à l'ouverture).
 
 La suite est l'étude de départ, gardée pour les raisons et les pièges.
 
