@@ -4,7 +4,7 @@ const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement
 const lire = (k, d) => { try { return JSON.parse(localStorage.getItem('mokto.' + k) ?? localStorage.getItem('frim.' + k)) ?? d; } catch { return d; } };
 const ecrire = (k, v) => { let ok = true; try { localStorage.setItem('mokto.' + k, JSON.stringify(v)); } catch { ok = false; } if (k === 'cfg' || k === 'carte3' || k === 'hcarte') synchro(); return ok; };
 const cle = d => d.nom + '|' + d.auteur + '|' + d.fond.length + d.fond.slice(0, 900) + d.devant.slice(0, 300) + JSON.stringify([d.pal, d.yeux, d.bouche, d.coque, d.grain ?? 1]);
-let tm; const dire = s => { $('msg').textContent = s; $('msg').hidden = false; clearTimeout(tm); tm = setTimeout(() => $('msg').hidden = true, 5000); };
+let tm; const dire = s => { const m = $('msg'); m.textContent = s; m.hidden = false; m.hidePopover?.(); m.showPopover?.(); clearTimeout(tm); tm = setTimeout(() => { m.hidden = true; m.hidePopover?.(); }, 5000); };      // popover : passe devant une fenetre ouverte (la fiche)
 const choix = (boite, noms, sel, f) => (typeof boite === 'string' ? $(boite) : boite).replaceChildren(...noms.map((n, i) => { const b = el('button', { textContent: n, onclick: () => f(i) }); b.setAttribute('aria-pressed', i === sel); return b; }));
 
 // ---------- pictos : un dessin, et son nom pour les lecteurs d'ecran et au survol ----------
@@ -59,8 +59,10 @@ const adresseDe = d => heberge ? null : d.id ? d.info?.statut === 'public' && d.
 const partager = d => tenter(async () => {
   const url = adresseDe(d); if (!url) return;
   if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: d.nom + ', par ' + d.auteur, url }); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }      // telephone : la fenetre de partage habituelle
-  await navigator.clipboard.writeText(url); dire('Lien copié. Colle-le où tu veux.');
+  try { await navigator.clipboard.writeText(url); } catch { prompt('Copie ce lien :', url); return; }      // presse-papier refuse par le navigateur
+  const b = $('partage'); b.classList.add('ok'); b.querySelector('span').textContent = 'Lien copié'; clearTimeout(tpart); tpart = setTimeout(finPartage, 2500); dire('Lien copié. Colle-le où tu veux.');
 });
+let tpart; const finPartage = () => { $('partage').classList.remove('ok'); $('partage').querySelector('span').textContent = 'Partager'; };
 $('partage').onclick = () => partager(courant);
 let lienVu = null; { const m = /^\/v\/(.+)$/.exec(location.pathname); if (m) { try { lienVu = decodeURIComponent(m[1]); } catch { lienVu = ' '; } history.replaceState(null, '', '/' + location.hash); } }
 const ouvrirLien = () => tenter(async () => {
@@ -72,7 +74,7 @@ function montrer(d, ouvrir) {
   vueH = null; $('z-hum').hidden = false; $('modif').textContent = 'Partir de ce visage'; $('aut').hidden = false;
   courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur;
   const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
-  $('partage').hidden = !adresseDe(d); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
+  $('partage').hidden = !adresseDe(d); finPartage(); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
 }
 // ---- la galerie des yeux : les modeles de base et les tiens, sur fond noir ; on voit les visages qui les ont, ou on les pose sur son visage ----
 function grilleYeux(m) {
@@ -702,6 +704,10 @@ function atelierOeil(z, o, fin) {
 }
 const OEIL = { x: 60, y: 48, rx: 18, ry: 19, cote: 0, ri: 11, fente: 0, lueur: 0, blanc: '#ffffff', iris: '#3a9be0', paup: '#f0b060', trt: '#2a1830' };
 const BOUCHE = { x: 60, y: 92, w: 30, style: 1, lueur: 0, trt: '#2a1830', dedans: '#8c1c3c', dent: '#ffffff', langue: '#ff7088' };
+// styles de bouche, dans l'ordre du moteur : [nom, couleurs qui servent, nom de la couleur « dent », nom du reglage « dents »]
+const STYLES_B = [['Simple', 'dl'], ['Dents', 'dnl', 'Dents', 'Taille des dents'], ['Crocs', 'dnl', 'Crocs', 'Taille des crocs'], ['Citrouille', 'dnl', 'Dents', 'Taille des dents'], ['Charbons', ''], ['Barres LED', ''], ['Chat', 'dl'], ['Bec', 'dn', 'Bec'], ['Moustache', 'dln', 'Moustache'], ['Langue tirée', 'dl'], ['Zigzag', 'd', '', 'Taille des zigzags'], ['Petite ronde', 'dl']];
+const DENT_B = { 7: '#f0982e', 8: '#3a2414' };         // un bec orange et une moustache brune, tant qu'on n'a pas choisi
+const bouchePour = (b, style) => ({ ...b, style, dent: b.dent === (DENT_B[b.style] ?? '#ffffff') ? DENT_B[style] ?? '#ffffff' : b.dent });
 // vignettes des yeux : un visage nu avec ces yeux, recadre sur les yeux
 const vCache = new Map(), vCv = el('canvas'); let vAct = null;
 function vigYeux(m, o) {
@@ -717,11 +723,11 @@ function vigYeux(m, o) {
 }
 // vignettes des bouches : un visage sans yeux, souriant bouche ouverte pour voir les dents
 function vigBouche(style) {
-  const c = el('canvas', { width: 176, height: 80 }), cle = JSON.stringify(['b', style, ed.pal[0]]); c.setAttribute('aria-hidden', 'true');
+  const c = el('canvas', { width: 176, height: 80 }), cle = JSON.stringify(['b', style, ed.pal[0], { ...ed.bouche, x: 0, y: 0, w: 0, style: 0, dent: ed.bouche && bouchePour(ed.bouche, style).dent }]); c.setAttribute('aria-hidden', 'true');
   let img = vCache.get(cle);
   if (!img) {
     vAct ??= new F.Acteur(vCv);
-    try { vAct.charger({ ...ed, fond: new Uint8Array(N * N), devant: new Uint8Array(N * N), yeux: [], bouche: style < 0 ? null : { ...BOUCHE, ...(ed.bouche ?? {}), x: 60, y: 60, w: 30, style } }); vAct.figer({ ...F.HUMEURS[1], ouvert: 90 }); } catch { return c; }
+    try { vAct.charger({ ...ed, fond: new Uint8Array(N * N), devant: new Uint8Array(N * N), yeux: [], bouche: style < 0 ? null : { ...bouchePour(ed.bouche ?? BOUCHE, style), x: 60, y: 60, w: 30 } }); vAct.figer({ ...F.HUMEURS[1], ouvert: 90 }); } catch { return c; }
     img = el('canvas', { width: 176, height: 80 }); img.getContext('2d').drawImage(vCv, 20, 75, 200, 91, 0, 0, 176, 80);
     if (vCache.size > 80) vCache.clear(); vCache.set(cle, img);
   }
@@ -777,10 +783,10 @@ function majElts() {
   let pris = false; const lache = () => { pris = false; majOutils(); garder(); };
   const g = el('div', { className: 'glis' }), rg = (n, v, a, b, f) => g.append(el('label', {}, n, el('input', { type: 'range', min: a, max: b, value: v, oninput: e => { if (!pris) { memo(); pris = true; } f(+e.target.value); jumeau(); vite(); }, onchange: lache })));
   if (onglet === 1) {                                  // la bouche : un style par tuile, « Aucune » l'enleve
-    elt = ny; const b = ed.bouche, BS = ['Aucune', 'Simple', 'Dents', 'Crocs', 'Citrouille', 'Charbons', 'Barres LED'];
-    boite.append(el('div', { className: 'tuiles2', role: 'group', ariaLabel: 'Style de la bouche' }, ...BS.map((n, i) => { const t = el('button', { onclick: () => { memo(); if (!i) ed.bouche = null; else ed.bouche = { ...(ed.bouche || BOUCHE), style: i - 1 }; fin(); } }, vigBouche(i - 1), el('span', { textContent: n })); t.setAttribute('aria-pressed', b ? b.style === i - 1 : !i); return t; })));
+    elt = ny; const b = ed.bouche, BS = ['Aucune', ...STYLES_B.map(s => s[0])];
+    boite.append(el('div', { className: 'tuiles2', role: 'group', ariaLabel: 'Style de la bouche' }, ...BS.map((n, i) => { const t = el('button', { onclick: () => { memo(); if (!i) ed.bouche = null; else ed.bouche = bouchePour(ed.bouche || BOUCHE, i - 1); fin(); } }, vigBouche(i - 1), el('span', { textContent: n })); t.setAttribute('aria-pressed', b ? b.style === i - 1 : !i); return t; })));
     if (!b) return;
-    rg('Largeur', b.w, 4, 45, v => { b.w = v; }); boite.append(g);
+    rg('Largeur', b.w, 4, 45, v => { b.w = v; }); rg('Épaisseur', b.ep ?? 100, 50, 200, v => { b.ep = v; }); rg('Hauteur', b.haut ?? 100, 50, 200, v => { b.haut = v; }); if (STYLES_B[b.style][3]) rg(STYLES_B[b.style][3], b.dents ?? 100, 50, 200, v => { b.dents = v; }); boite.append(g);
   } else {                                             // un bouton par oeil, seulement s'ils ne sont pas regles ensemble
     if (elt >= ny) elt = 0; if (!ny) { boite.append(el('p', { textContent: 'Pas d\'yeux sur ce visage.' }), el('button', { className: 'fort', textContent: '+ Ajouter un œil', onclick: () => { memo(); ed.yeux.push({ ...OEIL }); elt = 0; fin(); } })); return; }
     if (!(ny === 2 && symY)) choix('elts', ed.yeux.map((_, i) => ny === 2 ? (ed.yeux[i].x < ed.yeux[1 - i].x || (!i && ed.yeux[0].x === ed.yeux[1].x) ? 'Œil gauche' : 'Œil droit') : ny > 1 ? 'Œil ' + (i + 1) : 'Œil'), elt, i => { elt = i; majElts(); });
@@ -812,7 +818,7 @@ function majElts() {
     if (ny === 2) z.append(el('label', { className: 'l' }, el('input', { type: 'checkbox', checked: symY, onchange: e => { symY = e.target.checked; if (symY) { memo(); jumeau(); fin(); } else majElts(); } }), 'Les deux yeux pareils'));
     mesYeux(z, o, fin); if (ny < 4) z.append(el('button', { textContent: '+ Ajouter un œil', onclick: () => { memo(); ed.yeux.push({ ...(ed.yeux[0] || OEIL), x: 60, y: 26, cote: 0 }); symY = false; elt = ed.yeux.length - 1; fin(); } })); if (!T) liste('Lumière', 'lueur', [[0, 'aucune'], [1, 'qui pulse'], [2, 'pleine, couleur selon l\'humeur']]); liste('C\'est l\'œil', 'cote', [[-1, 'de gauche'], [0, 'du milieu'], [1, 'de droite']]);
     z.append(el('button', { textContent: 'Supprimer cet œil', onclick: () => { memo(); ed.yeux.splice(elt, 1); elt = 0; fin(); } }));
-  } else { z = plus; couls([['trt', 'Contour'], ['dedans', 'Intérieur'], ['dent', 'Dents'], ['langue', 'Langue']]); coche('Lumière qui pulse', 'lueur'); }
+  } else { z = plus; const [, k, n] = STYLES_B[o.style]; couls([['trt', k ? 'Contour' : 'Couleur'], ...(k.includes('d') ? [['dedans', 'Intérieur']] : []), ...(k.includes('n') ? [['dent', n]] : []), ...(k.includes('l') ? [['langue', 'Langue']] : [])]); coche('Lumière qui pulse', 'lueur'); }
   boite.append(dt);
 }
 // peau : la couleur 0 du dessin ; la coque la suit si elle avait la meme couleur
@@ -894,34 +900,41 @@ function majBoutonsH() { const i = hcode ? enCarte({ code: hcode }) : -1; $('h-c
 function majDepart() { $('h-depart').replaceChildren(...F.HUMEURS.map(h => { const b = el('button', { textContent: mine(h), onclick: () => editerH({ ...h, base: h.num }) }); b.setAttribute('aria-pressed', hed?.base === h.num && !hcode); return b; }), picto('hasard', 'Au hasard', { className: 'fort', onclick: hasardH }, 'Au hasard')); }
 function majPersosH() { $('h-perso').replaceChildren(...persos().map((d, i) => el('option', { value: i, textContent: d.nom }))); hperso = Math.min(hperso, Math.max(0, persos().length - 1)); $('h-perso').value = hperso; }
 function majChampsH() {
-  const change = (k, v) => { const pose = F.POSE.includes(k); if (pose || k in F.TEMPS) etapeH()[k] = v; if (!(k in F.TEMPS) && (!pose || !he)) hed[k] = v; poserVig(); if (pose) arreterH(); };
-  const glis = ([n, k, g, d]) => { const [a, b] = F.REGLAGES[k] ?? F.TEMPS[k]; return el('div', { className: 'gl' }, el('label', { htmlFor: 'h-' + k, textContent: n }), el('input', { type: 'range', id: 'h-' + k, min: a, max: b, value: (F.POSE.includes(k) || k in F.TEMPS ? etapeH() : hed)[k], oninput: e => change(k, +e.target.value), onchange: () => { garderH(); rejouerH(F.POSE.includes(k) ? 1500 : 0); } }), el('span', { ariaHidden: 'true' }, el('i', { textContent: g }), el('i', { textContent: d }))); };
+  const vue = k => F.POSE.includes(k) || k in ARRET, n = hed.etapes.length;
+  const change = (k, v) => { const pose = F.POSE.includes(k); if (pose || k in F.TEMPS) etapeH()[k] = v; if (!(k in F.TEMPS) && (!pose || !he)) hed[k] = v; poserVig(); if (vue(k)) arreterH(); };
+  const glis = ([n, k, g, d]) => { const [a, b] = F.REGLAGES[k] ?? F.TEMPS[k]; return el('div', { className: 'gl' }, el('label', { htmlFor: 'h-' + k, textContent: n }), el('input', { type: 'range', id: 'h-' + k, min: a, max: b, value: (F.POSE.includes(k) || k in F.TEMPS ? etapeH() : hed)[k] ?? 0, oninput: e => change(k, +e.target.value), onchange: () => { garderH(); rejouerH(vue(k) ? 1500 : 0); } }), el('span', { ariaHidden: 'true' }, el('i', { textContent: g }), el('i', { textContent: d }))); };
   const coche = (n, oui, f) => el('label', { className: 'l' }, el('input', { type: 'checkbox', checked: oui, onchange: e => { f(e.target.checked); garderH(); } }), n), bit = (n, b) => coche(n, !!(hed.drapeaux & b), v => change('drapeaux', v ? hed.drapeaux | b : hed.drapeaux & ~b));
   const coeurs = coche('Des cœurs dans les yeux', hed.forme === 1, v => change('forme', +v)); coeurs.querySelector('input').id = 'h-forme';
-  const plis = PLUS.map(([t, l], i) => el('details', { id: 'h-d' + i, open: $('h-d' + i)?.open ?? false }, el('summary', { textContent: t }), el('div', { className: 'plie' }, ...l.map(glis), ...(i === 0 ? [bit('Pupilles rondes, même pour un chat', 1)] : i === 1 ? [bit('Une bouche lumineuse peut se fermer', 2)] : []))));
-  const tout = el('details', { id: 'h-plus', open: $('h-plus')?.open ?? false }, el('summary', { textContent: 'Plus de réglages' }), el('div', { className: 'plie' }, el('div', { className: 'glis2 plie' }, ...AUTRES.map(glis)), coeurs, ...plis));
-  const n = hed.etapes.length, temps = n ? [el('h3', { textContent: 'Pour arriver à l\'étape ' + (he + 1) }), el('div', { className: 'l', role: 'group', ariaLabel: 'Façon d\'arriver' }, ...EFFETS.map(([p, t], i) => { const b = picto(p, t, { onclick: () => { change('effet', i); garderH(); majChampsH(); rejouerH(0); } }); b.setAttribute('aria-pressed', etapeH().effet === i); return b; })), glis(['Passage', 'passage', 'immédiat', 'lent']), glis(['Puis il reste comme ça', 'tenue', 'un instant', 'longtemps'])] : [];
+  const plis = PLUS.map(([t, l], i) => el('details', { id: 'h-d' + i, open: $('h-d' + i)?.open ?? false }, el('summary', { textContent: t }), el('div', { className: 'plie' }, ...l.filter(x => !n || x[1] !== 'large').map(glis), ...(i === 0 ? [bit('Pupilles rondes, même pour un chat', 1)] : i === 1 ? [bit('Une bouche lumineuse peut se fermer', 2)] : []))));
+  const tout = el('details', { id: 'h-plus', open: $('h-plus')?.open ?? false }, el('summary', { textContent: 'Plus de réglages' }), el('div', { className: 'plie' }, el('div', { className: 'glis2 plie' }, ...AUTRES.filter(x => !n || x[1] !== 'ouvert').map(glis)), coeurs, ...plis));
+  const temps = n ? [el('h3', { textContent: 'Pour arriver à l\'étape ' + (he + 1) }), el('div', { className: 'l', role: 'group', ariaLabel: 'Façon d\'arriver' }, ...EFFETS.map(([p, t], i) => { const b = picto(p, t, { onclick: () => { change('effet', i); garderH(); majChampsH(); rejouerH(0); } }); b.setAttribute('aria-pressed', etapeH().effet === i); return b; })), glis(['Passage', 'passage', 'immédiat', 'lent']), glis(['Puis il reste comme ça', 'tenue', 'un instant', 'longtemps'])] : [];
   $('h-anim').replaceChildren(friseH(), ...temps);
-  $('h-champs').replaceChildren(...(n ? [el('h3', { textContent: 'Étape ' + (he + 1) + ' de l\'animation' })] : []), ...SIMPLES.map(glis), tout);
+  $('h-champs').replaceChildren(...(n ? [el('h3', { textContent: 'Étape ' + (he + 1) + ' de l\'animation' })] : []), ...SIMPLES.map(glis), ...(n ? [el('h3', { textContent: 'La bouche à cette étape' }), ...BOUCHE_H.map(glis)] : []), tout);
 }
 // ---------- animation : une humeur en plusieurs etapes, chacune avec sa pose et sa facon d'arriver ----------
 let he = 0, vigs = [], trj; const etapeH = () => hed.etapes[he] ?? hed, EFFETS = [['doux', 'En douceur'], ['sec', 'D\'un coup'], ['rebond', 'En rebondissant'], ['tremble', 'En tremblant']];
-const poseH = e => ({ ...hed, ...Object.fromEntries(F.POSE.map(k => [k, e[k]])), etapes: [] }), poserVig = () => vigs[he]?.figer(poseH(etapeH()));
+let avantM = null;      // essayer un autre modele repart de l'expression d'avant le premier
+const ARRET = { bx: 0, coin: 0, tire: 0 }, BOUCHE_H = [['Ouverture', 'ouvert', 'fermée', 'grande ouverte'], ['Largeur', 'large', 'étroite', 'large'], ['De côté', 'bx', 'la gauche', 'la droite'], ['En coin', 'coin', 'à gauche', 'à droite'], ['Langue tirée', 'tire', 'rentrée', 'toute sortie']];      // propres aux etapes : la bouche se deplace, se tord, tire la langue
+const poseH = e => ({ ...hed, ...Object.fromEntries(F.POSE.map(k => [k, e[k]])), bx: e.bx, coin: e.coin, tire: e.tire, etapes: [] }), poserVig = () => vigs[he]?.figer(poseH(etapeH()));
 const arreterH = () => { clearTimeout(trj); const g = acteurs.get($('h-grand')); if (g) { g.humeur = poseH(etapeH()); if (calme) g.figer(g.humeur); } };      // pendant un reglage, l'apercu montre l'etape
 function rejouerH(ms) { clearTimeout(trj); trj = setTimeout(() => { const g = acteurs.get($('h-grand')); if (g) { g.humeur = hed; g.jouee = null; if (calme) g.figer(hed); } }, ms); }
 const GESTES = [['Oui', [{ ry: -70 }, { ry: 70 }], { tenue: 1, passage: 3 }], ['Non', [{ rx: -80 }, { rx: 80 }], { tenue: 1, passage: 3 }], ['Rire', [{ sourire: 100, ouvert: 50, bas: 20, haut: 10 }, { sourire: 100, ouvert: 150, bas: 45, haut: 25 }], { tenue: 0, passage: 2 }], ['Sursaut', [{}, { haut: 0, bas: 0, ouvert: 150, large: 50, sourire: 0, pupille: 30, effet: 2, tenue: 10, passage: 3 }], { tenue: 12, passage: 5 }],
   ['Frisson', [{ effet: 3 }, { effet: 3, haut: 30 }], { tenue: 6, passage: 4 }], ['Bâiller', [{}, { haut: 85, ouvert: 170, large: 70, sourire: 0, tenue: 10, passage: 10 }, { haut: 55, ouvert: 0, tenue: 12, passage: 6 }], { tenue: 15, passage: 8 }], ['Clin d\'œil', [{}, { oeil: 100, sourire: 100, effet: 2, tenue: 5, passage: 2 }], { tenue: 12, passage: 3 }]];
+// ceux-la ne touchent qu'a la bouche : les yeux gardent l'expression choisie
+const GESTES_B = [['Parler', [{ ouvert: 10, large: 90 }, { ouvert: 90, large: 100 }, { ouvert: 30, large: 75 }, { ouvert: 110, large: 85 }, { ouvert: 50, large: 110 }, { ouvert: 0, large: 95, tenue: 5 }], { tenue: 0, passage: 1 }], ['Mâcher', [{ ouvert: 0, bx: -30, coin: -25 }, { ouvert: 45, bx: 0, coin: 0 }, { ouvert: 0, bx: 30, coin: 25 }, { ouvert: 45, bx: 0, coin: 0 }], { large: 70, tenue: 0, passage: 2 }],
+  ['Tirer la langue', [{ tire: 0 }, { tire: 100, ouvert: 30, effet: 2, tenue: 9, passage: 3 }, { tire: 70, ouvert: 30, tenue: 1, passage: 1 }, { tire: 100, ouvert: 30, tenue: 6, passage: 1 }], { tenue: 12, passage: 3 }], ['Sourire en coin', [{}, { coin: 70, bx: 35, sourire: 60, ouvert: 0, tenue: 14, passage: 3 }], { tenue: 12, passage: 4 }],
+  ['Bisou', [{}, { large: 25, sourire: 0, ouvert: 40, tenue: 4, passage: 3 }, { large: 40, sourire: 0, ouvert: 90, effet: 2, tenue: 2, passage: 2 }], { tenue: 10, passage: 3 }], ['Grelotter', [{ bx: -14, ouvert: 40, sourire: -20 }, { bx: 14, ouvert: 25, sourire: -20 }], { effet: 1, tenue: 1, passage: 0 }]];
 function friseH() {
   const n = hed.etapes.length, l = n ? hed.etapes : [hed], d = persos()[hperso] ?? base[0], f = el('div', { className: 'frise' }), maj = i => { if (i !== undefined) he = Math.max(0, Math.min(i, hed.etapes.length - 1)); if (hed.etapes.length) Object.assign(hed, Object.fromEntries(F.POSE.map(k => [k, hed.etapes[0][k]]))); garderH(); majChampsH(); rejouerH(0); };
   const vu = d && F.ouvrir(d); vigs = []; l.forEach((e, i) => {
     if (i) { const x = EFFETS[e.effet]; f.append(Object.assign(dessin(x[0]), { title: x[1] })); }
     const cv = el('canvas', { className: 'rond' }), b = el('button', { className: 'vig', ariaLabel: n ? 'Étape ' + (i + 1) : 'La pose', onclick: () => { he = i; majChampsH(); arreterH(); rejouerH(2000); } }, cv); b.setAttribute('aria-pressed', i === he && n > 0); if (vu) { const a = new F.Acteur(cv); a.charger(vu); a.figer(poseH(e)); vigs.push(a); } f.append(b);
   });
-  if (n < F.MAXE) f.append(picto('plus', n ? 'Ajouter une étape' : 'Ajouter une étape : le visage s\'anime', { className: 'go', onclick: () => { if (!n) hed.etapes = [{ ...Object.fromEntries(F.POSE.map(k => [k, hed[k]])), tenue: 6, passage: 4, effet: 0 }]; hed.etapes.splice(he + 1, 0, { ...hed.etapes[he] }); maj(he + 1); arreterH(); } }));
+  if (n < F.MAXE) f.append(picto('plus', n ? 'Ajouter une étape' : 'Ajouter une étape : le visage s\'anime', { className: 'go', onclick: () => { if (!n) hed.etapes = [{ ...Object.fromEntries(F.POSE.map(k => [k, hed[k]])), ...ARRET, tenue: 6, passage: 4, effet: 0 }]; hed.etapes.splice(he + 1, 0, { ...hed.etapes[he] }); maj(he + 1); arreterH(); } }));
   const une = !!(hed.drapeaux & 4), boucle = u => { hed.drapeaux = u ? hed.drapeaux | 4 : hed.drapeaux & ~4; maj(); }, deplace = p => { const e = hed.etapes; [e[he], e[he + p]] = [e[he + p], e[he]]; maj(he + p); };
   const bo = (p, t, oui, g) => { const b = picto(p, t, { onclick: g }); b.setAttribute('aria-pressed', oui); return b; };
   const outils = n ? el('div', { className: 'l' }, picto('lire', 'Rejouer depuis le début', { className: 'go', onclick: () => rejouerH(0) }), bo('boucle', 'En boucle', !une, () => boucle(false)), bo('fois1', 'Une seule fois, puis il garde la dernière étape', une, () => boucle(true)), picto('gauche', 'Avancer cette étape', { disabled: !he, onclick: () => deplace(-1) }), picto('droite', 'Reculer cette étape', { disabled: he >= n - 1, onclick: () => deplace(1) }), picto('poubelle', 'Supprimer cette étape', { onclick: () => { hed.etapes.splice(he, 1); if (hed.etapes.length < 2) { const e = hed.etapes[0]; hed.etapes = []; for (const k of F.POSE) hed[k] = e[k]; } maj(he); } })) : el('p', { className: 'note', textContent: 'Ajoute une étape pour faire bouger le visage, ou pars d\'un modèle :' });
-  const modeles = el('div', { className: 'l' }, ...GESTES.map(([t, es, o]) => el('button', { textContent: t, onclick: () => { const p = Object.fromEntries(F.POSE.map(k => [k, hed[k]])); hed.etapes = es.map(e => ({ ...p, effet: 0, ...o, ...e })); maj(0); } })));
+  const liste = (t, g) => [el('b', { textContent: t }), el('div', { className: 'l' }, ...g.map(([t, es, o]) => el('button', { textContent: t, onclick: () => { const p = avantM?.fait === JSON.stringify(hed.etapes) ? avantM.p : Object.fromEntries(F.POSE.map(k => [k, hed[k]])); hed.etapes = es.map(e => ({ ...p, ...ARRET, effet: 0, ...o, ...e })); avantM = { p, fait: JSON.stringify(hed.etapes) }; maj(0); } })))], modeles = el('div', { className: 'plie' }, ...liste('Tout le visage', GESTES), ...liste('Seulement la bouche', GESTES_B));
   return el('div', { className: 'plie' }, f, outils, n ? el('details', {}, el('summary', { textContent: 'Remplacer par un modèle' }), modeles) : modeles);
 }
 // au hasard, mais toujours lisible : on ne touche qu'aux essentiels
@@ -1052,9 +1065,9 @@ async function flasher(port, rapide = dernierRapide) {      // rapide : les visa
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]]));
   if (!rapide && [c.sclk, c.mosi, c.dc].includes(255)) return dire('SCL, SDA et DC sont obligatoires.');
   const code = $('f-code').value.trim(); if (code && !CODE.test(code)) return dire('Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.');
-  $(rapide ? 'rapide' : 'flash').after($('prog'), j); occupe = true; j.textContent = ''; $('flash').disabled = $('rapide').disabled = true; $('prog').value = 0;
+  $(rapide ? 'rapide' : 'flash').after($('prog'), j); occupe = true; j.textContent = ''; $('flash').disabled = $('rapide').disabled = true; $('prog').value = 0; const suivi = await fermerDirect();
   try {
-    port ??= await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js');
+    port ??= suivi ?? await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js');
     tr = new Transport(port, false);
     const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine: log, write() {} } });
     await ch.main(); const vu = NOMP[ch.chip.CHIP_NAME];
@@ -1077,7 +1090,7 @@ async function flasher(port, rapide = dernierRapide) {      // rapide : les visa
     const w = await lireWifi(port), m = w?.motDePasse ? 'mot de passe : ' + w.motDePasse : w?.ancien ? 'mot de passe : moktofaces' : 'mot de passe affiché sur son écran au démarrage';
     log('Son wifi : ' + (w?.reseau ?? sonWifi) + ', ' + m); dire('C\'est envoyé. Vise le code sur son écran avec ton téléphone, ou rejoins le wifi « ' + (w?.reseau ?? sonWifi) + ' » (' + m + '), puis ouvre http://192.168.4.1.');
   }
-  occupe = false; fini = Date.now(); majFlash(); majSerie();
+  occupe = false; fini = Date.now(); majFlash(); majSerie(); if (suivi && !serie()) reprendreDirect(suivi);
 }
 let fini = 0;
 $('flash').onclick = () => flasher(undefined, false); $('rapide').onclick = () => flasher(undefined, true);
@@ -1105,9 +1118,9 @@ async function lireMoities(ch) {
 // relit le paquet de la carte par l'USB : la moitie la plus recente (l'envoi par le wifi ecrit dans l'autre), ses visages, ses humeurs, son nom et son wifi
 async function recuperer() {
   if (occupe) return; if (!usb) return dire('Pour relire ta carte, il faut Chrome ou Edge sur un ordinateur, et le câble USB.');
-  const info = $('rc-info'), p = $('rc-prog'), texte = info.textContent; let tr; occupe = true; majFlash();
+  const info = $('rc-info'), p = $('rc-prog'), texte = info.textContent; let tr; occupe = true; majFlash(); const suivi = await fermerDirect();
   try {
-    const port = await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js');
+    const port = suivi ?? await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js');
     tr = new Transport(port, false); const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine() {}, write() {} } });
     info.textContent = 'Connexion à la carte…'; await ch.main(); info.textContent = 'Lecture…';
     const { m, h, x } = await lireMoities(ch), taille = u32(h, 152);
@@ -1122,9 +1135,77 @@ async function recuperer() {
     await ch.after('hard_reset');
   } catch (e) { if (e?.name !== 'NotFoundError') dire('La lecture a échoué : ' + (e?.message || e) + '. Essaie en maintenant BOOT pendant le branchement.'); }
   try { await tr?.disconnect(); } catch {}
-  info.textContent = texte; p.hidden = true; occupe = false; majFlash();
+  info.textContent = texte; p.hidden = true; occupe = false; majFlash(); if (suivi) reprendreDirect(suivi);
 }
 $('recup').onclick = recuperer;
+// ---------- en direct : la carte branchee en USB dit ce qu'elle fait et obeit (docs/usb.md) ----------
+// Une commande a la fois ; sans reponse, on la renvoie : elles disent toutes un resultat (« visage 2 »), les repeter ne change rien.
+let direct = null, dQuarts = 0;                       // { port, ecrivain, lecteur, attente, file, etat, fin }
+const dStats = [['ips', 'Images/s'], ['msImage', 'ms par image'], ['msMax', 'La plus lente'], ['memoireLibre', 'Mémoire libre']];
+$('d-stats').append(...dStats.map(([k, t]) => el('div', {}, el('dt', { textContent: t }), el('dd', { id: 'd-' + k, textContent: '–' }))));
+$('z-direct').hidden = !usb;
+function ordonner(d, ligne, essais = 5, delai = 800) {
+  const attendu = ligne.split(' ')[0], un = async () => {
+    for (let i = 0; i < essais && direct === d; i++) {
+      const r = await new Promise(ok => { const t = setTimeout(ok, delai); d.attente = m => { if (m.type === attendu || m.commande === attendu) { clearTimeout(t); ok(m); } }; d.ecrivain.write(new TextEncoder().encode((i ? '\n' : '') + ligne + '\n')).catch(() => {}); });
+      d.attente = null; if (r?.type === 'erreur') throw new Error(r.erreur); if (r) return r;
+    }
+    throw new Error('la carte ne répond pas');
+  };
+  const p = d.file.then(un); d.file = p.catch(() => {}); return p;
+}
+async function ecouterDirect(d) {
+  let reste = ''; const texte = new TextDecoder();
+  try {
+    for (;;) {
+      const { value, done } = await d.lecteur.read(); if (done) break;
+      const l = (reste + texte.decode(value, { stream: true })).split('\n'); reste = l.pop().slice(-20000);
+      for (const x of l) { let m; try { m = JSON.parse(x); } catch { continue; } if (!m || typeof m !== 'object') continue; d.attente?.(m); if (m.type === 'mesure' && d.etat) { Object.assign(d.etat, m); majDirect(); } }
+    }
+  } catch {}
+  if (direct === d && !d.ferme) { fermerDirect(); dire('Ta carte s\'est débranchée.'); }
+}
+async function ouvrirDirect(port) {
+  if (direct || occupe) return; const d = { port, file: Promise.resolve(), ferme: false }; direct = d; $('d-bouton').textContent = 'Arrêter'; $('d-info').textContent = 'Connexion à la carte…';
+  try {
+    await port.open({ baudRate: 115200, bufferSize: 16384 }); await port.setSignals({ dataTerminalReady: false, requestToSend: false }).catch(() => {});
+    if (direct !== d) { await port.close(); return; }
+    d.ecrivain = port.writable.getWriter(); d.lecteur = port.readable.getReader(); d.boucle = ecouterDirect(d);
+    d.etat = await ordonner(d, 'etat', 25, 1000);     // l'ouverture du port peut la redemarrer
+    if (!Array.isArray(d.etat.visages) || !Array.isArray(d.etat.humeurs)) throw new Error('réponse illisible');
+    await ordonner(d, 'mesure 1000'); majDirect(true);
+  } catch (x) { if (direct !== d) return; await fermerDirect(); $('d-info').textContent = x?.message === 'la carte ne répond pas' ? 'La carte ne répond pas. Si son programme date d\'avant la 0.3, fais un envoi complet.' : 'Connexion impossible. Ferme les autres programmes qui parlent à la carte, puis recommence.'; }
+}
+async function fermerDirect() {                       // rend le port, libre pour un envoi
+  const d = direct; if (!d) return null; d.ferme = true;
+  if (d.etat) await ordonner(d, 'mesure 0', 2, 300).catch(() => {});
+  if (direct === d) direct = null; $('d-oui').hidden = true; $('d-bouton').textContent = 'Se connecter'; $('d-info').textContent = 'Ta carte est branchée en USB ? Regarde ce qu\'elle fait et commande-la d\'ici.';
+  try { await d.lecteur?.cancel(); } catch {} await d.boucle; try { d.lecteur?.releaseLock(); } catch {} try { d.ecrivain?.releaseLock(); } catch {} try { await d.port.close(); } catch {}
+  return d.port;
+}
+function majDirect(tout) {
+  const d = direct, e = d?.etat; if (!e) return; $('d-oui').hidden = false; $('d-info').textContent = 'mokto-' + e.nom + ', version ' + e.version;
+  for (const [k] of dStats) $('d-' + k).textContent = e[k] == null ? '–' : k === 'memoireLibre' ? Math.round(e[k] / 1024) + ' Ko' : k === 'ips' ? Math.round(e[k]) : Math.round(e[k]) + ' ms';
+  const agir = (b, ligne, change) => b.onclick = async () => { try { await ordonner(d, ligne); Object.assign(e, change()); majDirect(); } catch (x) { if (direct === d) dire('Raté : ' + x.message + '.'); } };
+  if (tout) {
+    $('d-vis').replaceChildren(...e.visages.map((n, i) => { const b = el('button', { textContent: n }); agir(b, 'visage ' + i, () => ({ visage: i })); return b; }));
+    $('d-hum').replaceChildren(...[...e.humeurs, { code: 'auto', nom: 'Auto' }].map(h => { const b = el('button', { textContent: h.nom }); b.dataset.code = h.code; agir(b, 'humeur ' + h.code, () => h.code === 'auto' ? { auto: true } : { auto: false, humeur: h.code }); return b; }));
+  }
+  [...$('d-vis').children].forEach((b, i) => b.setAttribute('aria-pressed', i === e.visage));
+  [...$('d-hum').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.code === (e.auto ? 'auto' : e.humeur)));
+  $('d-rot').hidden = e.rotation == null; const r = ((e.rotation ?? 0) + 1) % 4; agir($('d-rot'), 'rotation ' + r, () => ({ rotation: r }));
+  const q = (e.rotation ?? 0) - dQuarts & 3; dQuarts += q === 3 ? -1 : q; $('d-cv').style.transform = 'rotate(' + dQuarts * 90 + 'deg)';
+  const nom = e.visages[e.visage], v = [...carte, ...mes, ...(base ?? [])].find(x => x.nom === nom); $('d-cv').hidden = !v;      // la carte ne dit que les noms : le dessin vient du site
+  if (v) { const a = d.vu === v ? acteurs.get($('d-cv')) : animer($('d-cv'), v); d.vu = v; const f = hcarte.find(h => h.code === e.humeur) ?? F.trouver(e.humeur) ?? F.HUMEURS[0]; if (a.humeur !== f) { a.humeur = f; a.jouee = null; if (calme) a.figer(f); } }
+}
+$('d-bouton').onclick = async () => {
+  if (direct) { fermerDirect(); return; } if (occupe) return dire('Un envoi est en cours.');
+  try { await ouvrirDirect(await navigator.serial.requestPort()); } catch {}
+};
+async function reprendreDirect(port) {                // apres un envoi : la carte redemarre, son port peut disparaitre un instant
+  for (let i = 0; i < 4 && !direct && !occupe; i++) { await new Promise(r => setTimeout(r, 1500)); if (!direct && !occupe) await ouvrirDirect(port); }
+}
+
 // envoi : par le cable ou par le wifi, un onglet chacun
 const ongletEnvoi = w => { $('t-usb').setAttribute('aria-pressed', !w); $('t-wifi').setAttribute('aria-pressed', w); $('p-usb').hidden = w; $('p-wifi').hidden = !w; ecrire('ongletEnvoi', w); };
 $('t-usb').onclick = () => ongletEnvoi(false); $('t-wifi').onclick = () => ongletEnvoi(true); ongletEnvoi(lire('ongletEnvoi', false));

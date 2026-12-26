@@ -12,7 +12,7 @@ static const int N = 240;
 
 #pragma pack(push, 1)
 struct Oeil   { uint8_t x, y, rx, ry; int8_t cote; uint8_t ri, fente, lueur; uint32_t blanc, iris, paup, trt; };   // 24 octets, unites de 2 pixels
-struct Bouche { uint8_t x, y, w, style, actif, lueur, res[2]; uint32_t trt, dedans, dent, langue; };               // 24 octets
+struct Bouche { uint8_t x, y, w, style, actif, lueur, ep, haut; uint32_t trt, dedans, dent, langue; };             // 24 octets ; actif : 0 sans bouche, 1 oui, 50 a 200 oui et taille des dents en % ; ep, haut : epaisseur et hauteur en %, 0 = 100
 struct Visage { char nom[32]; uint32_t pal[32]; uint8_t nbYeux, grain, res0[2]; Oeil yeux[4]; Bouche bouche; uint32_t fond, devant, res1[7]; };  // 320 octets ; grain : taille des pixels des yeux et de la bouche, 1, 2, 4 ou 8
 struct Humeur {                              // une humeur est une fiche de reglages, officielle ou custom : 64 octets
   char code[16], nom[24];                    // code : "content" ou "k7x2p9" ; nom affiche
@@ -22,7 +22,7 @@ struct Humeur {                              // une humeur est une fiche de regl
 };
 struct Etape {                               // une etape d'une humeur animee : 16 octets
   uint8_t haut, bas; int8_t incl, sourire; uint8_t ouvert, large, pupille; int8_t oeil, rx, ry;      // comme dans Humeur
-  uint8_t tenue, passage, effet, res[3];     // dixiemes de seconde ; effet : 0 doux, 1 sec, 2 rebond, 3 tremblement
+  uint8_t tenue, passage, effet; int8_t bx, coin; uint8_t tire;      // dixiemes de seconde ; effet : 0 doux, 1 sec, 2 rebond, 3 tremblement ; la bouche : de cote, en coin, langue tiree, en centiemes
 };
 struct Alias { char de[16], vers[16]; };     // ancien code d'une custom devenue officielle
 struct Pack {
@@ -61,10 +61,11 @@ struct Moteur {
   uint32_t t = 0, finClin = 0, prochClin = 1500, prochRegard = 800, graine = 12345;
   float gx = 0, gy = 0, cgx = 0, cgy = 0, clin = 0;
   float p[8] = { .1f, 0, 0, 3, 0, 1, .55f, 0 };      // paupiere haute, basse, inclinaison, sourire, ouverture, largeur, pupille, oeil ferme
+  float mv[3] = { 0, 0, 0 };                 // bouche d'une humeur animee : de cote, en coin, langue tiree
   struct PO { int x, y, rx, ry, ax, ay, rm, ix, iy, ri, inv, rp, invp, fente, coeur, h0, sl, hk, b0, bk, vi, vp; bool seul, plein, nu; uint32_t blanc, iris, sombre, paup, trt; } o[4];
-  struct PB { int style, x, y0, y1, xa, xb, pas, n, r; int16_t haut[N], bas[N], dh[N], db[N], lg[N], oh[N], ob[N]; int16_t hy[9], hh[9], hx[9]; uint32_t trt, dedans, dent, langue; } b;
+  struct PB { int style, x, y0, y1, xa, xb, pas, n, r; int16_t haut[N], bas[N], dh[N], db[N], lg[N], oh[N], ob[N], lh[N], lb[N], lc[N]; int16_t hy[9], hh[9], hx[9]; uint32_t trt, dedans, dent, langue, rose; float fx; int fx16; bool tire; } b;
   int hp = 0, hc = 0;                        // humeurs de base, d'avant et du moment : couleur des lumieres pleines
-  int nb = 0; bool aBouche = false; const Bouche *bFaite = nullptr; float bP[3]; uint8_t bD = 0;      // bouche deja calculee, et avec quels reglages
+  int nb = 0; bool aBouche = false; const Bouche *bFaite = nullptr; float bP[6]; uint8_t bD = 0;      // bouche deja calculee, et avec quels reglages
   int g = 0, bord = 34, trait = 36; int16_t cx[N];      // taille des pixels, et centre de chacun en 1/16 : yeux et bouche sont calcules au centre
   int X0 = 0, Y0 = 0, X1 = N, Y1 = N;        // zone animee
   struct Rect { int16_t x0, y0, x1, y1; } zones[5]; int nbZones = 0;      // la meme en detail : chaque oeil, puis la bouche
@@ -98,40 +99,89 @@ struct Moteur {
       zone(e.x * 2 - e.rx * 2 - 4, e.y * 2 - e.ry * 2 - 4, e.x * 2 + e.rx * 2 + 4, e.y * 2 + e.ry * 2 + 4);
     }
     const Bouche &m = v.bouche; aBouche = m.actif; if (!aBouche) return;
-    b.style = m.style; b.x = m.x * 2; b.trt = m.style >= 4 ? lueur(m.trt, m.lueur) : m.trt; b.dedans = lueur(m.dedans, m.lueur); b.dent = m.dent; b.langue = m.langue;
-    float op = p[4] * 2, cour = p[3] * 2, Y = m.y * 2;
-    if (m.style >= 4) {                      // 4 = charbons, 5 = barres LED
+    const float E = (m.ep ? m.ep : 100) / 100.0f, HT = (m.haut ? m.haut : 100) / 100.0f, D = (m.actif > 1 ? m.actif : 100) / 100.0f;      // reglages de forme
+    b.style = m.style; b.fx = m.x * 2 + mv[0] * m.w; b.x = ent(b.fx); b.fx16 = ent(b.fx * 16); const int db1 = mv[0] != 0; b.tire = false; b.rose = m.langue != m.dedans ? m.langue : 0xFF7088; b.trt = m.style == 4 || m.style == 5 || m.style == 10 ? lueur(m.trt, m.lueur) : m.trt; b.dedans = lueur(m.dedans, m.lueur); b.dent = m.dent; b.langue = m.langue;
+    float op = p[4] * 2 * HT, cour = p[3] * 2 * HT, Y = m.y * 2;
+    if (m.style == 4 || m.style == 5) {                      // 4 = charbons, 5 = barres LED
       bFaite = nullptr;
       float pas = m.w * .5f * p[5]; int mx = 0;
       for (int i = -4; i <= 4; i++) {
-        float q = i * i / 16.0f; b.hx[i + 4] = ent((b.x + i * pas) * 16); b.hy[i + 4] = ent((Y + cour * .8f * (.5f - q)) * 16);
+        float q = i * i / 16.0f; b.hx[i + 4] = ent((b.fx + i * pas) * 16); b.hy[i + 4] = ent((Y + cour * .8f * (.5f - q) + mv[1] * .35f * pas * i) * 16);
         float h = m.style == 5 ? (p[4] > 2 ? fabsf(sinf(t * .006f + i * 1.7f)) * op * .45f : 0) + 2 : op * .5f * (1 - q);
         b.hh[i + 4] = ent(h * 16); if (b.hh[i + 4] > mx) mx = b.hh[i + 4];
       }
-      b.pas = ent(pas * 16); if (b.pas < 1) b.pas = 1; b.r = m.style == 5 ? (b.pas * 2 / 5 < 44 ? b.pas * 2 / 5 + 1 : 44) : 74; if (g > 1 && b.r < g * 8) b.r = g * 8;
-      int e = 24 + mx / 16 + 4; b.y0 = ((int)Y - e) & -g; b.y1 = ((int)Y + e + g - 1) & -g; b.xa = (((b.hx[0] - b.r) >> 4) - 2) & -g; b.xb = (((b.hx[8] + b.r) >> 4) + 2 + g) & -g; zone(b.x - ent(4 * pas) - 8, b.y0, b.x + ent(4 * pas) + 8, b.y1); return;
+      b.pas = ent(pas * 16); if (b.pas < 1) b.pas = 1; b.r = ent((m.style == 5 ? (b.pas * 2 / 5 < 44 ? b.pas * 2 / 5 + 1 : 44) : 74) * E); if (g > 1 && b.r < g * 8) b.r = g * 8;
+      int e = 28 + mx / 16 + (E > 1 || HT > 1 ? 16 : 0) + ent(fabsf(mv[1]) * 1.4f * pas); b.y0 = ((int)Y - e) & -g; b.y1 = ((int)Y + e + g - 1) & -g; b.xa = (((b.hx[0] - b.r) >> 4) - 2) & -g; b.xb = (((b.hx[8] + b.r) >> 4) + 2 + g) & -g; const int ex = (E > 1 ? 12 : 8) + db1; zone(b.x - ent(4 * pas) - ex, b.y0, b.x + ent(4 * pas) + ex, b.y1); return;
     }
-    float w = m.w * 2 * p[5]; if (w < 8) w = 8; if (m.lueur && op < 12 && !(fi.drapeaux & BOUCHE_FERMEE)) op = 12;
-    if (bFaite == &m && bP[0] == p[3] && bP[1] == p[4] && bP[2] == p[5] && bD == fi.drapeaux) { zone(b.x - ent(w) - 6, b.y0, b.x + ent(w) + 6, b.y1); return; }      // rien n'a bouge : pas de racines carrees
-    bFaite = &m; bP[0] = p[3]; bP[1] = p[4]; bP[2] = p[5]; bD = fi.drapeaux; b.xa = N; b.xb = 0;
+    float w = m.w * 2 * p[5]; if (w < 8) w = 8; const float ep = (g * .6f > 3.2f ? g * .6f : 3.2f) * E; const int ex = (E > 1 ? ent(ep / 2) : 0) + db1; if (m.lueur && op < 12 && !(fi.drapeaux & BOUCHE_FERMEE)) op = 12;
+    const float pen = mv[1] * .35f * w; b.tire = m.style == 9 || mv[2] > .02f;
+    if (bFaite == &m && !memcmp(bP + 3, mv, sizeof mv) && bP[0] == p[3] && bP[1] == p[4] && bP[2] == p[5] && bD == fi.drapeaux) { zone(b.x - ent(w) - 6 - ex, b.y0, b.x + ent(w) + 6 + ex, b.y1); return; }      // rien n'a bouge : pas de racines carrees
+    bFaite = &m; bP[0] = p[3]; bP[1] = p[4]; bP[2] = p[5]; memcpy(bP + 3, mv, sizeof mv); bD = fi.drapeaux; b.xa = N; b.xb = 0;
     float rond = op > 8 ? 1 - fabsf(p[3]) / 4 : 0; if (rond < 0) rond = 0;
-    const float ep = g * .6f > 3.2f ? g * .6f : 3.2f; int lo = N * 16, hi = 0;
+    int lo = N * 16, hi = 0;
+    if (m.style > 5 && m.style != 9) {       // les formes a part, meme calcul dans moteur.js
+      for (int x = 0; x < N; x++) {
+        b.oh[x] = 1; b.ob[x] = 0; b.dh[x] = 32; b.db[x] = -32; b.lg[x] = 0; b.haut[x] = b.bas[x] = 0; if (!forme(m.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen)) continue;
+        if (b.tire) { const int l = tirer(m.style, x, w, ep, op, HT, Y + cour * .25f, pen); if (l > hi) hi = l; }
+        if (x < b.xa) b.xa = x; b.xb = x + 1;
+        if (b.oh[x] < b.ob[x]) { if (b.oh[x] < lo) lo = b.oh[x]; if (b.ob[x] > hi) hi = b.ob[x]; }
+        if (b.dh[x] < b.db[x]) { if (b.dh[x] < lo) lo = b.dh[x]; if (b.db[x] > hi) hi = b.db[x]; }
+      }
+      b.y0 = (lo / 16 - 2) & -g; b.y1 = (hi / 16 + 1 + g) & -g; zone(b.x - ent(w) - 6 - ex, b.y0, b.x + ent(w) + 6 + ex, b.y1); return;
+    }
     for (int x = 0; x < N; x++) {
-      float d = cx[x] / 16.0f - b.x, a = fabsf(d); b.oh[x] = 1; b.ob[x] = 0; if (a > w + ep) continue;
+      float d = cx[x] / 16.0f - b.fx, a = fabsf(d); b.oh[x] = 1; b.ob[x] = 0; if (a > w + ep) continue;
       if (x < b.xa) b.xa = x; b.xb = x + 1;
       float c = a > w ? w : a, q = c * c / (w * w), arc = sqrtf(1 - q) * .5f * rond, s = cour * (.5f - q), pente = fabsf(cour * 2 * c / (w * w));
-      float k = op > 8 ? .6f : 1, H = Y - op * .3f + s * k - op * arc, B = Y - op * .3f + s + op * ((1 - q) * (1 - rond) + arc);
+      float k = op > 8 ? .6f : 1, y = Y + pen * limite(d / w), H = y - op * .3f + s * k - op * arc, B = y - op * .3f + s + op * ((1 - q) * (1 - rond) + arc);
       float e = a > w + .001f ? sqrtf(ep * ep - (a - w) * (a - w)) : ep * sqrtf(1 + pente * pente);
       b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.oh[x] = ent((H - e) * 16); b.ob[x] = ent((B + e) * 16);
       float dh = 0, db = 0, lg = 0;
-      if (m.style == 1) dh = 9;
-      if (m.style == 2) { float z = 1 - fabsf(a - w * .55f) / 9; db = z > 0 ? z * 18 : 0; }
-      if (m.style == 3) { float z = fmodf(d + 480, 40), l = z < 20 ? z : z - 20; float g = l < 3 || l > 17 ? 0 : 11; if (z < 20) dh = g; else db = g; }
+      if (m.style == 1) dh = 9 * D;
+      if (m.style == 2) { float z = 1 - fabsf(a - w * .55f) / (9 * D); db = z > 0 ? z * 18 * D : 0; }
+      if (m.style == 3) { float mi = 20 * D, z = fmodf(d + mi * 24, mi * 2), l = z < mi ? z : z - mi; float g = l < 3 * D || l > 17 * D ? 0 : 11 * D; if (z < mi) dh = g; else db = g; }
       if (m.langue != m.dedans && c < w * .62f) lg = op * .45f * sqrtf(1 - c * c / (w * w * .3844f));
       b.dh[x] = ent(dh * 16); b.db[x] = ent(db * 16); b.lg[x] = ent(lg * 16);
-      int oh = b.oh[x] - (m.style == 2 ? b.db[x] : 0); if (oh < lo) lo = oh; if (b.ob[x] > hi) hi = b.ob[x];
+      int oh = b.oh[x] - (m.style == 2 ? b.db[x] : 0); if (oh < lo) lo = oh; if (b.ob[x] > hi) hi = b.ob[x]; if (b.tire) { const int l = tirer(m.style, x, w, ep, op, HT, Y + cour * .25f, pen); if (l > hi) hi = l; }
     }
-    b.y0 = (lo / 16 - 2) & -g; b.y1 = (hi / 16 + 1 + g) & -g; zone(b.x - ent(w) - 6, b.y0, b.x + ent(w) + 6, b.y1);
+    b.y0 = (lo / 16 - 2) & -g; b.y1 = (hi / 16 + 1 + g) & -g; zone(b.x - ent(w) - 6 - ex, b.y0, b.x + ent(w) + 6 + ex, b.y1);
+  }
+  // une colonne de la langue tiree : lh son haut, lb son bas, lc le bas de son contour ; toujours sortie pour le style 9, ailleurs c'est l'humeur qui la sort
+  int tirer(int st, int x, float w, float ep, float op, float HT, float Y, float pen) {
+    const float tire = mv[2], a = abs(cx[x] - b.fx16), tw = w * (st == 8 || st >= 11 ? .3f : .4f), r = st == 9 || tire > .25f ? 1 : tire * 4, tl = tw * (.7f + (op < 20 ? op : 20) * .02f) * HT * 1.1f * (st == 9 ? 1 + .6f * tire : 1.3f * tire), v = a / ent(tw * 16), z = a / ent((tw + ep * r) * 16); const int h = b.haut[x], s = b.bas[x], j = st == 6 || st == 10 ? ent((Y + pen * limite((cx[x] / 16.0f - b.fx) / w)) * 16) : s;      // j : d'ou pend la langue ; une ligne droite sous les levres en vagues
+    b.lh[x] = s - ent((s - h) * .5f * r); b.lb[x] = b.lc[x] = -32;
+    if (v < 1) { const int l = j + ent(tl * 16 * sqrtf(1 - v * v)); b.lb[x] = l > s ? l : s; }
+    if (z < 1) { const int l = j + ent((tl + ep * r) * 16 * sqrtf(1 - z * z)); b.lc[x] = l > s ? l : s; }
+    return b.lc[x];
+  }
+  // une colonne des bouches a part : 6 chat, 7 bec, 8 moustache, 10 zigzag, 11 ronde ; faux si elle est vide
+  bool forme(int st, int x, float w, float ep, float op, float cour, float Y, float HT, float D, bool lang, float pen) {
+    const float d = cx[x] / 16.0f - b.fx, a = fabsf(d); Y += pen * limite(d / w); float H, B, e, lg = 0;
+    if (st >= 11) {
+      float rw = w * .45f, rh = w * .3f * HT + op * .35f; if (rw < 5) rw = 5; if (rh < 3) rh = 3; if (a > rw + ep) return false;
+      const float c = a < rw ? a : rw, q = c * c / (rw * rw), z = a / (rw + ep), s = Y + cour * .3f * (.5f - q), i = rh * sqrtf(1 - q), o = (rh + ep) * sqrtf(1 - z * z); H = s - i; B = s + i; e = o - i;
+      if (lang && a < rw * .7f) lg = rh * .8f * sqrtf(1 - a * a / (rw * rw * .49f));
+    } else if (st == 8) {                    // la moustache (dh, db) cache le haut d'une petite bouche
+      const float th = w * .2f * HT, w2 = w * .5f; if (a > w && a > w2 + ep) return false;
+      if (a <= w) { const float u = a / w, q = u * u, l = Y + th * 2.2f * u * (1 - u) - th * 1.6f * q * u - cour * .35f * q, h = th * (1 - q) * (.55f + 1.3f * u); b.dh[x] = ent((l - h) * 16); b.db[x] = ent((l + h) * 16); }
+      if (a > w2 + ep) return true;
+      const float c = a < w2 ? a : w2, q = c * c / (w2 * w2), pente = fabsf(cour * c / (w2 * w2)); H = Y + th * 1.5f + 3 + cour * .5f * (.5f - q); B = H + op * .6f * (1 - q); e = a > w2 + .001f ? sqrtf(ep * ep - (a - w2) * (a - w2)) : ep * sqrtf(1 + pente * pente);
+    } else {
+      if (a > w + ep) return false;
+      const float c = a < w ? a : w, u = c / w, q = c * c / (w * w); float pente;
+      if (st == 6) {
+        const float v = 2 * u - 1, lob = w * .32f * HT; H = Y + cour * .5f * (.5f - q) + lob * (.5f - v * v); B = H; pente = fabsf(4 * v * lob / w + cour * c / (w * w));
+        if (c < w * .62f) { const float z = 1 - c * c / (w * w * .3844f); B = H + op * z; if (lang) lg = op * .5f * z; }
+      } else if (st == 7) {                  // le bec (dh, db), fendu de haut en bas
+        const float k = (1 - u) * (1 + .6f * u); H = Y + cour * .6f * (.5f - q); B = H + op * .8f * (1 - q); b.dh[x] = ent((H - w * .55f * HT * k) * 16); b.db[x] = ent((B + w * .3f * HT * k) * 16); pente = .55f * HT * (.4f + 1.2f * u);
+      } else {
+        const float per = 28 * D < 8 ? 8 : 28 * D, z = fmodf(d + per * 60, per) / per, l = Y + cour * (.5f - q) + 7 * HT * (z < .5f ? 4 * z - 1 : 3 - 4 * z), o = op * .4f * (1 - q); H = l - o; B = l + o; pente = 28 * HT / per;
+      }
+      e = a > w + .001f ? sqrtf(ep * ep - (a - w) * (a - w)) : ep * sqrtf(1 + pente * pente);
+    }
+    b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16);
+    if (st == 7) { b.oh[x] = (b.haut[x] < b.dh[x] ? b.haut[x] : b.dh[x]) - ent(e * 16); b.ob[x] = (b.bas[x] > b.db[x] ? b.bas[x] : b.db[x]) + ent(e * 16); } else { b.oh[x] = ent((H - e) * 16); b.ob[x] = ent((B + e) * 16); }
+    return true;
   }
   void zone(int x0, int y0, int x1, int y1) { x0 &= -g; y0 &= -g; x1 = (x1 + g - 1) & -g; y1 = (y1 + g - 1) & -g; if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > N) x1 = N; if (y1 > N) y1 = N; if (x0 < X0) X0 = x0; if (y0 < Y0) Y0 = y0; if (x1 > X1) X1 = x1; if (y1 > Y1) Y1 = y1;
     if (x1 > x0 && y1 > y0) zones[nbZones++] = { (int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1 }; }
@@ -195,22 +245,31 @@ struct Moteur {
     for (int x = xa; x < xb; x++) {
       if (d[x]) continue;
       uint32_t k = s[x - x0];
-      if (b.style >= 4) {
+      if (b.style == 4 || b.style == 5) {
         int X = cx[x], i = (X - b.hx[0] + b.pas / 2) / b.pas; if (i < 0) i = 0; if (i > 8) i = 8;
         int dx = X - b.hx[i], dy = abs(Y - b.hy[i]) - b.hh[i]; if (b.style == 5 && dy < 0) dy = 0;
         s[x - x0] = mel(k, b.trt, disque(b.r * b.r - dx * dx - dy * dy, 2 * b.r)); continue;
       }
-      if (b.ob[x] < b.oh[x]) continue;
+      int poil = 0; if (b.style == 8) { const int u = couv(Y - b.dh[x]), v = couv(b.db[x] - Y); poil = u < v ? u : v; }
+      if (b.ob[x] < b.oh[x] || poil == 256) { if (poil) s[x - x0] = mel(k, b.dent, poil); continue; }
       const int h = b.haut[x], g = b.bas[x], dd = couv(Y - h), ds = couv(g - Y), in = g - h < 24 ? 0 : dd < ds ? dd : ds;
       if (in < 256) { int a = couv(Y - b.oh[x]), c = couv(b.ob[x] - Y); k = mel(k, b.trt, a < c ? a : c); }
+      if (b.style == 7) {
+        int u = couv(Y - b.dh[x]), v = couv(b.db[x] - Y); k = mel(k, b.dent, u < v ? u : v); u = couv(Y - h + 24); v = couv(g + 24 - Y); k = mel(k, b.trt, u < v ? u : v);
+      }
       if (in) {
         uint32_t q = mel(b.dedans, 0x100810, 96 - (Y - h));
         if (b.lg[x]) q = mel(q, b.langue, couv(Y - (g - b.lg[x])));
-        if (b.dh[x]) q = mel(q, b.dent, couv(h + b.dh[x] - Y));
+        if (b.dh[x] && b.style < 4) q = mel(q, b.dent, couv(h + b.dh[x] - Y));
         if (b.db[x] && b.style == 3) q = mel(q, b.dent, couv(Y - (g - b.db[x])));
         k = mel(k, q, in);
       }
       if (b.style == 2 && b.db[x]) { int u = couv(Y - (g - b.db[x])); k = mel(k, b.dent, u < ds ? u : ds); }
+      if (b.tire && b.lc[x] > 0) {           // la langue passe par-dessus la levre
+        const int t = couv(Y - b.lh[x]); int u = couv(b.lc[x] - Y); k = mel(k, b.trt, t < u ? t : u); u = couv(b.lb[x] - Y); k = mel(k, b.rose, t < u ? t : u);
+        u = couv(b.lb[x] - 96 - Y); const int r = couv(20 - abs(cx[x] - b.fx16)); if (r < u) u = r; k = mel(k, mix(b.rose, 0x201428, 90), t < u ? t : u);
+      }
+      if (poil) k = mel(k, b.dent, poil);
       s[x - x0] = k;
     }
   }
@@ -228,28 +287,31 @@ struct Moteur {
   }
 
   static float limite(float v) { return v < -1 ? -1 : v > 1 ? 1 : v; }
-  template <class F> static void cible(const F &f, float *c) { c[0] = f.haut * .01f; c[1] = f.bas * .01f; c[2] = f.incl * .01f; c[3] = f.sourire * .1f; c[4] = f.ouvert * .1f; c[5] = f.large * .01f; c[6] = f.pupille * .01f; c[7] = f.oeil * .01f; c[8] = f.rx * .01f; c[9] = f.ry * .01f; }
-  void figer(int h) { humeur = h; float c[10]; cible(fiche(), c); memcpy(p, c, sizeof p); gx = c[8]; gy = c[9]; clin = 0; jouee = nullptr; hp = hc = teinte(); }      // pose fixe, sans animation
+  static void bouge(const Humeur &, float *c) { c[10] = c[11] = c[12] = 0; }      // seules les etapes font bouger la bouche
+  static void bouge(const Etape &e, float *c) { c[10] = e.bx * .01f; c[11] = e.coin * .01f; c[12] = e.tire * .01f; }
+  template <class F> static void cible(const F &f, float *c) { c[0] = f.haut * .01f; c[1] = f.bas * .01f; c[2] = f.incl * .01f; c[3] = f.sourire * .1f; c[4] = f.ouvert * .1f; c[5] = f.large * .01f; c[6] = f.pupille * .01f; c[7] = f.oeil * .01f; c[8] = f.rx * .01f; c[9] = f.ry * .01f; bouge(f, c); }
+  void figer(int h) { humeur = h; float c[13]; cible(fiche(), c); memcpy(p, c, sizeof p); memcpy(mv, c + 10, sizeof mv); gx = c[8]; gy = c[9]; clin = 0; jouee = nullptr; hp = hc = teinte(); }      // pose fixe, sans animation
   bool anime(const Humeur &f) const { return f.nbEtapes > 1 && etapes && f.etape + f.nbEtapes <= nbEtapes; }
   void jouer(const Humeur &f, uint32_t ms, float *c) const {      // la pose d'une humeur animee, ms apres son debut : meme calcul que dans moteur.js
-    static const float MINI[10] = { 0, 0, -1, -10, 0, .2f, .15f, -1, -1, -1 }, MAXI[10] = { 1, .6f, 1, 10, 20, 1.5f, .9f, 1, 1, 1 };
+    static const float MINI[13] = { 0, 0, -1, -10, 0, .2f, .15f, -1, -1, -1, -1, -1, 0 }, MAXI[13] = { 1, .6f, 1, 10, 20, 1.5f, .9f, 1, 1, 1, 1, 1, 1 };
     const Etape *l = etapes + f.etape; int n = f.nbEtapes, i = 0; uint32_t total = 0, u; float x = 1; for (int j = 0; j < n; j++) total += (l[j].tenue + l[j].passage) * 100;
     if (f.drapeaux & UNE_FOIS && ms >= total - l[0].passage * 100) i = n - 1;
     else { u = total ? ms % total : 0; while (u >= l[i].tenue * 100u) { u -= l[i].tenue * 100; i = (i + 1) % n; uint32_t q = l[i].passage * 100; if (u < q) { x = (float)u / q; break; } u -= q; if (!i) break; } }
     const Etape &e = l[i]; cible(e, c);
-    if (x < 1) { float a[10]; cible(l[(i + n - 1) % n], a); float m = e.effet == 1 ? 1 : e.effet == 2 ? 1 - expf(-5 * x) * cosf(11 * x) : x * x * (3 - 2 * x); for (int j = 0; j < 10; j++) c[j] = a[j] + (c[j] - a[j]) * m; }
+    if (x < 1) { float a[13]; cible(l[(i + n - 1) % n], a); float m = e.effet == 1 ? 1 : e.effet == 2 ? 1 - expf(-5 * x) * cosf(11 * x) : x * x * (3 - 2 * x); for (int j = 0; j < 13; j++) c[j] = a[j] + (c[j] - a[j]) * m; }
     if (e.effet == 3) { c[8] += .12f * sinf(ms * .047f); c[3] += .9f * sinf(ms * .061f); c[2] += .06f * sinf(ms * .053f); }
-    for (int j = 0; j < 10; j++) c[j] = c[j] < MINI[j] ? MINI[j] : c[j] > MAXI[j] ? MAXI[j] : c[j];
+    for (int j = 0; j < 13; j++) c[j] = c[j] < MINI[j] ? MINI[j] : c[j] > MAXI[j] ? MAXI[j] : c[j];
   }
 
   void animer(uint32_t ms) {
     const Humeur &f = fiche(); if (&f != jouee) { jouee = &f; debut = ms; hp = hc; hc = teinte(); }
-    float c[10]; const bool an = anime(f); if (an) jouer(f, ms - debut, c); else cible(f, c);
+    float c[13]; const bool an = anime(f); if (an) jouer(f, ms - debut, c); else cible(f, c);
     float dt = (ms - t) * .001f; if (dt > .1f) dt = .1f;
     t = ms;
     float s = an ? (ms - debut) * .002f : 0; if (s > 1) s = 1;      // l'arrivee se fait en douceur, puis l'animation est suivie de pres
     float k = 1 - expf(-dt * ((f.vitesse ? f.vitesse : 9) + 60 * s * s));
     for (int i = 0; i < 8; i++) p[i] += (c[i] - p[i]) * k;
+    for (int i = 0; i < 3; i++) { const float e = c[10 + i] - mv[i]; mv[i] = fabsf(e) < .002f ? c[10 + i] : mv[i] + e * k; }      // s'arrete net : une bouche immobile n'est pas recalculee
     if (f.souffle) { p[4] = c[4] + f.souffle * .1f * sinf(t * (f.souffleV * .0001f)); if (p[4] < 0) p[4] = 0; }
     if ((int32_t)(t - prochRegard) > 0) {
       float a = hasard(3) == 0 ? 0 : f.regard * .0001f;
