@@ -3,7 +3,7 @@
 // Site seulement : le visage obtenu passe par Mokto.verifier comme les autres. Le dessin à main levée de l'éditeur n'est pas dans la recette.
 (() => {
   const F = Mokto, D = () => typeof Dessin !== 'undefined' ? Dessin : window.Dessin;      // yeux/dessin.js
-  const BOUCHES = ['Simple', 'Dents', 'Crocs', 'Citrouille', 'Charbons', 'Barres LED'];
+  const BOUCHES = ['Simple', 'Dents', 'Crocs', 'Citrouille', 'Charbons', 'Barres LED', 'Chat', 'Bec', 'Moustache', 'Langue tirée', 'Zigzag', 'Petite ronde'];
   const CLASSIQUE = 'Classique', DESSINE = F.DESSINE ?? 'Dessiné';
   const DEFAUT = { peau: '#f0b060', yeux: { y: 48, ecart: 50, rx: 18, ry: 19, centre: 11, iris: '#3a9be0', blanc: '#ffffff', contour: '#2a1830' }, bouche: { y: 92, largeur: 30, contour: '#2a1830', interieur: '#8c1c3c', dents: '#ffffff', langue: '#ff7088' } };
   const COQUES = () => F.COQUES ?? ['Ronde', 'Monstre à cornes', 'Chat', 'Robot', 'Citrouille', 'Bonnet', 'Rocher', 'Bonnet et barbe'];
@@ -64,10 +64,11 @@
     // bouche
     let bouche = null;
     if (r.bouche !== null) {
-      const B = champs(r.bouche ?? {}, ['style', 'y', 'largeur', 'contour', 'interieur', 'dents', 'langue', 'lueur'], 'bouche', notes), b = DEFAUT.bouche;
+      const B = champs(r.bouche ?? {}, ['style', 'y', 'largeur', 'epaisseur', 'hauteur', 'tailleDents', 'contour', 'interieur', 'dents', 'langue', 'lueur'], 'bouche', notes), b = DEFAUT.bouche;
       bouche = { x: 60, y: B.y === undefined ? b.y : nombre(B.y, 10, 115, 'bouche.y'), w: B.largeur === undefined ? b.largeur : nombre(B.largeur, 4, 45, 'bouche.largeur'), style: B.style === undefined ? 1 : BOUCHES.indexOf(parmi(B.style, BOUCHES, 'bouche.style')),
         lueur: B.lueur === undefined ? 0 : +oui(B.lueur, 'bouche.lueur'), trt: B.contour === undefined ? b.contour : couleur(B.contour, 'bouche.contour'), dedans: B.interieur === undefined ? b.interieur : couleur(B.interieur, 'bouche.interieur'),
-        dent: B.dents === undefined ? b.dents : couleur(B.dents, 'bouche.dents'), langue: B.langue === undefined ? b.langue : couleur(B.langue, 'bouche.langue') };
+        ...Object.fromEntries([['ep', 'epaisseur'], ['haut', 'hauteur'], ['dents', 'tailleDents']].filter(([, k]) => B[k] !== undefined).map(([c, k]) => [c, nombre(B[k], 50, 200, 'bouche.' + k)])),
+        dent: B.dents === undefined ? { 7: '#f0982e', 8: '#3a2414' }[BOUCHES.indexOf(B.style)] ?? b.dents : couleur(B.dents, 'bouche.dents'), langue: B.langue === undefined ? b.langue : couleur(B.langue, 'bouche.langue') };
     }
     const N2 = F.N * F.N, visage = F.verifier(F.fermer({ nom, auteur: '', pal: [peau, '#2a1830', '#ffd27a', '#c87c44', '#ffffff', '#ee4438', '#5cc8a8'], fond: new Uint8Array(N2), devant: new Uint8Array(N2), coque, yeux, bouche, tags: Array.isArray(r.tags) ? r.tags : undefined }));
     if (Array.isArray(r.tags)) for (const t of r.tags) if (!(F.TAGS ?? []).includes(t)) notes.push('tags : « ' + t + ' » est inconnu, ignoré.');
@@ -84,7 +85,7 @@
       r.yeux = { modele: m ? m.tpl : CLASSIQUE, ...(m && m.tpl !== DESSINE ? { reglages: m.reglages } : {}), ...(m?.tpl === DESSINE ? { dessin: m.dessin } : {}), nombre: deux ? 2 : 1, y: o.y, ...(deux ? { ecart: Math.abs(v.yeux[1].x - o.x) } : {}),
         rx: o.rx, ry: o.ry, centre: o.ri, iris: o.iris, blanc: o.blanc, contour: o.trt, ...(o.paup !== peau ? { paupiere: o.paup } : {}), fente: !!o.fente, lueur: o.lueur === 2 ? 'pleine' : !!o.lueur };
     }
-    const b = v.bouche; r.bouche = b ? { style: BOUCHES[b.style] ?? BOUCHES[1], y: b.y, largeur: b.w, contour: b.trt, interieur: b.dedans, dents: b.dent, langue: b.langue, lueur: !!b.lueur } : null;
+    const b = v.bouche; r.bouche = b ? { style: BOUCHES[b.style] ?? BOUCHES[1], y: b.y, largeur: b.w, contour: b.trt, interieur: b.dedans, dents: b.dent, langue: b.langue, lueur: !!b.lueur, ...(b.ep ? { epaisseur: b.ep } : {}), ...(b.haut ? { hauteur: b.haut } : {}), ...(b.dents ? { tailleDents: b.dents } : {}) } : null;
     return r;
   }
 
@@ -115,7 +116,8 @@ Format (tous les champs sont facultatifs, sauf ceux de l'exemple qui t'intéress
     "fente": true/false, "lueur": true/false/"pleine" (pleine : lampe de la couleur "blanc", sans iris ni paupière, qui change de couleur selon l'humeur)
   },
   "bouche": null, ou { "style": ${BOUCHES.map(b => '"' + b + '"').join(', ')}, "y": 10 à 115, "largeur": 4 à 45,
-             "contour", "interieur", "dents", "langue": "#rrggbb", "lueur": true/false }
+             "contour", "interieur", "dents", "langue": "#rrggbb", "lueur": true/false,
+             "epaisseur", "hauteur", "tailleDents": 50 à 200 (100 = normal) }   "dents" est aussi la couleur du bec et de la moustache
 }
 
 Formes de coque : ${COQUES().map(c => '"' + c + '"').join(', ')}.

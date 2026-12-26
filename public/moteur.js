@@ -5,7 +5,7 @@ const Mokto = (() => {
   // [minimum, maximum, valeur par defaut] ; centiemes, sauf sourire, ouvert, duree et alea en dixiemes
   const REGLAGES = { haut: [0, 100, 10], bas: [0, 60, 0], incl: [-100, 100, 0], sourire: [-100, 100, 30], ouvert: [0, 200, 0], large: [20, 150, 100], pupille: [15, 90, 55], oeil: [-100, 100, 0], rx: [-100, 100, 0], ry: [-100, 100, 0], regard: [0, 100, 100], clin: [0, 50, 10], vitesse: [1, 30, 9], souffle: [0, 100, 0], souffleV: [0, 200, 0], duree: [5, 250, 50], alea: [0, 250, 50], poids: [0, 9, 1], forme: [0, 1, 0], drapeaux: [0, 7, 0] };
   // une humeur peut avoir de 2 a 6 etapes, jouees en boucle (ou une seule fois : drapeau 4) ; la premiere est aussi la pose de la fiche
-  const POSE = ['haut', 'bas', 'incl', 'sourire', 'ouvert', 'large', 'pupille', 'oeil', 'rx', 'ry'], TEMPS = { tenue: [0, 100, 5], passage: [0, 100, 4], effet: [0, 3, 0] }, MAXE = 6;      // tenue et passage en dixiemes de seconde ; effet : 0 doux, 1 sec, 2 rebond, 3 tremblement
+  const POSE = ['haut', 'bas', 'incl', 'sourire', 'ouvert', 'large', 'pupille', 'oeil', 'rx', 'ry'], TEMPS = { tenue: [0, 100, 5], passage: [0, 100, 4], effet: [0, 3, 0], bx: [-100, 100, 0], coin: [-100, 100, 0], tire: [0, 100, 0] }, MAXE = 6;      // tenue et passage en dixiemes de seconde ; effet : 0 doux, 1 sec, 2 rebond, 3 tremblement ; la bouche : bx de cote, coin en coin, tire la langue
   const fiche = (num, code, nom, r) => ({ ...Object.fromEntries(Object.entries(REGLAGES).map(([k, v]) => [k, v[2]])), num, code, nom, base: num, ...r });
   const HUMEURS = [fiche(0, 'neutre', 'Neutre', { poids: 3 }), fiche(1, 'content', 'Content', { haut: 2, bas: 26, sourire: 100, ouvert: 90, large: 110, poids: 2 }), fiche(2, 'fache', 'Fâché', { haut: 20, bas: 6, incl: 55, sourire: -80, ouvert: 40 }),
     fiche(3, 'surpris', 'Surpris', { haut: 0, sourire: 0, ouvert: 140, large: 50, pupille: 40, duree: 25, alea: 0, drapeaux: 1 }), fiche(4, 'dodo', 'Dodo', { haut: 100, sourire: 20, ouvert: 30, large: 40, regard: 0, souffle: 20, souffleV: 18, drapeaux: 2 })];
@@ -24,13 +24,13 @@ const Mokto = (() => {
     for (const [de, vers] of Object.entries(alias ?? {})) if (/^[a-z][a-z0-9]{2,14}$/.test(de) && HUMEURS.some(h => h.code === vers)) ALIAS[de] = vers;
   }
   const trouver = (c, plus = []) => { const s = String(c).toLowerCase(); return (/^\d+$/.test(s) ? HUMEURS.find(h => h.num === +s) : [...HUMEURS, ...plus].find(h => h.code === s) ?? HUMEURS.find(h => h.code === ALIAS[s])) ?? null; };
-  const cible = f => [f.haut / 100, f.bas / 100, f.incl / 100, f.sourire / 10, f.ouvert / 10, f.large / 100, f.pupille / 100, f.oeil / 100, f.rx / 100, f.ry / 100], MINI = [0, 0, -1, -10, 0, .2, .15, -1, -1, -1], MAXI = [1, .6, 1, 10, 20, 1.5, .9, 1, 1, 1];
+  const cible = f => [f.haut / 100, f.bas / 100, f.incl / 100, f.sourire / 10, f.ouvert / 10, f.large / 100, f.pupille / 100, f.oeil / 100, f.rx / 100, f.ry / 100, (f.bx ?? 0) / 100, (f.coin ?? 0) / 100, (f.tire ?? 0) / 100], MINI = [0, 0, -1, -10, 0, .2, .15, -1, -1, -1, -1, -1, 0], MAXI = [1, .6, 1, 10, 20, 1.5, .9, 1, 1, 1, 1, 1, 1];
   function jouer(f, ms) {                            // la pose d'une humeur animee, ms apres son debut
     const l = f.etapes, n = l.length; let total = 0; for (const e of l) total += (e.tenue + e.passage) * 100; const bout = total - l[0].passage * 100; let u, i = 0, x = 1;
     if (f.drapeaux & 4 && ms >= bout) { i = n - 1; u = 0; } else { u = total ? ms % total : 0; while (u >= l[i].tenue * 100) { u -= l[i].tenue * 100; i = (i + 1) % n; const q = l[i].passage * 100; if (u < q) { x = u / q; break; } u -= q; if (!i) break; } }
-    const e = l[i], c = cible(e); if (x < 1) { const a = cible(l[(i + n - 1) % n]), m = e.effet === 1 ? 1 : e.effet === 2 ? 1 - Math.exp(-5 * x) * Math.cos(11 * x) : x * x * (3 - 2 * x); for (let j = 0; j < 10; j++) c[j] = a[j] + (c[j] - a[j]) * m; }
+    const e = l[i], c = cible(e); if (x < 1) { const a = cible(l[(i + n - 1) % n]), m = e.effet === 1 ? 1 : e.effet === 2 ? 1 - Math.exp(-5 * x) * Math.cos(11 * x) : x * x * (3 - 2 * x); for (let j = 0; j < 13; j++) c[j] = a[j] + (c[j] - a[j]) * m; }
     if (e.effet === 3) { c[8] += .12 * sin(ms * .047); c[3] += .9 * sin(ms * .061); c[2] += .06 * sin(ms * .053); }
-    for (let j = 0; j < 10; j++) c[j] = max(MINI[j], min(MAXI[j], c[j])); return c;
+    for (let j = 0; j < 13; j++) c[j] = max(MINI[j], min(MAXI[j], c[j])); return c;
   }
   // lumiere pleine (lueur 2) : l'oeil est une lampe, sans pupille ni paupiere ; sa couleur suit l'humeur (numero de base), au neutre c'est le blanc de l'oeil
   const TEINTES = [0, 0x4CF08C, 0xFF2814, 0x28D2FF, 0x1E3C96], FONDU = 500;
@@ -92,30 +92,69 @@ const Mokto = (() => {
         return { x: e.x * 32, y: e.y * 32, rx: RX, ry: RY, ax: tr(268435456 / (RX * RX)), ay: tr(268435456 / (RY * RY)), rm: min(RX, RY), ri, inv: tr(32768 / ri), rp: tr(rp), invp: tr(32768 / rp), fente: e.fente && !(fi.drapeaux & 1) && !fi.forme, coeur: fi.forme === 1,
           ix: ent(this.gx * (RX - ri * .6)), iy: ent(this.gy * (RY - ri * .6)), h0, hk, sl, b0: ent(bas + (h0 - bas) * s), bk: ent(bk + (-hk - bk) * s), seul: !e.cote, plein: e.lueur === 2, nu, blanc: this.lueur(e.lueur === 2 ? this.lampe(e.blanc) : e.blanc, e.lueur), iris: e.iris, sombre: mix(e.iris, 0x08060C, 130), paup: e.paup, trt: e.trt };
       });
-      const m = this.bo; this.b = null; if (!m) return;
-      const b = this.b = { style: m.style, x: m.x * 2, trt: m.style >= 4 ? this.lueur(m.trt, m.lueur) : m.trt, dedans: this.lueur(m.dedans, m.lueur), dent: m.dent, langue: m.langue }, Y = m.y * 2, cour = p[3] * 2; let op = p[4] * 2;
-      if (m.style >= 4) {
+      const m = this.bo; this.b = null; if (!m) return; const E = (m.ep ?? 100) / 100, HT = (m.haut ?? 100) / 100, D = (m.dents ?? 100) / 100;      // reglages de forme : epaisseur, hauteur, taille des dents
+      const bx = p[10], b = this.b = { style: m.style, x: m.x * 2 + bx * m.w, trt: m.style === 4 || m.style === 5 || m.style === 10 ? this.lueur(m.trt, m.lueur) : m.trt, dedans: this.lueur(m.dedans, m.lueur), dent: m.dent, langue: m.langue, tire: 0, rose: m.langue !== m.dedans ? m.langue : 0xFF7088 }, bi = ent(b.x), db1 = bx ? 1 : 0, Y = m.y * 2, cour = p[3] * 2 * HT; let op = p[4] * 2 * HT;
+      if (m.style === 4 || m.style === 5) {
         const pas = m.w * .5 * p[5]; let mx = 0; b.hx = []; b.hy = []; b.hh = [];
-        for (let i = -4; i <= 4; i++) { const q = i * i / 16, h = m.style === 5 ? (p[4] > 2 ? abs(sin(this.t * .006 + i * 1.7)) * op * .45 : 0) + 2 : op * .5 * (1 - q); b.hx.push(ent((b.x + i * pas) * 16)); b.hy.push(ent((Y + cour * .8 * (.5 - q)) * 16)); b.hh.push(ent(h * 16)); mx = max(mx, ent(h * 16)); }
-        b.pas = max(1, ent(pas * 16)); b.r = max(this.g > 1 ? this.g * 8 : 0, m.style === 5 ? min(44, tr(b.pas * 2 / 5) + 1) : 74); const e = 28 + tr(mx / 16); b.y0 = Y - e & -this.g; b.y1 = Y + e + this.g - 1 & -this.g; this.zone(b.x - ent(4 * pas) - 8, b.y0, b.x + ent(4 * pas) + 8, b.y1); return;
+        for (let i = -4; i <= 4; i++) { const q = i * i / 16, h = m.style === 5 ? (p[4] > 2 ? abs(sin(this.t * .006 + i * 1.7)) * op * .45 : 0) + 2 : op * .5 * (1 - q); b.hx.push(ent((b.x + i * pas) * 16)); b.hy.push(ent((Y + cour * .8 * (.5 - q) + p[11] * .35 * pas * i) * 16)); b.hh.push(ent(h * 16)); mx = max(mx, ent(h * 16)); }
+        b.pas = max(1, ent(pas * 16)); b.r = max(this.g > 1 ? this.g * 8 : 0, ent((m.style === 5 ? min(44, tr(b.pas * 2 / 5) + 1) : 74) * E)); const e = 28 + tr(mx / 16) + (E > 1 || HT > 1 ? 16 : 0) + ent(abs(p[11]) * 1.4 * pas); b.y0 = Y - e & -this.g; b.y1 = Y + e + this.g - 1 & -this.g; const ex = (E > 1 ? 12 : 8) + db1; this.zone(bi - ent(4 * pas) - ex, b.y0, bi + ent(4 * pas) + ex, b.y1); return;
       }
-      const w = max(8, m.w * 2 * p[5]), ep = max(3.2, this.g * .6); if (m.lueur && op < 12 && !dort) op = 12;
+      const w = max(8, m.w * 2 * p[5]), ep = max(3.2, this.g * .6) * E, ex = (E > 1 ? ent(ep / 2) : 0) + db1, pen = p[11] * .35 * w; if (m.lueur && op < 12 && !dort) op = 12;
       const rond = op > 8 ? max(0, 1 - abs(p[3]) / 4) : 0; let lo = N * 16, hi = 0;
-      for (const k of ['haut', 'bas', 'dh', 'db', 'lg', 'oh', 'ob']) b[k] = new Int16Array(N);
+      b.tire = m.style === 9 || p[12] > .02;
+      for (const k of ['haut', 'bas', 'dh', 'db', 'lg', 'oh', 'ob', 'lh', 'lb', 'lc']) b[k] = new Int16Array(N);
+      if (m.style > 5 && m.style !== 9) {                // les formes a part, meme calcul dans moteur.h
+        for (let x = 0; x < N; x++) { b.oh[x] = 1; b.dh[x] = 32; b.db[x] = -32; if (this.forme(m.style, b, x, w, ep, op, cour, Y, HT, D, m.langue !== m.dedans, pen)) { if (b.tire) hi = max(hi, this.tirer(m.style, b, x, w, ep, op, HT, p[12], Y + cour * .25, pen)); lo = min(lo, b.oh[x] < b.ob[x] ? b.oh[x] : lo, b.dh[x] < b.db[x] ? b.dh[x] : lo); hi = max(hi, b.oh[x] < b.ob[x] ? b.ob[x] : 0, b.dh[x] < b.db[x] ? b.db[x] : 0); } }
+        b.y0 = tr(lo / 16) - 2 & -this.g; b.y1 = tr(hi / 16) + 1 + this.g & -this.g; this.zone(bi - ent(w) - 6 - ex, b.y0, bi + ent(w) + 6 + ex, b.y1); return;
+      }
       for (let x = 0; x < N; x++) {
         const d = this.cx[x] / 16 - b.x, a = abs(d); b.oh[x] = 1; if (a > w + ep) continue;
-        const c = min(a, w), q = c * c / (w * w), arc = sqrt(1 - q) * .5 * rond, s = cour * (.5 - q), pente = abs(cour * 2 * c / (w * w)), H = Y - op * .3 + s * (op > 8 ? .6 : 1) - op * arc, B = Y - op * .3 + s + op * ((1 - q) * (1 - rond) + arc);
+        const c = min(a, w), q = c * c / (w * w), arc = sqrt(1 - q) * .5 * rond, s = cour * (.5 - q), pente = abs(cour * 2 * c / (w * w)), y = Y + pen * max(-1, min(1, d / w)), H = y - op * .3 + s * (op > 8 ? .6 : 1) - op * arc, B = y - op * .3 + s + op * ((1 - q) * (1 - rond) + arc);
         const e = a > w + .001 ? sqrt(ep * ep - (a - w) * (a - w)) : ep * sqrt(1 + pente * pente);
         b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.oh[x] = ent((H - e) * 16); b.ob[x] = ent((B + e) * 16);
         let dh = 0, db = 0, lg = 0;
-        if (m.style === 1) dh = 9;
-        if (m.style === 2) db = max(0, (1 - abs(a - w * .55) / 9) * 18);
-        if (m.style === 3) { const z = (d + 480) % 40, l = z < 20 ? z : z - 20, g = l < 3 || l > 17 ? 0 : 11; if (z < 20) dh = g; else db = g; }
+        if (m.style === 1) dh = 9 * D;
+        if (m.style === 2) db = max(0, (1 - abs(a - w * .55) / (9 * D)) * 18 * D);
+        if (m.style === 3) { const mi = 20 * D, z = (d + mi * 24) % (mi * 2), l = z < mi ? z : z - mi, g = l < 3 * D || l > 17 * D ? 0 : 11 * D; if (z < mi) dh = g; else db = g; }
         if (m.langue !== m.dedans && c < w * .62) lg = op * .45 * sqrt(1 - c * c / (w * w * .3844));
         b.dh[x] = ent(dh * 16); b.db[x] = ent(db * 16); b.lg[x] = ent(lg * 16);
-        lo = min(lo, b.oh[x] - (m.style === 2 ? b.db[x] : 0)); hi = max(hi, b.ob[x]);
+        lo = min(lo, b.oh[x] - (m.style === 2 ? b.db[x] : 0)); hi = max(hi, b.ob[x]); if (b.tire) hi = max(hi, this.tirer(m.style, b, x, w, ep, op, HT, p[12], Y + cour * .25, pen));
       }
-      b.y0 = tr(lo / 16) - 2 & -this.g; b.y1 = tr(hi / 16) + 1 + this.g & -this.g; this.zone(b.x - ent(w) - 6, b.y0, b.x + ent(w) + 6, b.y1);
+      b.y0 = tr(lo / 16) - 2 & -this.g; b.y1 = tr(hi / 16) + 1 + this.g & -this.g; this.zone(bi - ent(w) - 6 - ex, b.y0, bi + ent(w) + 6 + ex, b.y1);
+    }
+    // une colonne de la langue tiree : lh son haut, lb son bas, lc le bas de son contour ; toujours sortie pour le style 9, ailleurs c'est l'humeur qui la sort
+    tirer(st, b, x, w, ep, op, HT, tire, Y, pen) {
+      const a = abs(this.cx[x] - ent(b.x * 16)), tw = w * (st === 8 || st === 11 ? .3 : .4), r = st === 9 ? 1 : min(1, tire * 4), tl = tw * (.7 + min(op, 20) * .02) * HT * 1.1 * (st === 9 ? 1 + .6 * tire : 1.3 * tire), v = a / ent(tw * 16), z = a / ent((tw + ep * r) * 16), h = b.haut[x], s = b.bas[x], j = st === 6 || st === 10 ? ent((Y + pen * max(-1, min(1, (this.cx[x] / 16 - b.x) / w))) * 16) : s;      // j : d'ou pend la langue ; une ligne droite sous les levres en vagues
+      b.lh[x] = s - ent((s - h) * .5 * r); b.lb[x] = v < 1 ? max(s, j + ent(tl * 16 * sqrt(1 - v * v))) : -32; return b.lc[x] = z < 1 ? max(s, j + ent((tl + ep * r) * 16 * sqrt(1 - z * z))) : -32;
+    }
+    // une colonne des bouches a part : 6 chat, 7 bec, 8 moustache, 10 zigzag, 11 ronde ; faux si elle est vide
+    forme(st, b, x, w, ep, op, cour, Y, HT, D, lang, pen) {
+      const d = this.cx[x] / 16 - b.x, a = abs(d); Y += pen * max(-1, min(1, d / w)); let H, B, eh, eb, lg = 0;
+      if (st === 11) {
+        const rw = max(5, w * .45), rh = max(3, w * .3 * HT + op * .35); if (a > rw + ep) return false;
+        const c = min(a, rw), q = c * c / (rw * rw), z = a / (rw + ep), s = Y + cour * .3 * (.5 - q), i = rh * sqrt(1 - q), o = (rh + ep) * sqrt(1 - z * z); H = s - i; B = s + i; eh = eb = o - i;
+        if (lang && a < rw * .7) lg = rh * .8 * sqrt(1 - a * a / (rw * rw * .49));
+      } else if (st === 8) {                             // la moustache (dh, db) cache le haut d'une petite bouche
+        const th = w * .2 * HT, w2 = w * .5; if (a > w && a > w2 + ep) return false;
+        if (a <= w) { const u = a / w, q = u * u, l = Y + th * 2.2 * u * (1 - u) - th * 1.6 * q * u - cour * .35 * q, h = th * (1 - q) * (.55 + 1.3 * u); b.dh[x] = ent((l - h) * 16); b.db[x] = ent((l + h) * 16); }
+        if (a > w2 + ep) return true;
+        const c = min(a, w2), q = c * c / (w2 * w2), pente = abs(cour * c / (w2 * w2)); H = Y + th * 1.5 + 3 + cour * .5 * (.5 - q); B = H + op * .6 * (1 - q); eh = eb = a > w2 + .001 ? sqrt(ep * ep - (a - w2) * (a - w2)) : ep * sqrt(1 + pente * pente);
+      } else {
+        if (a > w + ep) return false;
+        const c = min(a, w), u = c / w, q = c * c / (w * w); let pente;
+        if (st === 6) {
+          const v = 2 * u - 1, lob = w * .32 * HT; H = Y + cour * .5 * (.5 - q) + lob * (.5 - v * v); B = H; pente = abs(4 * v * lob / w + cour * c / (w * w));
+          if (c < w * .62) { const z = 1 - c * c / (w * w * .3844); B = H + op * z; if (lang) lg = op * .5 * z; }
+        } else if (st === 7) {                           // le bec (dh, db), fendu de haut en bas
+          const k = (1 - u) * (1 + .6 * u); H = Y + cour * .6 * (.5 - q); B = H + op * .8 * (1 - q); b.dh[x] = ent((H - w * .55 * HT * k) * 16); b.db[x] = ent((B + w * .3 * HT * k) * 16); pente = .55 * HT * (.4 + 1.2 * u);
+        } else {
+          const per = max(8, 28 * D), z = (d + per * 60) % per / per, l = Y + cour * (.5 - q) + 7 * HT * (z < .5 ? 4 * z - 1 : 3 - 4 * z), o = op * .4 * (1 - q); H = l - o; B = l + o; pente = 28 * HT / per;
+        }
+        eh = eb = a > w + .001 ? sqrt(ep * ep - (a - w) * (a - w)) : ep * sqrt(1 + pente * pente);
+      }
+      b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16);
+      if (st === 7) { b.oh[x] = min(b.haut[x], b.dh[x]) - ent(eh * 16); b.ob[x] = max(b.bas[x], b.db[x]) + ent(eb * 16); } else { b.oh[x] = ent((H - eh) * 16); b.ob[x] = ent((B + eb) * 16); }
+      return true;
     }
     pxOeil(q, x, y, fond) {
       const dx = this.cx[x] - q.x, dy = this.cx[y] - q.y; if (abs(dx) > q.rx + 64 || abs(dy) > q.ry + 64) return fond;
@@ -137,18 +176,24 @@ const Mokto = (() => {
     }
     pxBouche(b, x, y, k) {
       const Y = this.cx[y];
-      if (b.style >= 4) {
+      if (b.style === 4 || b.style === 5) {
         const X = this.cx[x], i = max(0, min(8, tr((X - b.hx[0] + (b.pas >> 1)) / b.pas))), dx = X - b.hx[i]; let dy = abs(Y - b.hy[i]) - b.hh[i];
         const r = b.r; if (b.style === 5) dy = max(0, dy); return mix(k, b.trt, couv(tr((r * r - dx * dx - dy * dy) / (2 * r))));
       }
-      if (b.ob[x] < b.oh[x]) return k;
+      const poil = b.style === 8 ? min(couv(Y - b.dh[x]), couv(b.db[x] - Y)) : 0;
+      if (b.ob[x] < b.oh[x]) return mix(k, b.dent, poil);
       k = mix(k, b.trt, min(couv(Y - b.oh[x]), couv(b.ob[x] - Y))); const h = b.haut[x], s = b.bas[x], n = s - h < 24 ? 0 : min(couv(Y - h), couv(s - Y));
+      if (b.style === 7) { k = mix(k, b.dent, min(couv(Y - b.dh[x]), couv(b.db[x] - Y))); k = mix(k, b.trt, min(couv(Y - h + 24), couv(s + 24 - Y))); }
       if (n) {
         let q = mix(b.dedans, 0x100810, borne(Y - h < 96 ? 96 - (Y - h) : 0));
-        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); if (b.dh[x]) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && b.style === 3) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
+        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); if (b.dh[x] && b.style < 4) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && b.style === 3) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
       }
       if (b.style === 2 && b.db[x]) k = mix(k, b.dent, min(couv(Y - (s - b.db[x])), couv(s - Y)));
-      return k;
+      if (b.tire && b.lc[x] > 0) {                       // la langue passe par-dessus la levre
+        const t = couv(Y - b.lh[x]); k = mix(k, b.trt, min(t, couv(b.lc[x] - Y)));
+        k = mix(k, b.rose, min(t, couv(b.lb[x] - Y))); k = mix(k, mix(b.rose, 0x201428, 90), min(min(t, couv(b.lb[x] - 96 - Y)), couv(20 - abs(this.cx[x] - ent(b.x * 16)))));
+      }
+      return mix(k, b.dent, poil);
     }
     dessiner() {
       const { v, px, fd } = this; if (!v) return; const anc = [this.X0, this.Y0, this.X1, this.Y1]; this.preparer();
@@ -161,7 +206,7 @@ const Mokto = (() => {
     animer(ms) {
       const p = this.p, f = this.fiche; if (f !== this.jouee) { this.jouee = f; this.debut = ms; this.hp = this.hc; this.hc = f.base < 5 ? f.base : 0; } const anime = f.etapes?.length > 1, c = anime ? jouer(f, ms - this.debut) : cible(f), dt = Math.min(.1, (ms - this.t) / 1000); this.t = ms;
       const s = anime ? min(1, (ms - this.debut) * .002) : 0, k = 1 - Math.exp(-dt * (f.vitesse + 60 * s * s)), kr = Math.min(1, k * 1.4);      // l'arrivee se fait en douceur, puis l'animation est suivie de pres
-      for (let i = 0; i < 8; i++) p[i] += (c[i] - p[i]) * k;
+      for (let i = 0; i < 13; i++) if (i < 8 || i > 9) p[i] += (c[i] - p[i]) * k;
       if (f.souffle) p[4] = max(0, c[4] + f.souffle * .1 * Math.sin(ms * f.souffleV * .0001));
       if (ms > this.pr) {
         const a = Math.random() < .33 ? 0 : f.regard / 100; this.cgx = (Math.random() * 2 - 1) * a; this.cgy = (Math.random() * 1.6 - .8) * a; this.pr = ms + 600 + Math.random() * 2200;
@@ -191,7 +236,7 @@ const Mokto = (() => {
         nom: t(d.nom, 24) || 'Sans nom', auteur: t(d.auteur, 24) || 'Anonyme', pal: d.pal.map(c), fond: l(d.fond), devant: l(d.devant), grain: [2, 4, 8].includes(d.grain) ? d.grain : 1,
         yeux: d.yeux.map(o => ({ x: n(o.x, 0, 119), y: n(o.y, 0, 119), rx: n(o.rx, 2, 40), ry: n(o.ry, 2, 40), cote: n(o.cote, -1, 1), ri: n(o.ri, 1, 38), fente: +!!o.fente, lueur: o.lueur === 2 ? 2 : +!!o.lueur, blanc: c(o.blanc), iris: c(o.iris), paup: c(o.paup), trt: c(o.trt) })),
         coque: (q => ({ type: n(q.type ?? 0, 0, COQUES.length - 1), couleur: c(q.couleur ?? d.pal[0]), accent: c(q.accent ?? '#ffcb2e'), modele: lien(q.modele) }))(d.coque && typeof d.coque === 'object' ? d.coque : {}),
-        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 5), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue) }))(d.bouche) : null
+        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 11), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) }))(d.bouche) : null
       };
     } catch { return null; }
   }
@@ -210,12 +255,12 @@ const Mokto = (() => {
     const calque = o => { const r = new Uint8Array(N * N), debut = d.getUint32(o, true); for (let y = 0; y < N; y++) { let p = debut + N * 2 + d.getUint16(debut + y * 2, true); for (let x = 0; x < N;) { const c = a[p++]; for (let n = (c >> 5) + 1; n-- && x < N;) r[y * N + x++] = c & 31; } } return r; };
     const yeux = []; for (let i = 0; i < Math.min(4, a[160]); i++) { const p = 164 + i * 24; yeux.push({ x: a[p], y: a[p + 1], rx: a[p + 2], ry: a[p + 3], cote: d.getInt8(p + 4), ri: a[p + 5], fente: a[p + 6], lueur: a[p + 7], blanc: h(p + 8), iris: h(p + 12), paup: h(p + 16), trt: h(p + 20) }); }
     return { nom: new TextDecoder().decode(a.slice(0, 32)).replace(/\0.*$/s, ''), pal: Array.from({ length: 32 }, (_, i) => h(32 + i * 4)), grain: a[161], yeux, fond: calque(284), devant: calque(288),
-      bouche: a[264] ? { x: a[260], y: a[261], w: a[262], style: a[263], lueur: a[265], trt: h(268), dedans: h(272), dent: h(276), langue: h(280) } : null };
+      bouche: a[264] ? { x: a[260], y: a[261], w: a[262], style: a[263], lueur: a[265], trt: h(268), dedans: h(272), dent: h(276), langue: h(280), ...(a[264] > 1 ? { dents: a[264] } : {}), ...(a[266] ? { ep: a[266] } : {}), ...(a[267] ? { haut: a[267] } : {}) } : null };
   }
   function deballerHumeurs(buf, n) {                 // les fiches lues dans la carte, adresse /humeurs : n fiches, puis les etapes
-    const a = new Uint8Array(buf), s = v => v << 24 >> 24, t = (p, m) => new TextDecoder().decode(a.slice(p, p + m)).replace(/\0.*$/s, ''), K = ['num', 'base', 'drapeaux', 'forme', 'haut', 'bas', 'incl', 'sourire', 'ouvert', 'large', 'pupille', 'oeil', 'rx', 'ry', 'regard', 'clin', 'vitesse', 'souffle', 'souffleV', 'duree', 'alea', 'poids'], signe = ['incl', 'sourire', 'oeil', 'rx', 'ry'];
+    const a = new Uint8Array(buf), s = v => v << 24 >> 24, t = (p, m) => new TextDecoder().decode(a.slice(p, p + m)).replace(/\0.*$/s, ''), K = ['num', 'base', 'drapeaux', 'forme', 'haut', 'bas', 'incl', 'sourire', 'ouvert', 'large', 'pupille', 'oeil', 'rx', 'ry', 'regard', 'clin', 'vitesse', 'souffle', 'souffleV', 'duree', 'alea', 'poids'], signe = ['incl', 'sourire', 'oeil', 'rx', 'ry', 'bx', 'coin'];
     const lis = (l, p) => Object.fromEntries(l.map((k, i) => [k, signe.includes(k) ? s(a[p + i]) : a[p + i]]));
-    return Array.from({ length: n }, (_, i) => { const p = i * 64, f = { code: t(p, 16), nom: t(p + 16, 24), ...lis(K, p + 40) }, ne = a[p + 62], de = a[p + 63]; f.etapes = n * 64 + (de + ne) * 16 <= a.length ? Array.from({ length: ne }, (_, j) => lis([...POSE, 'tenue', 'passage', 'effet'], n * 64 + (de + j) * 16)) : []; return f; });
+    return Array.from({ length: n }, (_, i) => { const p = i * 64, f = { code: t(p, 16), nom: t(p + 16, 24), ...lis(K, p + 40) }, ne = a[p + 62], de = a[p + 63]; f.etapes = n * 64 + (de + ne) * 16 <= a.length ? Array.from({ length: ne }, (_, j) => lis([...POSE, ...Object.keys(TEMPS)], n * 64 + (de + j) * 16)) : []; return f; });
   }
   const nomCarte = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^mokto-/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20).replace(/-+$/, '');
   function paquet(liste, cfg, customs = []) {
@@ -230,13 +275,13 @@ const Mokto = (() => {
     a[136] = hs.length; a[137] = al2.length; dv.setUint32(140, oh, true); dv.setUint32(144, oa, true); a[138] = ets.length; dv.setUint32(148, oe, true); let ne = 0;
     dv.setUint32(152, fin, true); texte(cfg.code || '', 156, 15); dv.setUint32(172, crypto.getRandomValues(new Uint32Array(1))[0], true);      // taille, code de l'envoi par wifi, nombre au hasard qui distingue chaque envoi
     hs.forEach((h, i) => { const o = oh + i * 64; texte(h.code, o, 15); texte(h.nom, o + 16, 23); a.set([h.num, h.base, h.drapeaux, h.forme, h.haut, h.bas, h.incl & 255, h.sourire & 255, h.ouvert, h.large, h.pupille, h.oeil & 255, h.rx & 255, h.ry & 255, h.regard, h.clin, h.vitesse, h.souffle, h.souffleV, h.duree, h.alea, h.poids, h.etapes?.length ?? 0, ne], o + 40); ne += h.etapes?.length ?? 0; });
-    ets.forEach((e, i) => a.set([...POSE, 'tenue', 'passage', 'effet'].map(k => e[k] & 255), oe + i * 16));
+    ets.forEach((e, i) => a.set([...POSE, ...Object.keys(TEMPS)].map(k => e[k] & 255), oe + i * 16));
     al2.forEach(([de, vers], i) => { texte(de, oa + i * 32, 15); texte(vers, oa + i * 32 + 16, 15); });
     blocs.forEach(({ v, f, d }, i) => {
       const o = debuts[i], w = (p, h) => dv.setUint32(p, coul(h), true); dv.setUint32(256 + i * 4, o, true);
       texte(v.nom, o, 31); v.pal.forEach((c, j) => w(o + 32 + j * 4, c)); a[o + 160] = v.yeux.length; a[o + 161] = v.grain ?? 1;
       v.yeux.forEach((e, j) => { const p = o + 164 + j * 24; a.set([e.x, e.y, e.rx, e.ry, e.cote & 255, e.ri, e.fente, e.lueur], p); ['blanc', 'iris', 'paup', 'trt'].forEach((c, q) => w(p + 8 + q * 4, e[c])); });
-      const m = v.bouche, p = o + 260; if (m) { a.set([m.x, m.y, m.w, m.style, 1, m.lueur], p); ['trt', 'dedans', 'dent', 'langue'].forEach((c, q) => w(p + 8 + q * 4, m[c])); }
+      const m = v.bouche, p = o + 260; if (m) { a.set([m.x, m.y, m.w, m.style, m.dents ?? 1, m.lueur, m.ep ?? 0, m.haut ?? 0], p); ['trt', 'dedans', 'dent', 'langue'].forEach((c, q) => w(p + 8 + q * 4, m[c])); }
       const df = 320, dd = al(320 + f.length); dv.setUint32(o + 284, df, true); dv.setUint32(o + 288, dd, true); a.set(f, o + df); a.set(d, o + dd);
     });
     return a;

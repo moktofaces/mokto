@@ -35,6 +35,8 @@ Une humeur peut avoir de 2 à 6 `etapes`, jouées en boucle. Chaque étape a sa 
 | `effet` | façon d'arriver à l'étape : 0 doux, 1 d'un coup, 2 rebond, 3 tremblement |
 | `passage` | durée pour y arriver, en dixièmes de seconde |
 | `tenue` | temps passé dessus, en dixièmes de seconde |
+| `bx`, `coin` | bouche déplacée de côté, puis tordue en coin (-100 à 100, négatif à gauche) |
+| `tire` | langue tirée, de 0 à 100 ; sans effet sur les charbons et les barres LED |
 
 La première étape est toujours la même que la pose de la fiche : un firmware d'avant les animations montre donc une pose fixe. Dans la carte, les étapes sont rangées après les alias (`Etape`, 16 octets, 250 au maximum pour toutes les humeurs). Le calcul est dans `jouer`, identique dans `moteur.js` et `moteur.h`. La carte donne ses fiches et leurs étapes à l'adresse `/humeurs`.
 
