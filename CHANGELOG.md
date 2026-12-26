@@ -1,5 +1,9 @@
 # Ce qui change
 
+## À venir
+
+- Chaque version a sa page sur GitHub (« Releases »), créée toute seule après la mise en ligne : les changements et le programme des quatre puces à télécharger.
+
 ## 0.5.1, 26 décembre 2026
 
 - Le deuxième QR code (« 2. Ouvrir ») se lit mieux : cases plus grosses, repères vert très foncé au lieu de bleu-vert. Firmware à reflasher.

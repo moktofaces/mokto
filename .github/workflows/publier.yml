@@ -37,3 +37,11 @@ jobs:
         run: |
           sleep 60
           for p in / /app.js /api/galerie; do curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -o /dev/null "https://moktofaces.com$p"; done
+  # La page de la version sur GitHub, seulement si le site est bien en ligne.
+  release:
+    needs: publier
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      etiquette: ${{ github.ref_name }}
