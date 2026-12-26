@@ -10,6 +10,7 @@
 - Les visages signalés passent en premier dans la modération, et un visage signalé redevenu privé n'y apparaît plus.
 - Éditeur de visage, onglet Bouche : six nouveaux styles (chat, bec, moustache, langue tirée, zigzag, petite ronde) et des réglages d'épaisseur, de hauteur et de taille des dents. Ils s'animent avec les humeurs, sur le site comme sur la carte. Firmware à reflasher : un ancien programme montre des charbons à la place des nouveaux styles. Les visages existants ne changent pas.
 - Humeurs animées : à chaque étape, la bouche peut aussi se déplacer de côté, se tordre en coin et tirer la langue. Nouveaux modèles « Seulement la bouche » : parler, mâcher, tirer la langue, sourire en coin, bisou, grelotter. Firmware à reflasher : un ancien programme joue l'animation sans ces trois mouvements.
+- Bouton « Partager » : une icône, et sur ordinateur il affiche « Lien copié ». Les messages du site passent maintenant devant une fenêtre ouverte : ils restaient cachés derrière la fiche.
 - Ma sélection : panneau « En direct ». La carte branchée en USB montre son visage, son humeur, sa vitesse et sa mémoire, et se commande depuis le site (visage, humeur, rotation). Il se met en pause pendant un envoi, puis reprend.
 - Le lien GitHub quitte le haut de page. Il reste dans le bloc « Mokto est open source » de l'accueil et en bas de page.
 

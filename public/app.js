@@ -4,7 +4,7 @@ const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement
 const lire = (k, d) => { try { return JSON.parse(localStorage.getItem('mokto.' + k) ?? localStorage.getItem('frim.' + k)) ?? d; } catch { return d; } };
 const ecrire = (k, v) => { let ok = true; try { localStorage.setItem('mokto.' + k, JSON.stringify(v)); } catch { ok = false; } if (k === 'cfg' || k === 'carte3' || k === 'hcarte') synchro(); return ok; };
 const cle = d => d.nom + '|' + d.auteur + '|' + d.fond.length + d.fond.slice(0, 900) + d.devant.slice(0, 300) + JSON.stringify([d.pal, d.yeux, d.bouche, d.coque, d.grain ?? 1]);
-let tm; const dire = s => { $('msg').textContent = s; $('msg').hidden = false; clearTimeout(tm); tm = setTimeout(() => $('msg').hidden = true, 5000); };
+let tm; const dire = s => { const m = $('msg'); m.textContent = s; m.hidden = false; m.hidePopover?.(); m.showPopover?.(); clearTimeout(tm); tm = setTimeout(() => { m.hidden = true; m.hidePopover?.(); }, 5000); };      // popover : passe devant une fenetre ouverte (la fiche)
 const choix = (boite, noms, sel, f) => (typeof boite === 'string' ? $(boite) : boite).replaceChildren(...noms.map((n, i) => { const b = el('button', { textContent: n, onclick: () => f(i) }); b.setAttribute('aria-pressed', i === sel); return b; }));
 
 // ---------- pictos : un dessin, et son nom pour les lecteurs d'ecran et au survol ----------
@@ -59,8 +59,10 @@ const adresseDe = d => heberge ? null : d.id ? d.info?.statut === 'public' && d.
 const partager = d => tenter(async () => {
   const url = adresseDe(d); if (!url) return;
   if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: d.nom + ', par ' + d.auteur, url }); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }      // telephone : la fenetre de partage habituelle
-  await navigator.clipboard.writeText(url); dire('Lien copié. Colle-le où tu veux.');
+  try { await navigator.clipboard.writeText(url); } catch { prompt('Copie ce lien :', url); return; }      // presse-papier refuse par le navigateur
+  const b = $('partage'); b.classList.add('ok'); b.querySelector('span').textContent = 'Lien copié'; clearTimeout(tpart); tpart = setTimeout(finPartage, 2500); dire('Lien copié. Colle-le où tu veux.');
 });
+let tpart; const finPartage = () => { $('partage').classList.remove('ok'); $('partage').querySelector('span').textContent = 'Partager'; };
 $('partage').onclick = () => partager(courant);
 let lienVu = null; { const m = /^\/v\/(.+)$/.exec(location.pathname); if (m) { try { lienVu = decodeURIComponent(m[1]); } catch { lienVu = ' '; } history.replaceState(null, '', '/' + location.hash); } }
 const ouvrirLien = () => tenter(async () => {
@@ -72,7 +74,7 @@ function montrer(d, ouvrir) {
   vueH = null; $('z-hum').hidden = false; $('modif').textContent = 'Partir de ce visage'; $('aut').hidden = false;
   courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur;
   const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
-  $('partage').hidden = !adresseDe(d); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
+  $('partage').hidden = !adresseDe(d); finPartage(); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
 }
 // ---- la galerie des yeux : les modeles de base et les tiens, sur fond noir ; on voit les visages qui les ont, ou on les pose sur son visage ----
 function grilleYeux(m) {
