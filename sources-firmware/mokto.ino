@@ -39,6 +39,7 @@ const Pack *pack = nullptr;
 uint32_t taillePack = 0;
 #define VISAGE(i) (*(const Visage *)((const uint8_t *)pack + pack->debut[i]))
 int actuel = 0;
+uint32_t cercles[24] = {};                   // cerclage de chaque visage. 0 : plein ecran ; sinon la couleur, + 0x1000000
 bool autoHumeur = true;
 uint32_t prochHumeur = 8000;
 uint32_t images = 0, debutMesure = 0, dureeRendu = 0; float ips = 0, msImage = 0;   // vitesse, visible dans /etat
@@ -178,7 +179,7 @@ int affiche = -1;                            // dernier visage envoye
 void afficher(const Visage &v, int numero) { // par bandes de 8 lignes, juste la largeur qui a pu changer
   static uint32_t l[N]; alignas(4) static uint16_t tampons[2][N * 8]; static int t = 0;      // l'ecran recoit un tampon pendant que l'autre se remplit
   static Moteur::Rect avant[5]; static int nbAvant = 0;
-  moteur.preparer(v);
+  moteur.cercle = cercles[numero]; moteur.preparer(v);
   tft.startWrite();
   for (int y0 = 0; y0 < N; y0 += 8) {
     int x0 = N, x1 = 0;
@@ -200,8 +201,8 @@ const char PAGE[] PROGMEM = R"html(<!DOCTYPE html><html lang="fr"><meta charset=
 <style>body{margin:0;padding:20px;background:#ffcf33;color:#1d1233;font:17px system-ui}main{max-width:720px;margin:auto}#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
 button,input{font:inherit;border:0;background:#fff8;color:inherit;border-radius:14px;padding:10px;min-height:44px}button.on{background:#1d1233;color:#fff}
 canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6px;background:#0002}#g canvas{max-width:120px}#grand{max-width:min(240px,60vw);margin-bottom:18px;box-shadow:0 0 0 8px #1d1233}
-.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ve{font-size:14px}</style>
-<main><h1 id="n">Mokto</h1><div id="v" class="l"></div><canvas id="grand"></canvas><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button></div><div id="h" class="l"></div><div id="g"></div>
+.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ve{font-size:14px}#cs button,#cs label{box-sizing:border-box;width:44px;height:44px;padding:0;border-radius:50%;border:3px solid #fff8;cursor:pointer}#cs label{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#cs input{opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}#cs label:focus-within{outline:2px solid}#cs .on{border-color:#1d1233}</style>
+<main><h1 id="n">Mokto</h1><div id="v" class="l"></div><canvas id="grand"></canvas><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button><button id="c">Cerclage</button><span id="cs" class="l" style="margin:0"></span></div><div id="h" class="l"></div><div id="g"></div>
 <form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><p id="m"></p><p id="ve"></p></main>
 <script src="/moteur.js?)html" VERSION R"html("></script><script>
 const $=i=>document.getElementById(i),dit=t=>$('m').textContent=t,pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -213,11 +214,14 @@ function dessine(n){e=n;const d=(e.rotation-quarts)&3;quarts+=d==3?-1:d;$('grand
 $('h').replaceChildren(...[...e.humeurs,{code:'auto',nom:'Auto'}].map(m=>{const b=document.createElement('button');b.textContent=m.nom;b.className=m.code==(e.auto?'auto':e.humeur)?'on':'';b.onclick=()=>go('h='+m.code);return b}));
 if(!petits.length)$('g').replaceChildren(...e.visages.map((n,i)=>{const b=document.createElement('button'),c=document.createElement('canvas');petits[i]=new Mokto.Acteur(c);b.append(c,n);b.onclick=()=>go('v='+i);return b}));
 [...$('g').children].forEach((b,i)=>b.className=i==e.visage?'on':'');
-if(dessins[e.visage]&&montre!=e.visage){montre=e.visage;grand.charger(dessins[montre])}grand.humeur=fiche(e.humeur)}
+if(dessins[e.visage]&&montre!=e.visage){montre=e.visage;grand.charger(dessins[montre]);pastilles='?'}grand.humeur=fiche(e.humeur);[...petits,grand].forEach((a,i)=>{const c=e.cercles[a==grand?e.visage:i];if((a.cercle||'')!=c){a.cercle=c;a.tout=true}});cerclage()}
+let pastilles='?';function cerclage(){const c=e.cercles[e.visage],k=e.visage+c;if(k==pastilles)return;pastilles=k;$('c').textContent=c?'Plein écran':'Cerclage';const l=c?dessins[e.visage]?.cercles||[]:[],p=l.map((h,i)=>{const b=document.createElement('button');b.style.background=h;b.className=h==c?'on':'';b.ariaLabel=i?'Autre couleur du personnage':'Couleur du personnage';b.onclick=()=>go('c='+(i?h.slice(1):'auto'));return b});
+if(c){const i=document.createElement('input'),b=document.createElement('label');b.append(i);i.type='color';i.value=c;b.className=l.includes(c)?'':'on';i.ariaLabel=b.title='Choisir une autre couleur';i.onchange=()=>go('c='+i.value.slice(1));p.push(b)}$('cs').replaceChildren(...p)}
 async function charge(){const l=e.visages.map((_,i)=>i).sort((a,b)=>(b==e.visage)-(a==e.visage));
 for(const i of l){for(let k=0;k<3&&!dessins[i];k++)try{const r=await fetch('/dessin?v='+i+'&c='+e.dessins);if(!r.ok)throw 0;dessins[i]=Mokto.deballer(await r.arrayBuffer());petits[i].charger(dessins[i]);petits[i].humeur=1;petits[i].t=performance.now();petits[i].pc+=petits[i].t;dessine(e)}catch{await pause(500)}await pause(120)}}
 let der=0;const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function anime(t){if(t-der>(calme?1000:40)){der=t;for(const a of[grand,...petits])if(a&&a.v){const r=a.cv.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)calme?a.figer(a.humeur):a.animer(t)}}requestAnimationFrame(anime)}requestAnimationFrame(anime);
+$('c').onclick=()=>go('c='+(e.cercles[e.visage]?0:'auto'));
 $('t').onclick=()=>lis('/set?r='+(e.rotation+1)%4).then(n=>{if(!calme)$('grand').style.transition='transform .3s';dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
 $('r').onsubmit=async v=>{v.preventDefault();const n=Mokto.nomCarte($('nom').value);if(!n)return dit('Utilise des lettres ou des chiffres.');if(n==e.nom)return dit('Il a déjà ce nom.');
 try{await lis('/set?nom='+n)}catch(x){return dit('Raté : '+x.message)}arret=1;const wifi=e.ip=='192.168.4.1';dit('Il redémarre…');await pause(5000);
@@ -319,12 +323,28 @@ void lireRotation() {
 }
 void tourner(int r) { r &= 3; if (r == rotation) return; rotation = r; visite = true; prefs.putUChar("rotation", r); tft.setRotation(r); affiche = -1; }
 
+// Le cerclage : un anneau de couleur au bord de l'ecran, choisi pour chaque visage depuis la page. Garde sous le nom du visage : il survit a un nouvel envoi.
+static const uint32_t CERCLE_AUTO = 0x2000000;
+void cleCercle(int v, char *k) { char n[32] = ""; strncpy(n, VISAGE(v).nom, 31); snprintf(k, 12, "c%08x", (unsigned)esp_rom_crc32_le(0, (const uint8_t *)n, strlen(n))); }
+void lireCercle(int v) {
+  char k[12]; cleCercle(v, k); const uint32_t c = prefs.isKey(k) ? prefs.getUInt(k, 0) : 0, a = VISAGE(v).cercle[0];
+  cercles[v] = c == CERCLE_AUTO ? (a >> 24 ? a : 0x1FFFFFF) : c;      // automatique : la couleur du personnage ; blanc si le site ne l'a pas donnee
+}
+bool choisirCercle(const char *t) {          // "0" : plein ecran, "auto", ou une couleur "1f3c8c", pour le visage affiche
+  char k[12]; cleCercle(actuel, k); uint32_t c = 0;
+  if (!strcmp(t, "auto")) c = CERCLE_AUTO; else if (strlen(t) == 6 && strspn(t, "0123456789abcdefABCDEF") == 6) c = 0x1000000 | strtoul(t, nullptr, 16); else if (strcmp(t, "0")) return false;
+  if (c) prefs.putUInt(k, c); else if (prefs.isKey(k)) prefs.remove(k);
+  for (int i = 0; i < pack->nb; i++) lireCercle(i); affiche = -1; visite = true; return true;
+}
+
 String etat() {
   String s = String("{\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"rotation\":" + String(rotation) + ",\"visages\":[";
   for (int i = 0; i < pack->nb; i++) {
     if (i) s += ',';
     texteJson(s, VISAGE(i).nom, 31);
   }
+  s += "],\"cercles\":[";                    // "" : plein ecran
+  for (int i = 0; i < pack->nb; i++) { char h[12] = "\"\""; if (cercles[i]) snprintf(h, sizeof h, "\"#%06x\"", (unsigned)(cercles[i] & 0xFFFFFF)); if (i) s += ','; s += h; }
   s += "],\"humeurs\":[";
   for (int i = 0; i < moteur.nbFiches; i++) {
     const Humeur &h = moteur.fiches[i];
@@ -342,7 +362,7 @@ void choisirHumeur(int hu) {                 // -1 : automatique
   const char *c = autoHumeur ? "auto" : moteur.fiche().code; if (prefs.getString("humeur", "auto") != c) prefs.putString("humeur", c);
 }
 
-void regler() {                              // /set?v=2&h=content, h=1, h=k7x2p9 ou h=auto ; sinon=content : a la place, si h est inconnue
+void regler() {                              // /set?v=2&h=content, c=auto, h=1, h=k7x2p9 ou h=auto ; sinon=content : a la place, si h est inconnue
   int hu = -1; const bool automatique = web.arg("h") == "auto";
   if (web.hasArg("h") && !automatique) {
     hu = trouverHumeur(web.arg("h").c_str()); if (hu < 0 && web.hasArg("sinon")) hu = trouverHumeur(web.arg("sinon").c_str());
@@ -351,6 +371,7 @@ void regler() {                              // /set?v=2&h=content, h=1, h=k7x2p
   if (web.hasArg("v")) choisirVisage(web.arg("v").toInt());
   if (web.hasArg("h")) choisirHumeur(hu);
   if (web.hasArg("r")) { const String r = web.arg("r"); if (r.length() != 1 || r[0] < '0' || r[0] > '3') { json(400, "{\"erreur\":\"rotation : 0 a 3\"}"); return; } tourner(r[0] - '0'); }
+  if (web.hasArg("c") && !choisirCercle(web.arg("c").c_str())) { json(400, "{\"erreur\":\"cercle : 0, auto ou une couleur\"}"); return; }
   if (web.hasArg("nom")) {
     char n[24]; nettoyerNom(web.arg("nom").c_str(), n);
     if (!n[0]) { json(400, "{\"erreur\":\"nom vide\"}"); return; }
@@ -383,6 +404,7 @@ void commandeUsb(char *l) {
     else { const int n = *a ? atoi(a) : 1000; periodeUsb = n ? constrain(n, 200, 60000) : 0; images = dureeRendu = renduMax = 0; debutMesure = millis(); }
   } else if (!strcmp(l, "visage")) { if (nombre && atoi(a) < pack->nb) choisirVisage(atoi(a)); else erreur = "visage inconnu"; }
   else if (!strcmp(l, "rotation")) { if (nombre && atoi(a) < 4) tourner(atoi(a)); else erreur = "rotation : 0 a 3"; }
+  else if (!strcmp(l, "cercle")) { if (!choisirCercle(a)) erreur = "cercle : 0, auto ou une couleur (1f3c8c)"; }
   else if (!strcmp(l, "humeur")) { const bool automatique = !strcmp(a, "auto"); const int h = automatique ? -1 : *a ? trouverHumeur(a) : -1; if (automatique || h >= 0) choisirHumeur(h); else erreur = "humeur inconnue"; }
   else erreur = "commande inconnue";
   String s = "{\"type\":\""; s += erreur ? "erreur" : "ok"; s += "\",\"commande\":"; texteJson(s, l, 20);
@@ -501,7 +523,7 @@ void envoyerImage() {                        // vignette en BMP
   web.client().write(e, 66);
   static Moteur pose; static uint32_t l[N]; static uint16_t s[P * 8];      // un second moteur, pour ne pas toucher a l'animation
   const float q[8] = { .05f, .1f, 0, 8, 6, 1, .55f, 0 };
-  memcpy(pose.p, q, sizeof q); pose.humeur = CONTENT; pose.preparer(VISAGE(v));
+  memcpy(pose.p, q, sizeof q); pose.humeur = CONTENT; pose.cercle = cercles[v]; pose.preparer(VISAGE(v));
   for (int y = 0, n = 0; y < P; y++) {
     pose.ligne(VISAGE(v), y * 2, 0, N, l);
     for (int x = 0; x < P; x++) s[n++] = __builtin_bswap16(c565(l[x * 2], x, y));
@@ -523,6 +545,7 @@ void setup() {
   choisirNom();
   uint32_t bout = pack->humeurs && pack->humeurs < taillePack ? pack->humeurs : taillePack; empreinte = esp_rom_crc32_le(0, (const uint8_t *)pack, bout);
   logo(); ecrire(nom, 208); delay(1200);
+  for (int i = 0; i < pack->nb; i++) lireCercle(i);
   actuel = prefs.getInt("visage", 0); if (actuel < 0 || actuel >= pack->nb) actuel = 0;
   String hu = prefs.getString("humeur", "auto"); int nh = trouverHumeur(hu.c_str()); if (hu != "auto" && nh >= 0) { autoHumeur = false; moteur.humeur = nh; }
 

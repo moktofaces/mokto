@@ -60,15 +60,19 @@
     const yc = [], classiques = v.yeux.filter(o => { const M = o.calques ? decoder(o.calques) : o.modele && modele(o.modele, v.pal[0], o.cote); if (M) yc.push({ o, M }); return !M; });
     this.yc = yc; charger0.call(this, yc.length ? { ...v, yeux: classiques } : v);
   };
+  // cercle : "#rrggbb", l'anneau de couleur au bord de l'ecran, le meme que ligneCercle dans moteur.h
   A.dessiner = function () {
-    dessiner0.call(this);
+    dessiner0.call(this); yeuxCalques.call(this);
+    if (this.cercle) { const x = this.x; x.strokeStyle = this.cercle; x.lineWidth = 16; x.beginPath(); x.arc(120, 120, 120, 0, 7); x.stroke(); }
+  };
+  function yeuxCalques() {
     if (!this.yc?.length || !this.v) return;
     const p = this.p, ec = this.ec ??= new Calques.Ecran(this.cv);
     const e = { haut: p[0], bas: p[1], incl: p[2], sourire: p[3] / 10, ouvert: p[4] / 20, large: p[5], pupille: p[6], oeil: p[7], gx: this.gx, gy: this.gy, clin: this.clin, t: this.t };
     ec.commencer(null, { px: this.im.data, masque: this.v.devant });
     for (const { o, M } of this.yc) ec.oeil(M, { cx: o.x * 2, cy: o.y * 2, s: Math.min(o.rx * 2 / M.boite.rx, o.ry * 2 / M.boite.ry), cote: o.cote }, e);
     ec.finir();
-  };
+  }
 
   // des reglages au hasard, pour le bouton du meme nom
   function hasard(params) {

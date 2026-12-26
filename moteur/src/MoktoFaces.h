@@ -13,7 +13,7 @@ static const int N = 240;
 #pragma pack(push, 1)
 struct Oeil   { uint8_t x, y, rx, ry; int8_t cote; uint8_t ri, fente, lueur; uint32_t blanc, iris, paup, trt; };   // 24 octets, unites de 2 pixels
 struct Bouche { uint8_t x, y, w, style, actif, lueur, ep, haut; uint32_t trt, dedans, dent, langue; };             // 24 octets ; actif : 0 sans bouche, 1 oui, 50 a 200 oui et taille des dents en % ; ep, haut : epaisseur et hauteur en %, 0 = 100
-struct Visage { char nom[32]; uint32_t pal[32]; uint8_t nbYeux, grain, res0[2]; Oeil yeux[4]; Bouche bouche; uint32_t fond, devant, calques[4], res1[3]; };  // 320 octets ; calques : position des yeux en calques (YeuxC), 0 = oeil classique ; grain : taille des pixels des yeux et de la bouche, 1, 2, 4 ou 8
+struct Visage { char nom[32]; uint32_t pal[32]; uint8_t nbYeux, grain, res0[2]; Oeil yeux[4]; Bouche bouche; uint32_t fond, devant, calques[4], cercle[2], res1; };  // 320 octets ; cercle : couleurs du cerclage, celle du personnage puis une autre, + 0x1000000 si elles sont donnees ; calques : position des yeux en calques (YeuxC), 0 = oeil classique ; grain : taille des pixels des yeux et de la bouche, 1, 2, 4 ou 8
 struct Humeur {                              // une humeur est une fiche de reglages, officielle ou custom : 64 octets
   char code[16], nom[24];                    // code : "content" ou "k7x2p9" ; nom affiche
   uint8_t num, base, drapeaux, forme;        // num : 255 = custom ; base : officielle de secours ; forme de pupille : 0 ronde, 1 coeur
@@ -127,6 +127,7 @@ struct Moteur {
   struct PO { int x, y, rx, ry, ax, ay, rm, ix, iy, ri, inv, rp, invp, fente, coeur, h0, sl, hk, b0, bk, vi, vp; bool seul, plein, nu; uint32_t blanc, iris, sombre, paup, trt; } o[4];
   struct PB { int style, x, y0, y1, xa, xb, pas, n, r; int16_t haut[N], bas[N], dh[N], db[N], lg[N], oh[N], ob[N], lh[N], lb[N], lc[N]; int16_t hy[9], hh[9], hx[9]; uint32_t trt, dedans, dent, langue, rose; float fx; int fx16; bool tire; } b;
   int hp = 0, hc = 0;                        // humeurs de base, d'avant et du moment : couleur des lumieres pleines
+  uint32_t cercle = 0;                       // cerclage de couleur au bord de l'ecran, + 0x1000000 ; 0 = plein ecran
   int nb = 0, nbC = 0; bool enCalques[4] = {}; bool aBouche = false; const Bouche *bFaite = nullptr; float bP[6]; uint8_t bD = 0;      // bouche deja calculee, et avec quels reglages
   int g = 0, bord = 34, trait = 36; int16_t cx[N];      // taille des pixels, et centre de chacun en 1/16 : yeux et bouche sont calcules au centre
   int X0 = 0, Y0 = 0, X1 = N, Y1 = N;        // zone animee
@@ -572,6 +573,13 @@ struct Moteur {
     }
   }
 
+  void ligneCercle(int y, int x0, int x1, uint32_t *s) const {      // un anneau de 8 pixels, lisse a l'interieur ; du bord vers le centre, on s'arrete des qu'il est fini
+    const int R = 112, dy = 2 * y + 1 - N; const uint32_t k = cercle & 0xFFFFFF;      // en demi-pixels
+    auto part = [&](int x) { const int dx = 2 * x + 1 - N; return borne((dx * dx + dy * dy - 4 * R * R) * 32 / R + 128); };
+    int a = x0, b = x1 - 1, c;
+    for (; a < x1 && a < N / 2 && (c = part(a)); a++) s[a - x0] = mel(s[a - x0], k, c);
+    for (; b >= a && b >= N / 2 && (c = part(b)); b--) s[b - x0] = mel(s[b - x0], k, c);
+  }
   static void derouler(const uint8_t *calque, int y, uint8_t *l) {        // 3 bits de longueur, 5 bits de couleur
     const uint8_t *c = calque + N * 2 + (calque[y * 2] | calque[y * 2 + 1] << 8);
     for (int x = 0; x < N;) { int n = (*c >> 5) + 1, k = *c++ & 31; while (n-- && x < N) l[x++] = k; }
@@ -583,6 +591,7 @@ struct Moteur {
     for (int i = 0; i < nb; i++) if (!enCalques[i]) ligneOeil(o[i], y, x0, x1, d, s);
     if (aBouche && y >= b.y0 && y < b.y1) ligneBouche(y, x0, x1, d, s);
     if (nbC) for (int i = 0; i < nb; i++) if (enCalques[i]) ligneCalques(i, y, x0, x1, d, s);      // par-dessus la bouche, comme sur le site
+    if (cercle) ligneCercle(y, x0, x1, s);
   }
 
   static float limite(float v) { return v < -1 ? -1 : v > 1 ? 1 : v; }

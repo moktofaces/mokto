@@ -1199,7 +1199,8 @@ function majDirect(tout) {
   $('d-rot').hidden = e.rotation == null; const r = ((e.rotation ?? 0) + 1) % 4; agir($('d-rot'), 'rotation ' + r, () => ({ rotation: r }));
   const q = (e.rotation ?? 0) - dQuarts & 3; dQuarts += q === 3 ? -1 : q; $('d-cv').style.transform = 'rotate(' + dQuarts * 90 + 'deg)';
   const nom = e.visages[e.visage], v = [...carte, ...mes, ...(base ?? [])].find(x => x.nom === nom); $('d-cv').hidden = !v;      // la carte ne dit que les noms : le dessin vient du site
-  if (v) { const a = d.vu === v ? acteurs.get($('d-cv')) : animer($('d-cv'), v); d.vu = v; const f = hcarte.find(h => h.code === e.humeur) ?? F.trouver(e.humeur) ?? F.HUMEURS[0]; if (a.humeur !== f) { a.humeur = f; a.jouee = null; if (calme) a.figer(f); } }
+  if (v) { const a = d.vu === v ? acteurs.get($('d-cv')) : animer($('d-cv'), v); d.vu = v; const f = hcarte.find(h => h.code === e.humeur) ?? F.trouver(e.humeur) ?? F.HUMEURS[0]; if (a.humeur !== f) { a.humeur = f; a.jouee = null; if (calme) a.figer(f); }
+    const c = e.cercles?.[e.visage] ?? ''; if ((a.cercle ?? '') !== c) { a.cercle = c; a.tout = true; if (calme) a.figer(f); } }
 }
 $('d-bouton').onclick = async () => {
   if (direct) { fermerDirect(); return; } if (occupe) return dire('Un envoi est en cours.');

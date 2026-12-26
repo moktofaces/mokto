@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Cerclage : depuis la page du Mokto, avec le téléphone, un anneau de couleur au bord de l'écran, réglé pour chaque visage. Il prend la couleur du personnage (blanc pour EVE, bleu pour Cyclope), une deuxième couleur, ou celle qu'on veut. Sans rien toucher, le visage reste en plein écran.
 - La carte dessine enfin les mêmes yeux que le site : Réaliste, Robot, Mécanique, Pixel, Chat et les yeux dessinés au crayon. EVE n'a plus un écran presque noir ; Bender, Grogu et Cyclope retrouvent aussi leurs yeux, comme la page du Mokto et le fichier Arduino. **Il faut refaire un envoi complet** (« Envoyer sur ma carte ») : l'envoi rapide ne change que les visages, et un ancien programme garde l'œil classique.
 - Chaque version a sa page sur GitHub (« Releases »), créée toute seule après la mise en ligne : les changements et le programme des quatre puces à télécharger.
 
