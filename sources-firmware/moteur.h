@@ -13,7 +13,7 @@ static const int N = 240;
 #pragma pack(push, 1)
 struct Oeil   { uint8_t x, y, rx, ry; int8_t cote; uint8_t ri, fente, lueur; uint32_t blanc, iris, paup, trt; };   // 24 octets, unites de 2 pixels
 struct Bouche { uint8_t x, y, w, style, actif, lueur, ep, haut; uint32_t trt, dedans, dent, langue; };             // 24 octets ; actif : 0 sans bouche, 1 oui, 50 a 200 oui et taille des dents en % ; ep, haut : epaisseur et hauteur en %, 0 = 100
-struct Visage { char nom[32]; uint32_t pal[32]; uint8_t nbYeux, grain, res0[2]; Oeil yeux[4]; Bouche bouche; uint32_t fond, devant, res1[7]; };  // 320 octets ; grain : taille des pixels des yeux et de la bouche, 1, 2, 4 ou 8
+struct Visage { char nom[32]; uint32_t pal[32]; uint8_t nbYeux, grain, res0[2]; Oeil yeux[4]; Bouche bouche; uint32_t fond, devant, calques[4], res1[3]; };  // 320 octets ; calques : position des yeux en calques (YeuxC), 0 = oeil classique ; grain : taille des pixels des yeux et de la bouche, 1, 2, 4 ou 8
 struct Humeur {                              // une humeur est une fiche de reglages, officielle ou custom : 64 octets
   char code[16], nom[24];                    // code : "content" ou "k7x2p9" ; nom affiche
   uint8_t num, base, drapeaux, forme;        // num : 255 = custom ; base : officielle de secours ; forme de pupille : 0 ronde, 1 coeur
@@ -55,6 +55,68 @@ static inline int borne(int v) { return v < 0 ? 0 : v > 256 ? 256 : v; }
 static inline int couv(int d) { return borne(d * 16 + 128); }      // distance en 1/16 de pixel -> opacite
 static inline int disque(int n, int m) { return n <= -8 * m ? 0 : n >= 8 * m ? 256 : couv(n / m); }      // couv(n / m), ne divise que sur le bord
 
+// ---- yeux en calques : le meme rendu que public/yeux/calques.js, en entiers, a quelques niveaux de couleur pres sur les bords ----
+// Le bloc est ecrit par public/yeux/carte.js, juste apres le visage. Il est lu tel quel dans la flash.
+#pragma pack(push, 1)
+struct YeuxC { uint8_t version, nb; int8_t base, dernier; uint8_t ecrase, res[3]; float brx, bry, bsuit, ep, kh, kb, ki, courbe, maxi, pas; uint32_t coul, bord, taille; };      // 60 octets ; base, dernier : premier et dernier calque coupes par les paupieres ; couleur 0xFFFFFFFF = aucune
+struct CalqueC {                             // 88 octets
+  uint8_t forme, drapeaux; int8_t dans; uint8_t nbLiens; uint16_t n, h;      // n, h : nombre de points, ou cases en largeur et en hauteur
+  float x, y, rot, op, suit, pas, halo, etx, ety, a, b, c, ext, demi, ep; uint32_t coul, cont, deg, liens, donnees;
+};
+struct LienC { uint8_t si, alors, res[2]; float fois, autour; };      // 12 octets : propriete += fois * (variable - autour)
+#pragma pack(pop)
+static_assert(sizeof(YeuxC) == 60 && sizeof(CalqueC) == 88 && sizeof(LienC) == 12, "format");
+enum { C_ROND, C_RECT, C_ANNEAU, C_POLY, C_PIXELS };
+enum { C_PAUPIERE = 1, C_MIROIR = 2, C_LUEUR = 4, C_CONTOUR = 8, C_DEGRADE = 16, C_RADIAL = 32, C_LARGE = 64 };
+static const int MAXC = 16, MAXARETES = 256;      // calques par oeil, aretes de polygone par visage
+
+static inline const YeuxC *yeuxC(const Visage &v, int i) { const uint32_t o = v.calques[i]; const YeuxC *c = (const YeuxC *)((const uint8_t *)&v + o); return o && c->version == 1 ? c : nullptr; }
+// les blocs d'un visage sont-ils entiers ? reste : octets lisibles depuis le debut du visage
+static inline bool calquesValides(const Visage &v, uint32_t reste) {
+  uint32_t aretes = 0;
+  for (int i = 0; i < 4; i++) {
+    const uint32_t o = v.calques[i]; if (!o) continue;
+    if (o & 3 || o < sizeof(Visage) || o > reste || reste - o < sizeof(YeuxC)) return false;
+    const YeuxC &y = *(const YeuxC *)((const uint8_t *)&v + o); if (y.version != 1) continue;      // un format plus recent : l'oeil classique
+    const uint32_t T = y.taille; if (T > reste - o || !y.nb || y.nb > MAXC || T < sizeof(YeuxC) + y.nb * sizeof(CalqueC) || y.base >= y.nb || y.dernier >= y.nb || !(y.brx >= 1 && y.bry >= 1)) return false;
+    const CalqueC *l = (const CalqueC *)(&y + 1);
+    for (int j = 0; j < y.nb; j++) {
+      const CalqueC &c = l[j]; if (c.forme > C_PIXELS || c.dans >= j || c.dans < -1 || c.liens & 3 || c.liens > T || T - c.liens < c.nbLiens * sizeof(LienC)) return false;
+      const LienC *k = (const LienC *)((const uint8_t *)&y + c.liens); for (int m = 0; m < c.nbLiens; m++) if (k[m].si > 14 || k[m].alors > 6) return false;
+      if (c.forme < C_POLY) continue;
+      const uint32_t d = c.forme == C_POLY ? c.n * 8 : c.drapeaux & C_LARGE ? 1024 + (uint32_t)c.n * c.h : 64 + (uint32_t)(c.n + 1) / 2 * c.h;
+      if (c.donnees & 3 || c.donnees > T || T - c.donnees < d || c.n > 256 || c.h > 256 || !c.n) return false;
+      if (c.forme == C_POLY) aretes += c.n; else if (!(c.a > 0) || !c.h) return false;
+    }
+  }
+  return aretes <= MAXARETES;
+}
+
+struct Couches {                             // calcule une fois par image ; alloue au premier visage qui en a besoin
+  struct Arete { int32_t xa, ya, xb, yb, ua, wa, ub, wb, ex, ey, len; };      // ecran et repere du calque en 1/64 de pixel, direction en 1/16384
+  struct Calque {
+    uint8_t forme; int8_t dans; bool paupiere, garde, contour, degrade, radial, large; int x0, x1, y0, y1;      // garde : un autre calque a besoin de sa couverture
+    int32_t u0, ux, uy, w0, wx, wy;          // position dans le calque : u = u0 + x * ux + y * uy, en 1/65536 de pixel (ou de case)
+    int op, halo, ihalo, ep, a, b, c, dehors; uint32_t dedans2, dehors2, coul, cont, deg;
+    int kx, ky, mx, my, idemi, demi, marge; uint16_t arete, n, h; const uint32_t *pal; const uint8_t *g; int demiCase;
+  } q[4][MAXC];
+  struct Yeux { int nb, base, dernier, x0, x1, y0, y1, bord, pas, hmax, bmin; int32_t dy; float cy, sk, pasU, dyU; uint32_t coul, bordC; } o[4];
+  int16_t haut[4][N], bas[4][N];             // paupieres, une hauteur par colonne, en 1/32 de pixel depuis le centre de la boite
+  uint16_t cov[MAXC][N], ouv[N], plein[N]; Arete ar[MAXARETES]; int nbAr;
+};
+static inline Couches *couches() { static Couches *c = nullptr; if (!c && (c = (Couches *)calloc(1, sizeof(Couches)))) for (int i = 0; i < N; i++) c->plein[i] = 256; return c; }      // un seul pour tous les moteurs : prepare et lu dans la foulee
+static inline int couv6(int d) { return borne(d * 4 + 128); }      // distance en 1/64 de pixel -> opacite
+struct Racine {                              // racine entiere (n < 2^31), en partant de celle du pixel d'a cote : pas de division, sauf quand elle a beaucoup change
+  int r, ref = 0, inv = 0; Racine(int r0) : r(r0) {}
+  int de(uint32_t n) {
+    for (int i = 0; i < 24; i++) {
+      if (r < 1) r = 1; if (abs(r - ref) > ref >> 4) { ref = r; inv = r > 1 ? 0x80000000u / r : 0x7FFFFFFF; }
+      const int e = (int)((int64_t)(int32_t)(n - (uint32_t)r * r) * inv >> 32); if (e > r) { r *= 2; continue; } if (e < -(r >> 1)) { r >>= 1; continue; } r += e; if (e <= 24 && e >= -24) break;
+    }
+    return r;
+  }
+};
+
 struct Moteur {
   int humeur = NEUTRE, nbFiches = NB_HUMEURS; const Humeur *fiches = OFFICIELLES, *jouee = nullptr; const Etape *etapes = nullptr; int nbEtapes = 0; uint32_t debut = 0;      // humeur : position dans les fiches
   const Humeur &fiche() const { return fiches[humeur >= 0 && humeur < nbFiches ? humeur : 0]; }
@@ -65,7 +127,7 @@ struct Moteur {
   struct PO { int x, y, rx, ry, ax, ay, rm, ix, iy, ri, inv, rp, invp, fente, coeur, h0, sl, hk, b0, bk, vi, vp; bool seul, plein, nu; uint32_t blanc, iris, sombre, paup, trt; } o[4];
   struct PB { int style, x, y0, y1, xa, xb, pas, n, r; int16_t haut[N], bas[N], dh[N], db[N], lg[N], oh[N], ob[N], lh[N], lb[N], lc[N]; int16_t hy[9], hh[9], hx[9]; uint32_t trt, dedans, dent, langue, rose; float fx; int fx16; bool tire; } b;
   int hp = 0, hc = 0;                        // humeurs de base, d'avant et du moment : couleur des lumieres pleines
-  int nb = 0; bool aBouche = false; const Bouche *bFaite = nullptr; float bP[6]; uint8_t bD = 0;      // bouche deja calculee, et avec quels reglages
+  int nb = 0, nbC = 0; bool enCalques[4] = {}; bool aBouche = false; const Bouche *bFaite = nullptr; float bP[6]; uint8_t bD = 0;      // bouche deja calculee, et avec quels reglages
   int g = 0, bord = 34, trait = 36; int16_t cx[N];      // taille des pixels, et centre de chacun en 1/16 : yeux et bouche sont calcules au centre
   int X0 = 0, Y0 = 0, X1 = N, Y1 = N;        // zone animee
   struct Rect { int16_t x0, y0, x1, y1; } zones[5]; int nbZones = 0;      // la meme en detail : chaque oeil, puis la bouche
@@ -82,8 +144,9 @@ struct Moteur {
   void preparer(const Visage &v) {           // calculs faits une fois par image
     const Humeur &fi = fiche(); const int gr = v.grain == 2 || v.grain == 4 || v.grain == 8 ? v.grain : 1;
     if (g != gr) { g = gr; for (int i = 0; i < N; i++) cx[i] = (i - i % g) * 16 + g * 8; bord = g * 8 > 34 ? g * 8 : 34; trait = g * 12 > 36 ? g * 12 : 36; bFaite = nullptr; }
-    nb = v.nbYeux > 4 ? 4 : v.nbYeux; X0 = Y0 = N; X1 = Y1 = 0; nbZones = 0;
+    nb = v.nbYeux > 4 ? 4 : v.nbYeux; X0 = Y0 = N; X1 = Y1 = 0; nbZones = 0; nbC = 0;
     for (int i = 0; i < nb; i++) {
+      if ((enCalques[i] = preparerCalques(v, i))) continue;
       const Oeil &e = v.yeux[i]; PO &q = o[i]; q.nu = e.ri <= 1; float p0 = p[0], p1 = p[1]; if (q.nu) { p0 = p0 * 2.2f; if (p0 > 1) p0 = 1; p1 = p1 * 1.5f; if (p1 > .6f) p1 = .6f; }      // sans iris, le blanc seul porte l'expression : paupieres amplifiees
       float RX = e.rx * 32, RY = e.ry * 32, f = p0 + (p[7] * e.cote > 0 ? fabsf(p[7]) : 0); if (f < clin) f = clin; if (f > 1) f = 1;
       q.x = e.x * 32; q.y = e.y * 32; q.rx = RX; q.ry = RY; q.ax = 268435456.0f / (RX * RX); q.ay = 268435456.0f / (RY * RY); q.rm = RX < RY ? RX : RY;
@@ -274,6 +337,241 @@ struct Moteur {
     }
   }
 
+  // ---- yeux en calques ----
+  static int32_t fix(float v, float k) { v *= k; return v > 2.1e9f ? 2100000000 : v < -2.1e9f ? -2100000000 : (int32_t)floorf(v + .5f); }
+  static float unite(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  static uint32_t fonce(uint32_t k, float l) { return l >= 1 ? k : mix(0, k, ent(l * 256)); }
+
+  bool preparerCalques(const Visage &v, int j) {     // un oeil ; faux s'il est classique
+    const YeuxC *Y = yeuxC(v, j); if (!Y) return false; Couches *c = couches(); if (!c) return false;
+    if (!nbC) c->nbAr = 0;
+    const Oeil &e = v.yeux[j]; const CalqueC *L = (const CalqueC *)(Y + 1); Couches::Yeux &o = c->o[j];
+    const float s0 = e.rx * 2 / Y->brx, s1 = e.ry * 2 / Y->bry, s = s0 < s1 ? s0 : s1, cote = e.cote, mir = cote > 0 ? -1 : 1, cx = e.x * 2, cy = e.y * 2, T = (t % 3600000) * .001f;
+    float ferme = p[0] * Y->kh + (p[7] * cote > 0 ? fabsf(p[7]) : 0); if (!Y->ecrase && ferme < clin) ferme = clin; if (ferme > Y->maxi) ferme = Y->maxi;
+    float k = 1; if (Y->ecrase) { k = 1 - clin * .94f; if (k < .06f) k = .06f; }
+    float b = p[1] * Y->kb; if (b > 1) b = 1; const float vx = gx * mir, vy = gy;
+    const float vars[15] = { p[0], p[1], p[2], p[3] * .1f, p[4] * .05f, p[5], p[6], p[7], vx, vy, clin, ferme, T, sinf(T * 3), cote }, pulse = .86f + .14f * sinf(T * 4);
+    float X0f = N, Y0f = N, X1f = 0, Y1f = 0;
+    for (int i = 0; i < Y->nb; i++) {
+      const CalqueC &l = L[i]; Couches::Calque &q = c->q[j][i]; float w[7] = { 0, 0, l.rot, 1, 0, 0, l.op };
+      const LienC *li = (const LienC *)((const uint8_t *)Y + l.liens); for (int m = 0; m < l.nbLiens; m++) w[li[m].alors] += li[m].fois * (vars[li[m].si] - li[m].autour);
+      const bool miroir = l.drapeaux & C_MIROIR; float ox = (miroir ? l.x : l.x * mir) + w[0] + l.suit * vx, oy = l.y + w[1] + l.suit * vy;
+      if (l.pas > 0) { ox = floorf(ox / l.pas + .5f) * l.pas; oy = floorf(oy / l.pas + .5f) * l.pas; }
+      float sx = w[3] + w[4], sy = w[3] + w[5]; if (sx < .01f) sx = .01f; if (sy < .01f) sy = .01f; sx *= l.etx; sy *= l.ety;
+      const float an = fmodf(w[2], 360) * .017453293f * (miroir ? 1 : mir), ca = an ? cosf(an) : 1, sa = an ? sinf(an) : 0, mn = sx < sy ? sx : sy, mxs = sx < sy ? sy : sx, px = s * mn;
+      const float R = (l.ext * mxs + l.halo) * s + 3, X = cx + ox * s * mir, Yc = cy + oy * s * k, halo = l.halo * s;
+      float RX = R, RY = R;                  // sa boite sur l'ecran : au plus juste pour les formes simples, tournees ou non
+      if (l.forme != C_ANNEAU && l.forme != C_POLY) {
+        const float a = (l.forme == C_ROND ? l.a : l.forme == C_RECT ? l.a * .5f : l.n * l.a * .5f) * sx, b = (l.forme == C_ROND ? l.b : l.forme == C_RECT ? l.b * .5f : l.h * l.a * .5f) * sy, m = halo * mxs / mn + 3;
+        RX = (fabsf(ca) * a + fabsf(sa) * b) * s + m; RY = (fabsf(sa) * a + fabsf(ca) * b) * s + m; if (RX > R) RX = R; if (RY > R) RY = R;
+      }
+      RY = RY * k + 2; if (X - RX < X0f) X0f = X - RX; if (X + RX > X1f) X1f = X + RX; if (Yc - RY < Y0f) Y0f = Yc - RY; if (Yc + RY > Y1f) Y1f = Yc + RY;
+      q.x0 = borneN(ceilf(X - RX)); q.x1 = borneN(floorf(X + RX) + 1); q.y0 = borneN(ceilf(Yc - RY)); q.y1 = borneN(floorf(Yc + RY) + 1);
+      q.forme = l.forme; q.dans = l.dans; q.paupiere = l.drapeaux & C_PAUPIERE; q.garde = i == Y->base; if (l.dans >= 0) c->q[j][l.dans].garde = true;
+      q.contour = l.drapeaux & C_CONTOUR && l.forme != C_PIXELS; q.degrade = l.drapeaux & C_DEGRADE; q.radial = l.drapeaux & C_RADIAL;
+      const float lu = l.drapeaux & C_LUEUR ? pulse : 1; q.coul = fonce(l.coul, lu); q.cont = fonce(l.cont, lu); q.deg = fonce(l.deg, lu); q.op = ent(unite(w[6]) * 256);
+      // de l'ecran au calque : tout est mesure en pixels, sauf la grille, en cases
+      const float un = l.forme == C_PIXELS ? 1 / l.a : px, ax = mir / s, ay = 1 / (s * k), px0 = .5f - cx, py0 = .5f - cy, fu = un / sx, fw = un / sy;
+      const float ux = ax * ca * fu, uy = ay * sa * fu, wx = -ax * sa * fw, wy = ay * ca * fw;
+      float u0 = px0 * ux + py0 * uy - (ox * ca + oy * sa) * fu, w0 = px0 * wx + py0 * wy - (oy * ca - ox * sa) * fw;
+      if (l.forme == C_PIXELS) { u0 += l.n * .5f; w0 += l.h * .5f; }
+      q.ux = fix(ux, 65536); q.uy = fix(uy, 65536); q.wx = fix(wx, 65536); q.wy = fix(wy, 65536); q.u0 = fix(u0, 65536); q.w0 = fix(w0, 65536);
+      const float dem = l.demi * (l.forme == C_PIXELS ? 1 / l.a : px); q.demi = ent(dem * 64); if (q.demi < 1) q.demi = 1; q.idemi = 0x1000000 / q.demi;
+      const float ep = q.contour ? l.ep * px : 0; q.ep = ent(ep * 64); q.halo = ent(halo * 64); q.ihalo = q.halo > 0 ? 65536 * 256 / q.halo : 0;
+      const float dn = ep + .6f, de = halo > .6f ? halo : .6f; q.marge = ent((dn > de ? dn : de) * 64) + 8;      // au-dela : tout dedans ou tout dehors
+      if (l.forme == C_ROND || l.forme == C_ANNEAU) {
+        const float rx = l.a * px, ry = l.b * px; q.a = ent(rx * 64); q.b = ent(ry * 64); q.c = 0;
+        if (l.forme == C_ROND && l.a != l.b) {        // ovale : tout est ramene a un rond de rayon 4096
+          const float m = rx < ry ? rx : ry; q.c = 1; q.kx = fix(64 * 65536 / rx, 1); q.ky = fix(64 * 65536 / ry, 1); q.mx = ent(m / rx * 4096); q.my = ent(m / ry * 4096); q.a = ent(m * 64); if (q.a < 1) q.a = 1;
+          const float z = 1 - dn / m, g = 1 + de / m; q.dedans2 = z > 0 ? z * z * 16777216 : 0; q.dehors2 = g * g < 100 ? g * g * 16777216 : 0x70000000u;
+        } else { const float z = l.forme == C_ANNEAU ? rx - ry * .5f - de : rx - dn, g = rx + (l.forme == C_ANNEAU ? ry * .5f : 0) + de; q.dedans2 = z > 0 ? z * z * 4096 : 0; q.dehors2 = g * g * 4096 < 2.1e9f ? g * g * 4096 : 0x7D000000u; }
+      } else if (l.forme == C_RECT) { q.a = ent(l.a * px * 32); q.b = ent(l.b * px * 32); q.c = ent(l.c * px * 64); q.a -= q.c; q.b -= q.c; }
+      else if (l.forme == C_POLY) {
+        const float *P = (const float *)((const uint8_t *)Y + l.donnees); q.arete = c->nbAr; q.n = l.n; if (c->nbAr + l.n > MAXARETES) { q.n = 0; continue; }
+        const float ex = s * mir * 64, ey = s * k * 64; q.dehors = ent(q.marge * (mxs / mn)) + 64; Couches::Arete *a = c->ar + c->nbAr; c->nbAr += l.n;
+        for (int m = 0; m < l.n; m++) {
+          const float x = P[m * 2] * sx, y = P[m * 2 + 1] * sy; a[m].ua = ent(P[m * 2] * px * 64); a[m].wa = ent(P[m * 2 + 1] * px * 64);
+          a[m].xa = ent(cx * 64 + (x * ca - y * sa + ox) * ex); a[m].ya = ent(cy * 64 + (x * sa + y * ca + oy) * ey);
+        }
+        for (int m = 0; m < l.n; m++) {
+          Couches::Arete &A = a[m], &B = a[m + 1 < l.n ? m + 1 : 0]; A.xb = B.xa; A.yb = B.ya; A.ub = B.ua; A.wb = B.wa;
+          const float du = A.ub - A.ua, dw = A.wb - A.wa, n = sqrtf(du * du + dw * dw); A.len = ent(n); A.ex = n > 0 ? ent(du / n * 16384) : 0; A.ey = n > 0 ? ent(dw / n * 16384) : 0;
+        }
+      } else {
+        const uint8_t *D = (const uint8_t *)Y + l.donnees; q.large = l.drapeaux & C_LARGE; q.n = l.n; q.h = l.h; q.pal = (const uint32_t *)D; q.g = D + (q.large ? 1024 : 64);
+        float h = .5f / (px * l.a); if (h > 1) h = 1; q.demiCase = ent(h * 65536); if (q.demiCase < 64) q.demiCase = 64;
+      }
+    }
+    const int x0 = borneN(floorf(X0f)), x1 = borneN(ceilf(X1f)), y0 = borneN(floorf(Y0f)), y1 = borneN(ceilf(Y1f));
+    o.nb = Y->nb; o.base = Y->base; o.dernier = Y->dernier; o.x0 = x0; o.x1 = x1; o.y0 = y0; o.y1 = y1; o.coul = Y->coul; o.bordC = Y->bord;
+    // paupieres : une hauteur par colonne, en 1/32 de pixel depuis le centre de la boite
+    const float sk = s * k, ech = Y->bry * sk, pas = Y->pas, A0 = (-1.15f + 1.6f * ferme) * ech, A1 = Y->ki * p[2] * .8f * ech, A2 = Y->courbe * .3f * (1 - ferme) * ech, B0 = (1.15f - .7f * ferme - 2.3f * b) * ech, B2 = 2.3f * b * .55f * ech;
+    o.bord = ent(Y->ep * s * 16); o.pas = pas > 0 ? ent(pas * sk * 32) : 0; o.sk = sk; o.pasU = pas; o.cy = cy; o.dyU = Y->bsuit * vy; o.dy = ent((cy + o.dyU * sk - .5f) * 32);
+    const int a0 = ent(A0 * 32), a1 = ent(A1 * 32), a2 = ent(A2 * 32), b0 = ent(B0 * 32), b2 = ent(B2 * 32), pn = fix(mir / (s * Y->brx), 1048576), n0 = fix(((.5f - cx) / s * mir - Y->bsuit * vx) / Y->brx, 1048576);
+    int nuP = 0; float dern = 1e9f; o.hmax = -32000; o.bmin = 32000;
+    for (int x = x0; x < x1; x++) {
+      int nu = (n0 + x * pn) >> 8;           // -4096 a 4096 : la largeur de la boite
+      if (pas > 0) { const float f = floorf(nu * Y->brx / 4096 / pas); if (f != dern) { dern = f; nuP = ent((f + .5f) * pas / Y->brx * 4096); } nu = nuP; }
+      if (nu > 16384) nu = 16384; if (nu < -16384) nu = -16384;
+      const int n2 = nu * nu >> 12, iu = e.cote ? nu : 2048 - abs(nu); int h = a0 + (a1 * iu >> 12) + (int)((int64_t)a2 * n2 >> 12), g = b0 + (int)((int64_t)b2 * n2 >> 12); if (g < h) h = g = (h + g) >> 1;
+      c->haut[j][x] = h < -32000 ? -32000 : h > 32000 ? 32000 : h; c->bas[j][x] = g < -32000 ? -32000 : g > 32000 ? 32000 : g; if (h > o.hmax) o.hmax = h; if (g < o.bmin) o.bmin = g;
+    }
+    zone(x0, y0, x1, y1); nbC++; return true;
+  }
+  static int borneN(float v) { return v < 0 ? 0 : v > N ? N : (int)v; }
+
+  void ligneCalques(int j, int y, int X0, int X1, const uint8_t *d, uint32_t *s) const {
+    Couches &c = *couches(); const Couches::Yeux &o = c.o[j]; if (y < o.y0 || y >= o.y1) return; const int x0 = X0 > o.x0 ? X0 : o.x0, x1 = X1 < o.x1 ? X1 : o.x1; if (x1 <= x0) return;
+    int ly = y * 32 - o.dy; if (o.pasU > 0) { const float l = (y + .5f - o.cy) / o.sk - o.dyU; ly = ent((floorf(l / o.pasU) + .5f) * o.pasU * o.sk * 32); }
+    const int16_t *H = c.haut[j], *B = c.bas[j]; uint16_t *ouv = c.ouv; const int loin = o.pas ? o.pas : o.bord + 16; const bool libre = ly - o.hmax >= loin && o.bmin - ly >= loin;      // libre : aucune paupiere sur cette ligne
+    if (!libre) for (int x = x0; x < x1; x++) { const int a = ly - H[x], b = B[x] - ly; ouv[x] = o.pas ? (a > 0 && b > 0 ? 256 : 0) : a >= 16 && b >= 16 ? 256 : a <= -16 || b <= -16 ? 0 : borne(a * 8 + 128) * borne(b * 8 + 128) >> 8; }
+    for (int i = 0; i < o.nb; i++) {
+      const Couches::Calque &q = c.q[j][i]; if (q.garde) memset(c.cov[i] + x0, 0, (x1 - x0) * 2);
+      if (y >= q.y0 && y < q.y1) { const int a = q.x0 > x0 ? q.x0 : x0, b = q.x1 < x1 ? q.x1 : x1; if (a < b) ligneCalque(c, j, q, q.garde ? c.cov[i] : nullptr, libre ? c.plein : ouv, y, a, b, X0, d, s); }
+      if (libre || i != o.dernier || o.base < 0 || (o.coul == 0xFFFFFFFF && o.bordC == 0xFFFFFFFF)) continue;
+      const uint16_t *cb = c.cov[o.base];    // les paupieres, peintes sur le premier calque coupe
+      for (int x = x0; x < x1; x++) {
+        if (!cb[x] || d[x]) continue; uint32_t &k = s[x - X0];
+        if (o.coul != 0xFFFFFFFF && ouv[x] < 256) k = mel(k, o.coul, (256 - ouv[x]) * cb[x] >> 8);
+        if (o.bordC != 0xFFFFFFFF && o.bord > 0) {
+          const int a = ly - H[x], b = B[x] - ly; int z;
+          if (o.pas) z = (a <= 0 && a > -o.pas) || (b <= 0 && b > -o.pas) ? 256 : 0; else { const int m = abs(a) < abs(b) ? abs(a) : abs(b); z = borne((o.bord - m) * 8 + 128); }
+          if (z) k = mel(k, o.bordC, z * cb[x] >> 8);
+        }
+      }
+    }
+  }
+
+  template <class C> static void lireColonne(C &c, const Couches::Calque &q, int a, const uint8_t *const *lig, int n) {      // v : la couleur si toutes ses cases sont pareilles, sinon 256
+    c.i = a; c.v = 0; if (a < 0 || a >= q.n) return;
+    for (int m = 0; m < n; m++) { const int k = !lig[m] ? 0 : q.large ? lig[m][a] : lig[m][a >> 1] >> (a & 1) * 4 & 15; c.k[m] = k; if (!m) c.v = k; else if (c.v != k) c.v = 256; }
+  }
+  // un calque sur une ligne ; dist : distance au bord en 1/64 de pixel, negative dedans, juste seulement pres du bord, du contour et dans le halo
+  void ligneCalque(Couches &c, int j, const Couches::Calque &q, uint16_t *cov, const uint16_t *ouv, int y, int xa, int xb, int X0, const uint8_t *d, uint32_t *s) const {
+    static const int LOIN = 1 << 24; const uint16_t *dans = q.dans >= 0 ? c.cov[q.dans] : nullptr;
+    int32_t u = (int32_t)((uint32_t)q.u0 + (uint32_t)xa * q.ux + (uint32_t)y * q.uy), w = (int32_t)((uint32_t)q.w0 + (uint32_t)xa * q.wx + (uint32_t)y * q.wy); Racine r0(q.a), r1(4096), rg(q.demi), rp(64); if (q.forme == C_ROND && q.c) r0.r = 4096;
+    int in0 = xb, in1 = xb;                  // de in0 a in1, on est loin dedans : rien a mesurer
+    struct Pres { const Couches::Arete *a; int x0, x1; } pres[48]; int cr[48], nbP = 0, nbX = 0, ix = 0;
+    if (q.forme == C_POLY) {                 // les aretes proches de cette ligne, et ou elle entre et sort du polygone
+      const int yc = y * 64 + 32;
+      for (int m = 0; m < q.n; m++) {
+        const Couches::Arete &a = c.ar[q.arete + m];
+        if ((a.ya <= yc) != (a.yb <= yc) && nbX < 48) { const int x = a.xa + (int)((int64_t)(yc - a.ya) * (a.xb - a.xa) / (a.yb - a.ya)); int k = nbX++; while (k && cr[k - 1] > x) { cr[k] = cr[k - 1]; k--; } cr[k] = x; }
+        const bool bas = a.ya > a.yb, droite = a.xa > a.xb; if ((bas ? a.yb : a.ya) - q.dehors > yc || (bas ? a.ya : a.yb) + q.dehors < yc || nbP >= 48) continue;
+        pres[nbP++] = { &a, (droite ? a.xb : a.xa) - q.dehors, (droite ? a.xa : a.xb) + q.dehors };
+      }
+      if (!nbP && !nbX) return;
+    }
+    if (q.forme == C_ROND && !q.wx && !q.uy) {      // un rond pas tourne : ou la ligne entre et sort, avant de regarder les pixels
+      const int b = q.c ? abs((int)((int64_t)(w >> 10) * q.ky >> 16)) : abs(w >> 10); if (b > 46000 || (uint32_t)(b * b) >= q.dehors2) return; const uint32_t b2 = b * b;
+      const float par = fabsf(q.ux * (q.c ? q.kx / 65536.0f : 1) / 1024), m = xa - u / (float)q.ux, l = sqrtf((float)(q.dehors2 - b2)) / par; const int a = xa;
+      const float g = m - l - 1, h = m + l + 2; if (g > xa) xa = g < xb ? (int)g : xb; if (h < xb) xb = h > xa ? (int)h : xa; u += (xa - a) * q.ux; in0 = in1 = xb;
+      if (q.dedans2 > b2) { const float i = sqrtf((float)(q.dedans2 - b2)) / par, e = m - i + 1, f = m + i - 1; if (f > e) { in0 = e < xa ? xa : (int)e; in1 = f > xb ? xb : (int)f; } }
+    }
+    if (q.forme == C_RECT && !q.wx && !q.uy) {
+      const int W = abs(w >> 10) - q.b, bord = q.halo > 32 ? q.halo : 32; if (W - q.c >= bord) return;
+      const float du = fabsf(q.ux / 1024.0f), m = xa - u / (float)q.ux, l = (q.a + q.c + bord) / du, dn = q.ep + 40; const int a = xa; const float g = m - l - 1, h = m + l + 2;
+      if (g > xa) xa = g < xb ? (int)g : xb; if (h < xb) xb = h > xa ? (int)h : xa; u += (xa - a) * q.ux; in0 = in1 = xb;
+      if (W - q.c < -dn) { const float i = (W <= 0 && q.c < dn ? q.a + q.c - dn : q.a) / du, e = m - i + 1, f = m + i - 1; if (i > 0 && f > e) { in0 = e < xa ? xa : (int)e; in1 = f > xb ? xb : (int)f; } }
+    }
+    // tout un morceau plein, loin des bords : une seule couleur ; faux s'il faut quand meme regarder chaque pixel
+    auto morceau = [&](int x, int f, uint32_t col) {
+      if (q.degrade) return false; const int op = q.op; const uint8_t *p = d + x; uint32_t *t = s + x - X0; const uint16_t *o = q.paupiere ? ouv + x : c.plein;
+      if (dans) { const uint16_t *n = dans + x; for (int i = 0; i < f - x; i++) { const int a = n[i]; if (cov) cov[x + i] = a; if (p[i] || !a) continue; t[i] = mel(t[i], col, (a * o[i] >> 8) * op >> 8); } return true; }
+      if (cov) for (int i = x; i < f; i++) cov[i] = 256;
+      for (int i = 0; i < f - x; i++) { if (p[i]) continue; const int a = o[i] * op >> 8; t[i] = a == 256 ? col : mel(t[i], col, a); }
+      return true;
+    };
+    const bool droit = q.forme == C_PIXELS && !q.wx && !q.uy; const uint8_t *lig[3]; int py[3], nl = 0, tpy = 0; struct Colonne { int i = -1, v, k[3]; } col4[4];
+    if (droit) {                             // grille pas tournee : les rangees de cases que touche la ligne, et leur part
+      const int b0 = w - q.demiCase, b1 = w + q.demiCase, j1 = b1 >> 16; if (j1 < 0 || b0 >> 16 >= q.h) return;
+      for (int b = b0 >> 16; b <= j1; b++) { lig[nl] = b < 0 || b >= q.h ? nullptr : q.g + b * (q.large ? q.n : (q.n + 1) >> 1); py[nl++] = (((b + 1) << 16 < b1 ? (b + 1) << 16 : b1) - (b << 16 > b0 ? b << 16 : b0)) >> 6; tpy += py[nl - 1]; }
+    }
+    for (int x = xa; x < xb; x++, u += q.ux, w += q.wx) {
+      if (x == in0 && in1 > in0 && morceau(in0, in1, q.coul)) { u += (in1 - in0) * q.ux; if ((x = in1) >= xb) break; }
+      if (q.forme == C_POLY) {               // jusqu'a la prochaine arete proche, tout est pareil : dedans ou dehors
+        int f = xb * 64, xc = x * 64 + 32; for (int m = 0; m < nbP && f > xc; m++) if (pres[m].x1 >= xc) { if (pres[m].x0 <= xc) f = xc; else if (pres[m].x0 < f) f = pres[m].x0; }
+        const int n = ((f - 33) >> 6) + 1 - x; if (n > 2) {
+          while (ix < nbX && cr[ix] <= xc) ix++;
+          if (!(ix & 1) || morceau(x, x + n, q.coul)) { u += (n - 1) * q.ux; w += (n - 1) * q.wx; x += n - 1; continue; }
+        }
+      }
+      if (dans && !dans[x]) { if (q.forme == C_POLY) { const int xc = x * 64 + 32; while (ix < nbX && cr[ix] <= xc) ix++; } continue; }      // rien ne depasse du calque qui le contient
+      int dist, co; uint32_t col = q.coul; const int U = u >> 10, W = w >> 10;
+      if (x >= in0 && x < in1) dist = -LOIN; else switch (q.forme) {
+        case C_ROND:
+          if (q.c) {
+            int a = (int)((int64_t)U * q.kx >> 16), b = (int)((int64_t)W * q.ky >> 16); a = abs(a); b = abs(b); if (a > 30000) a = 30000; if (b > 30000) b = 30000;
+            const uint32_t n = (uint32_t)a * a + (uint32_t)b * b; if (n <= q.dedans2) dist = -LOIN; else if (n >= q.dehors2) dist = LOIN;
+            else { a = a * q.mx >> 12; b = b * q.my >> 12; const int k0 = r0.de(n), k1 = r1.de((uint32_t)a * a + (uint32_t)b * b); dist = (int)((int64_t)(k0 * (k0 - 4096) / k1) * q.a >> 12); }
+            break;
+          }
+          { const uint32_t n = (uint32_t)(U * U) + (uint32_t)(W * W); if (n <= q.dedans2) dist = -LOIN; else if (n >= q.dehors2) dist = LOIN; else dist = r0.de(n) - q.a; } break;
+        case C_ANNEAU: { const uint32_t n = (uint32_t)(U * U) + (uint32_t)(W * W); if (n >= q.dehors2 || n <= q.dedans2) continue; dist = abs(r0.de(n) - q.a) - (q.b >> 1); } break;
+        case C_RECT: {
+          const int a = abs(U) - q.a, b = abs(W) - q.b, m = a > b ? a : b;
+          if (a <= 0 || b <= 0) dist = m - q.c; else if (m - q.c > q.marge) dist = LOIN; else dist = r0.de((uint32_t)(a * a) + (uint32_t)(b * b)) - q.c;
+        } break;
+        case C_POLY: {
+          const int xc = x * 64 + 32; while (ix < nbX && cr[ix] <= xc) ix++;
+          int best = q.marge;
+          for (int m = 0; m < nbP; m++) {
+            if (xc < pres[m].x0 || xc > pres[m].x1) continue; const Couches::Arete &a = *pres[m].a; int du = U - a.ua, dw = W - a.wa; const int le = (int)(((int64_t)du * a.ex + (int64_t)dw * a.ey) >> 14);
+            if (le > 0 && le < a.len) { const int z = abs((int)(((int64_t)a.ex * dw - (int64_t)a.ey * du) >> 14)); if (z < best) best = z; continue; }
+            if (le > 0) { du = U - a.ub; dw = W - a.wb; } du = abs(du); dw = abs(dw); if (du >= best || dw >= best) continue;
+            const uint32_t n = (uint32_t)(du * du) + (uint32_t)(dw * dw); if (n < (uint32_t)(best * best)) best = rp.de(n);
+          }
+          if (best >= q.marge) best = LOIN; dist = ix & 1 ? -best : best;
+        } break;
+        default: {                           // grille : la moyenne des cases que touche le pixel
+          const int h = q.demiCase, a0 = u - h, a1 = u + h, b0 = w - h, b1 = w + h, i0 = a0 >> 16, i1 = a1 >> 16; if (i1 < 0 || i0 >= q.n) continue;
+          const uint32_t tot = (uint32_t)(h >> 5) * (h >> 5); uint32_t A = 0, R = 0, G = 0, Bl = 0; int seul = -1; bool memes = true;
+          if (droit) {                       // une colonne de cases sert a plusieurs pixels : elle n'est lue qu'une fois
+            for (int a = i0; a <= i1; a++) {
+              Colonne &C = col4[a & 3]; if (C.i != a || a < 0) lireColonne(C, q, a, lig, nl);
+              if (seul < 0) seul = C.v; if (C.v != seul || C.v == 256) memes = false;
+            }
+            if (memes) {                     // jusqu'ou va cette couleur : tout le morceau d'un coup
+              int n = 0; Colonne C;
+              if (q.ux > 0) { int e = i1; while (e + 1 < q.n) { lireColonne(C, q, e + 1, lig, nl); if (C.v != seul) break; e++; } n = (((e + 1) << 16) - 1 - a1) / q.ux; }
+              else if (q.ux < 0) { int e = i0; while (e > 0) { lireColonne(C, q, e - 1, lig, nl); if (C.v != seul) break; e--; } n = (a0 - (e << 16)) / -q.ux; }
+              if (n < 0) n = 0; if (n > xb - 1 - x) n = xb - 1 - x;
+              if (!seul || morceau(x, x + n + 1, q.pal[seul])) { x += n; u += n * q.ux; continue; }
+              col = q.pal[seul]; dist = -LOIN; break;
+            }
+            for (int a = i0; a <= i1; a++) {
+              const Colonne &C = col4[a & 3]; if (!C.v) continue; const uint32_t wx = (((a + 1) << 16 < a1 ? (a + 1) << 16 : a1) - (a << 16 > a0 ? a << 16 : a0)) >> 6;
+              if (C.v < 256) { const uint32_t f = wx * tpy, z = q.pal[C.v]; A += f; R += (z >> 16 & 255) * f; G += (z >> 8 & 255) * f; Bl += (z & 255) * f; continue; }
+              for (int m = 0; m < nl; m++) if (C.k[m]) { const uint32_t f = wx * py[m], z = q.pal[C.k[m]]; A += f; R += (z >> 16 & 255) * f; G += (z >> 8 & 255) * f; Bl += (z & 255) * f; }
+            }
+            if (!A) continue; col = (R / A) << 16 | (G / A) << 8 | Bl / A; co = tot ? A * 256 / tot : 256; if (co > 256) co = 256; dist = -LOIN; goto mesure;
+          }
+          const int j0 = b0 >> 16, j1 = b1 >> 16; int v[3][3]; if (j1 < 0 || j0 >= q.h) continue;
+          for (int b = j0; b <= j1; b++) for (int a = i0; a <= i1; a++) { const int k = a < 0 || b < 0 || a >= q.n || b >= q.h ? 0 : q.large ? q.g[b * q.n + a] : q.g[b * ((q.n + 1) >> 1) + (a >> 1)] >> (a & 1) * 4 & 15; v[b - j0][a - i0] = k; if (seul < 0) seul = k; else if (k != seul) memes = false; }
+          if (memes) { if (!seul) continue; col = q.pal[seul]; dist = -LOIN; break; }
+          for (int b = j0; b <= j1; b++) {
+            const int wy = (((b + 1) << 16 < b1 ? (b + 1) << 16 : b1) - (b << 16 > b0 ? b << 16 : b0)) >> 6;
+            for (int a = i0; a <= i1; a++) { const int k = v[b - j0][a - i0]; if (!k) continue; const int wx = (((a + 1) << 16 < a1 ? (a + 1) << 16 : a1) - (a << 16 > a0 ? a << 16 : a0)) >> 6; const uint32_t f = (uint32_t)(wx * wy), z = q.pal[k]; A += f; R += (z >> 16 & 255) * f; G += (z >> 8 & 255) * f; Bl += (z & 255) * f; }
+          }
+          if (!A) continue; col = (R / A) << 16 | (G / A) << 8 | Bl / A; co = tot ? A * 256 / tot : 256; dist = -LOIN; if (co > 256) co = 256; goto mesure;
+        }
+      }
+      if (dist >= 32 && dist >= q.halo) continue;
+      co = couv6(-dist);
+    mesure:;
+      const int coupe = dans ? dans[x] : 256; co = co * coupe >> 8; if (cov) cov[x] = co;
+      if (d[x]) continue; const int lid = q.paupiere ? ouv[x] : 256; int a = co * lid >> 8;
+      if (dist > 0 && dist < q.halo) { const int h = 256 - (int)((int64_t)dist * q.ihalo >> 16), z = (h * h >> 9) * (lid * coupe >> 8) >> 8; if (z > a) a = z; }
+      if (!a) continue;
+      if (q.degrade) {
+        int t; t = q.radial ? rg.de((uint32_t)(U * U) + (uint32_t)(W * W)) * (q.idemi >> 8) >> 8 : (W * (q.idemi >> 8) >> 9) + 128;
+        col = mel(col, q.deg, t);
+      }
+      if (q.contour && dist > -LOIN) col = mel(q.cont, col, couv6(-dist - q.ep));
+      s[x - X0] = mel(s[x - X0], col, a * q.op >> 8);
+    }
+  }
+
   static void derouler(const uint8_t *calque, int y, uint8_t *l) {        // 3 bits de longueur, 5 bits de couleur
     const uint8_t *c = calque + N * 2 + (calque[y * 2] | calque[y * 2 + 1] << 8);
     for (int x = 0; x < N;) { int n = (*c >> 5) + 1, k = *c++ & 31; while (n-- && x < N) l[x++] = k; }
@@ -282,8 +580,9 @@ struct Moteur {
     const uint8_t *base = (const uint8_t *)&v; uint8_t f[N], d[N];
     derouler(base + v.fond, y, f); derouler(base + v.devant, y, d);
     for (int x = x0; x < x1; x++) s[x - x0] = v.pal[d[x] ? d[x] : f[x]];
-    for (int i = 0; i < nb; i++) ligneOeil(o[i], y, x0, x1, d, s);
+    for (int i = 0; i < nb; i++) if (!enCalques[i]) ligneOeil(o[i], y, x0, x1, d, s);
     if (aBouche && y >= b.y0 && y < b.y1) ligneBouche(y, x0, x1, d, s);
+    if (nbC) for (int i = 0; i < nb; i++) if (enCalques[i]) ligneCalques(i, y, x0, x1, d, s);      // par-dessus la bouche, comme sur le site
   }
 
   static float limite(float v) { return v < -1 ? -1 : v > 1 ? 1 : v; }

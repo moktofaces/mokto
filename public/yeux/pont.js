@@ -1,10 +1,12 @@
-// Branche les yeux en templates sur moteur.js, sans le modifier : moteur.js reste identique a moteur.h, et la carte n'a pas a etre recompilee.
+// Branche les yeux en templates sur moteur.js.
 // Un oeil de visage peut avoir "modele": { tpl: nom du template, reglages: {...} }. Sur le site, il est dessine avec ce template.
 // Ou "modele": { tpl: "Dessiné", reglages, dessin } : des yeux dessines au crayon (yeux/dessin.js), le dessin garde plie (Dessin.serrer).
-// La carte ne connait pas encore les templates : elle dessine l'oeil classique, avec les autres champs de l'oeil (secours).
-// A charger apres moteur.js, yeux/calques.js, yeux/modeles.js et yeux/dessin.js, et avant app.js.
+// Vers la carte, le modele resolu part en binaire (yeux/carte.js) : elle dessine les memes calques. Les autres champs de l'oeil restent
+// l'oeil classique, pour les cartes dont le programme est d'avant la 0.6.
+// A charger apres moteur.js, yeux/calques.js, yeux/carte.js, yeux/modeles.js et yeux/dessin.js, et avant app.js.
+// La carte sert aussi ce fichier a sa page, sans modeles.js ni dessin.js : les yeux y arrivent deja resolus, dans "calques".
 (() => {
-  const F = Mokto, TPL = new Map(MODELES.map(t => [t.nom, t])), DESSINE = 'Dessiné', MAXD = 300000;
+  const F = Mokto, LISTE = typeof MODELES === 'undefined' ? [] : MODELES, TPL = new Map(LISTE.map(t => [t.nom, t])), DESSINE = 'Dessiné', MAXD = 300000;
 
   // le champ "modele" d'un oeil venu d'ailleurs : renvoie un modele propre, ou undefined. Meme regle dans serveur/index.js.
   function lireModele(m) {
@@ -41,10 +43,21 @@
     return mem.get(k);
   }
 
+  // le paquet de la carte : chaque oeil en template y ajoute ses calques, en binaire
+  const paquet0 = F.paquet, entete0 = F.entete, decodes = new WeakMap();
+  const decoder = b => { if (!decodes.has(b)) decodes.set(b, CarteYeux.decoder(b)); return decodes.get(b); };
+  function pourCarte(d) {
+    if (!d.yeux?.some(o => o.modele)) return d;
+    const ms = d.yeux.map(o => o.modele && modele(o.modele, d.pal[0], o.cote)); if (ms.reduce((s, M) => s + (M ? CarteYeux.aretes(M) : 0), 0) > CarteYeux.MAXARETES) return d;
+    return { ...d, yeux: d.yeux.map((o, i) => { const { modele: _, ...r } = o; return ms[i] ? { ...r, calques: CarteYeux.coder(ms[i]) } : r; }) };
+  }
+  F.paquet = (liste, ...r) => paquet0(liste.map(pourCarte), ...r);
+  F.entete = d => entete0(pourCarte(d));
+
   // l'Acteur dessine la peau, la bouche et les yeux classiques ; les yeux en template sont poses par-dessus, hors des pixels "devant"
   const A = F.Acteur.prototype, charger0 = A.charger, dessiner0 = A.dessiner;
   A.charger = function (v) {
-    const yc = [], classiques = v.yeux.filter(o => { const M = o.modele && modele(o.modele, v.pal[0], o.cote); if (M) yc.push({ o, M }); return !M; });
+    const yc = [], classiques = v.yeux.filter(o => { const M = o.calques ? decoder(o.calques) : o.modele && modele(o.modele, v.pal[0], o.cote); if (M) yc.push({ o, M }); return !M; });
     this.yc = yc; charger0.call(this, yc.length ? { ...v, yeux: classiques } : v);
   };
   A.dessiner = function () {
@@ -65,5 +78,5 @@
     return r;
   }
 
-  F.TEMPLATES = MODELES; F.DESSINE = DESSINE; F.lireModele = lireModele; F.modeleOeil = modele; F.hasardReglages = hasard;
+  F.TEMPLATES = LISTE; F.DESSINE = DESSINE; F.lireModele = lireModele; F.modeleOeil = modele; F.hasardReglages = hasard;
 })();

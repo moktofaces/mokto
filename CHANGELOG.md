@@ -2,6 +2,7 @@
 
 ## À venir
 
+- La carte dessine enfin les mêmes yeux que le site : Réaliste, Robot, Mécanique, Pixel, Chat et les yeux dessinés au crayon. EVE n'a plus un écran presque noir ; Bender, Grogu et Cyclope retrouvent aussi leurs yeux, comme la page du Mokto et le fichier Arduino. **Il faut refaire un envoi complet** (« Envoyer sur ma carte ») : l'envoi rapide ne change que les visages, et un ancien programme garde l'œil classique.
 - Chaque version a sa page sur GitHub (« Releases »), créée toute seule après la mise en ligne : les changements et le programme des quatre puces à télécharger.
 
 ## 0.5.1, 26 décembre 2026

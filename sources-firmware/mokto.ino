@@ -142,7 +142,7 @@ bool chargerPack(int m) {
   for (int i = 0; i < pack->nb; i++) {
     uint32_t d = pack->debut[i];
     if (d & 3 || d < sizeof(Pack) || d > taillePack - sizeof(Visage) - 2 * N * 3) return false;
-    if (VISAGE(i).fond > taillePack - d - N * 3 || VISAGE(i).devant > taillePack - d - N * 3) return false;
+    if (VISAGE(i).fond > taillePack - d - N * 3 || VISAGE(i).devant > taillePack - d - N * 3 || !calquesValides(VISAGE(i), taillePack - d)) return false;
   }
   // humeurs du site, si elles sont presentes et entieres ; sinon les cinq de base
   if (pack->nbHumeurs && pack->humeurs >= sizeof(Pack) && pack->humeurs <= taillePack - pack->nbHumeurs * sizeof(Humeur)) {
@@ -404,7 +404,7 @@ void envoyerDessin() {                       // un visage complet, pour que la p
   uint32_t d = pack->debut[v], fin = taillePack;
   for (int i = 0; i < pack->nb; i++) if (pack->debut[i] > d && pack->debut[i] < fin) fin = pack->debut[i];
   if (pack->humeurs > d && pack->humeurs < fin) fin = pack->humeurs;
-  if (fin - d > 200000) fin = d + 200000;
+  if (fin - d > 500000) fin = d + 500000;
   web.sendHeader("Cache-Control", "max-age=31536000, immutable"); web.send_P(200, "application/octet-stream", (PGM_P)((const uint8_t *)pack + d), fin - d);      // l'adresse contient l'empreinte
 }
 

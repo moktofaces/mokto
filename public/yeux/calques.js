@@ -1,4 +1,4 @@
-// Des yeux faits de calques animes, decrits par des templates. Site seulement : la carte ne sait pas encore les lire.
+// Des yeux faits de calques animes, decrits par des templates. La carte dessine les memes, en entiers, dans moteur.h.
 // Un oeil est dessine dans son propre repere, en "unites" : x vers l'interieur du visage (le nez), y vers le bas.
 // L'oeil droit est le miroir du gauche. Format decrit dans docs/yeux-calques.md.
 const Calques = (() => {

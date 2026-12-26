@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { gzipSync } from 'node:zlib';
+import { moteurCarte } from './moteur-carte.mjs';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const CLI = '1.3.1', COEUR = '3.3.0', ECRAN = '1.3.1', O = process.env.MOKTO_OUTILS || join(homedir(), '.mokto');
@@ -56,8 +57,8 @@ if (!existsSync(join(lib, 'library.properties'))) {
 }
 
 // ---- fichiers tires des sources ----
-const z = gzipSync(readFileSync('public/moteur.js'), { level: 9 });
-writeFileSync('sources-firmware/moteur_js.h', '// Genere par outils/firmware.mjs a partir de public/moteur.js, ne pas modifier.\n#pragma once\n#include <pgmspace.h>\nstatic const uint8_t MOTEUR_JS[] PROGMEM = {' + [...z].join(',') + '};\n');
+const z = gzipSync(moteurCarte(), { level: 9 });
+writeFileSync('sources-firmware/moteur_js.h', '// Genere par outils/firmware.mjs a partir de public/moteur.js et public/yeux/, ne pas modifier.\n#pragma once\n#include <pgmspace.h>\nstatic const uint8_t MOTEUR_JS[] PROGMEM = {' + [...z].join(',') + '};\n');
 copyFileSync('sources-firmware/moteur.h', 'moteur/src/MoktoFaces.h');
 const D = new Date(), n2 = v => String(v).padStart(2, '0'), version = readFileSync('VERSION', 'utf8').trim() + '+' + `${D.getFullYear()}.${n2(D.getMonth() + 1)}.${n2(D.getDate())}-${n2(D.getHours())}${n2(D.getMinutes())}`;
 const croquis = join(O, 'c', 'mokto'); rmSync(croquis, { recursive: true, force: true }); mkdirSync(croquis, { recursive: true });
