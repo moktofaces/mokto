@@ -1,4 +1,5 @@
 // Mokto : comptes et galerie communautaire (Cloudflare Workers + D1).
+import { partage } from './partage.js';
 import { MAJEUR, changeVisage, changeHumeur } from './ressemblance.js';
 const SEUIL = 3;          // ecart de votes pour publier ou refuser un visage
 const SIGNALEMENTS = 3;   // signalements avant retrait automatique
@@ -74,6 +75,11 @@ function codeCustom() {                     // une lettre, cinq caracteres, au m
 // Dernier retrait par la moderation : son motif (montre a l'auteur) et qui l'a fait (montre a l'admin seulement).
 const retrait = (col, ref) => `(SELECT motif FROM moderations WHERE ${col}=${ref} AND faire='retire' ORDER BY id DESC LIMIT 1)`;
 const retirePar = (col, ref) => `(SELECT p.pseudo FROM moderations m LEFT JOIN comptes p ON p.id=m.compte WHERE m.${col}=${ref} AND m.faire='retire' ORDER BY m.id DESC LIMIT 1) par`;
+function codeLien() {                       // adresse de partage d'un visage : 8 caracteres au hasard, sans ceux qui se confondent (0 o, 1 l i)
+  const T = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = '';
+  while (s.length < 8) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 248 && s.length < 8) s += T[b % 31];
+  return s;
+}
 const HUMEUR = 'h.id, h.code, h.num, h.statut, h.json, c.pseudo, (SELECT COUNT(*) FROM humeurs_votes WHERE humeur=h.id AND v=1) pour, (SELECT COUNT(*) FROM humeurs_votes WHERE humeur=h.id AND v=-1) contre FROM humeurs h LEFT JOIN comptes c ON c.id=h.compte ';
 const sortirH = l => l.map(({ id, statut, json, pseudo, code, num, pour, contre, ...r }) => ({ id, statut, pour, contre, humeur: { ...JSON.parse(json), code, num, auteur: pseudo ?? 'ancien membre' }, ...r }));
 
@@ -81,7 +87,7 @@ const sortirH = l => l.map(({ id, statut, json, pseudo, code, num, pour, contre,
 const SITES = ['makerworld.com', 'printables.com', 'thingiverse.com', 'cults3d.com', 'thangs.com', 'github.com'];
 function lien(u) { try { const l = new URL(u); return l.protocol === 'https:' && !l.username && SITES.includes(l.hostname.replace(/^www\./, '')) && l.href.length <= 200 ? l.href : ''; } catch { return ''; } }
 
-const CHAMPS = 'v.id, v.statut, v.json, c.pseudo, (SELECT COUNT(*) FROM votes WHERE visage=v.id AND v=1) pour, (SELECT COUNT(*) FROM votes WHERE visage=v.id AND v=-1) contre, (SELECT COUNT(*) FROM visages r WHERE json_extract(r.json, \'$.source.id\')=+v.id AND r.statut=\'public\') remix';
+const CHAMPS = 'v.id, (SELECT code FROM liens WHERE visage=v.id) code, v.statut, v.json, c.pseudo, (SELECT COUNT(*) FROM votes WHERE visage=v.id AND v=1) pour, (SELECT COUNT(*) FROM votes WHERE visage=v.id AND v=-1) contre, (SELECT COUNT(*) FROM visages r WHERE json_extract(r.json, \'$.source.id\')=+v.id AND r.statut=\'public\') remix';
 const DE = ' FROM visages v JOIN comptes c ON c.id=v.compte ';
 const sortir = l => l.map(({ id, statut, json, pseudo, ...r }) => ({ id, statut, visage: { ...JSON.parse(json), auteur: pseudo }, ...r }));
 // la meme chose, sans relire ni reecrire le JSON des visages (environ 20 Ko chacun) : presque pas de calcul, meme pour une page entiere
@@ -107,7 +113,7 @@ async function api(rq, env, a) {
     const id = parseInt(url.searchParams.get('id')) || 0, b = (url.searchParams.get('base') ?? '').slice(0, 24), S = `SELECT ${CHAMPS}${DE}WHERE +statut='public' AND `;      // + : on cherche par la source (index i_remix, i_source_nom), pas par le statut
     return liste(id ? await tout(`SELECT ${CHAMPS}${DE}WHERE +statut='public' AND ` + "json_extract(v.json, '$.source.id')=? ORDER BY maj DESC LIMIT 30", id) : await tout(S + "json_extract(v.json, '$.source.id') IS NULL AND json_extract(v.json, '$.source.auteur')='Mokto' AND json_extract(v.json, '$.source.nom')=? ORDER BY maj DESC LIMIT 30", b));
   }
-  if (a === 'visage' && !poste) { const r = await un(`SELECT ${CHAMPS}${DE}WHERE statut='public' AND v.id=?`, parseInt(url.searchParams.get('id')) || 0); return rendre(r ? sortir([r])[0] : null); }
+  if (a === 'visage' && !poste) { const c = url.searchParams.get('code'), r = await un(`SELECT ${CHAMPS}${DE}WHERE statut='public' AND v.id=${c ? '(SELECT visage FROM liens WHERE code=?)' : '?'}`, c || parseInt(url.searchParams.get('id')) || 0); return rendre(r ? sortir([r])[0] : null); }
   if (a === 'humeurs' && !poste) {
     const l = sortirH(await tout(`SELECT ${HUMEUR}WHERE statut IN ('officielle','public') ORDER BY num, maj DESC LIMIT 300`));
     return rendre({ officielles: l.filter(x => x.statut === 'officielle').map(x => x.humeur), communaute: l.filter(x => x.statut === 'public'), alias: Object.fromEntries((await tout('SELECT de, vers FROM humeurs_alias')).map(x => [x.de, x.vers])) });
@@ -220,7 +226,9 @@ async function api(rq, env, a) {
       const j = JSON.stringify(verifier(d.visage));
       if (id) { if ((await mien()).statut === 'public') refus('ce visage est déjà publié : enregistre une copie'); await pasRetire(mien); await env.DB.batch([q("UPDATE visages SET json=?, statut='prive', maj=? WHERE id=? AND statut NOT IN ('public','retire')", j, t, id), ...vider()]); return rendre({ id }); }
       if (await val('SELECT COUNT(*) FROM visages WHERE compte=?', uid) >= 200) refus('200 visages maximum par compte');
-      return rendre(await un("INSERT INTO visages(compte,json,statut,maj) VALUES(?,?,'prive',?) RETURNING id", uid, j, t));
+      const n = await un("INSERT INTO visages(compte,json,statut,maj) VALUES(?,?,'prive',?) RETURNING id", uid, j, t);
+      while (!(await q('INSERT OR IGNORE INTO liens VALUES(?,?)', codeLien(), n.id).run()).meta.changes);      // code deja pris : un autre
+      return rendre(n);
     }
     case 'soumettre':
       await pasRetire(mien);
@@ -323,8 +331,9 @@ async function api(rq, env, a) {
 }
 
 export default {
-  async fetch(rq, env) {
+  async fetch(rq, env, ctx) {
     const p = new URL(rq.url).pathname;
+    if (p.startsWith('/v/')) try { return await partage(rq, env, ctx); } catch (e) { console.error(e); return Response.redirect(new URL('/', rq.url), 302); }
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(rq);
     try { return await api(rq, env, p.slice(5)); } catch (e) {
       if (e instanceof Refus) return rendre({ erreur: e.message }, e.code);

@@ -4,10 +4,12 @@
   "compatibility_date": "2026-06-01",
   // Le site ne répond que sur son domaine. Pour ta propre copie : change "pattern", "database_id" et EXPEDITEUR.
   "routes": [{ "pattern": "moktofaces.com", "custom_domain": true }],
+  // Le moteur du site, rassemblé pour dessiner les images de partage.
+  "build": { "command": "node outils/apercu.mjs" },
   "workers_dev": false,
   "preview_urls": false,
   // Fichiers de public/ à ne pas mettre en ligne : public/.assetsignore
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/v/*"] },
   // preview_database_id : la base locale de "npm start", jamais celle en ligne.
   "d1_databases": [{ "binding": "DB", "database_name": "mokto", "database_id": "56d93faf-057c-41a6-81cc-2750613281d3", "preview_database_id": "00000000-0000-0000-0000-000000000000" }],
   // EXPEDITEUR : adresse d'envoi des codes, validée chez Resend.

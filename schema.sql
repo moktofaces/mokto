@@ -37,3 +37,6 @@ INSERT INTO refus(compte,genre,json,cree) SELECT compte, 'humeur', json, maj FRO
 CREATE TABLE IF NOT EXISTS h_signalements(humeur INTEGER REFERENCES humeurs(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, motif TEXT, texte TEXT, PRIMARY KEY(humeur, compte));
 CREATE TABLE IF NOT EXISTS pseudos_refuses(compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, pseudo TEXT NOT NULL, nouveau TEXT NOT NULL, par INTEGER REFERENCES comptes(id) ON DELETE SET NULL, cree INTEGER);
 CREATE INDEX IF NOT EXISTS i_pseudos_refuses ON pseudos_refuses(compte);
+-- liens : l'adresse de partage d'un visage (/v/code), au hasard pour qu'on ne puisse ni les parcourir, ni les compter. Un code ne change jamais.
+CREATE TABLE IF NOT EXISTS liens(code TEXT PRIMARY KEY, visage INTEGER UNIQUE NOT NULL REFERENCES visages(id) ON DELETE CASCADE);
+INSERT OR IGNORE INTO liens SELECT lower(hex(randomblob(4))), id FROM visages WHERE id NOT IN (SELECT visage FROM liens);
