@@ -3,3 +3,4 @@ node_modules
 .dev.vars
 .claude/
 serveur/moteur.genere.js
+public/version.json

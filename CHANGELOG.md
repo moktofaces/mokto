@@ -1,5 +1,10 @@
 # Ce qui change
 
+## 0.5.1, 26 décembre 2026
+
+- Le deuxième QR code (« 2. Ouvrir ») se lit mieux : cases plus grosses, repères vert très foncé au lieu de bleu-vert. Firmware à reflasher.
+- La version s'affiche en bas du site et en bas de la page du Mokto. Le site la lit dans `version.json`, écrit tout seul à chaque publication (`outils/apercu.mjs`). « En direct » dit si une version plus récente est disponible pour la carte.
+
 ## 0.5.0, 26 décembre 2026
 
 - Partager : chaque visage publié a son adresse (`/v/k7x2p9ab`, un code au hasard, ou `/v/Boulon` pour un personnage Mokto). Collée dans une messagerie, elle montre le nom, l'auteur et une image du personnage dans sa coque, dessinée par le serveur avec le moteur du site (`serveur/partage.js`). Bouton « Partager » dans la fiche et dans Ma collection. Un visage retiré n'a plus ni adresse, ni image. Table `liens` : `npm run base` la crée et donne un code aux visages déjà là.

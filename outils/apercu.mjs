@@ -6,3 +6,6 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const sources = ['moteur.js', 'yeux/calques.js', 'yeux/modeles.js', 'yeux/dessin.js', 'yeux/pont.js'].map(f => readFileSync('public/' + f, 'utf8'));
 // dans une fonction : rien ne tourne tant qu'aucune image n'est demandee
 writeFileSync('serveur/moteur.genere.js', '// Genere par outils/apercu.mjs, ne pas modifier.\nexport default () => {\nconst module = undefined;\n' + sources.join('\n') + '\nreturn Mokto;\n};\n');
+// La version affichee par le site, et celle du programme de la carte, lue dans le firmware lui-meme.
+const programme = readFileSync('public/firmware/esp32c3.bin').toString('latin1').match(/(\d+\.\d+\.\d+)\+\d{4}\.\d\d\.\d\d-\d{4}/)?.[1] ?? '';
+writeFileSync('public/version.json', JSON.stringify({ site: readFileSync('VERSION', 'utf8').trim(), programme }) + '\n');
