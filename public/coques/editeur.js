@@ -23,7 +23,7 @@ const TYPES = {
   coupe: { nom: 'Coupe', reg: { tetons: true } } };
 // le dernier élément « 1 » : réglage rangé dans « Plus de réglages »
 const REGLAGES = {
-  ecran: [['montre', 'Ce que montre cet écran', { auto: 'Image : automatique', gauche: 'Image : l\'œil gauche', droit: 'Image : l\'œil droit', visage: 'Image : le visage entier' }], ['enf', 'Enfoncer', 0, 40, .5], ['tour', 'Tourner', -180, 180, 1], ['trappe', 'Trappe derrière, au lieu d\'une coupe', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
+  ecran: [['montre', 'Ce que montre cet écran', { auto: 'Image : automatique', gauche: 'Image : l\'œil gauche', droit: 'Image : l\'œil droit', visage: 'Image : le visage entier' }], ['enf', 'Avancer ou enfoncer', -25, 40, .5], ['tour', 'Tourner', -180, 180, 1], ['trappe', 'Trappe derrière, au lieu d\'une coupe', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
   esp: [['entree', 'Ouverture', { usb: 'La prise USB seulement', carte: 'Toute la carte, elle entre par là' }], ['enf', 'Enfoncer', 0, 40, .5], ['tour', 'Tourner', -180, 180, 1, 1], ['pied', 'Appui dessous', 0, 60, 1, 1], ['fils', 'Creuser le passage des fils', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
   trou: [['mode', 'Effet', { enlever: 'Enlever de la matière', ajouter: 'Ajouter de la matière' }], ['forme', 'Forme', { cylindre: 'Rond', pave: 'Carré', sphere: 'Boule' }], ['l', 'Taille', 1, 150, .5], ['p', 'Profondeur', 1, 200, .5], ['h', 'Hauteur, si différente', 1, 150, .5, 1], ['enf', 'Enfoncer', 0, 60, .5, 1], ['tour', 'Tourner', -180, 180, 1, 1]],
   coupe: [['tetons', 'Tétons, en plus du bloc qui réunit les morceaux']] };
@@ -134,8 +134,8 @@ async function recalculer() {
     resultat = r; vider(pieces); vider(rouge); let nc = 0; const centre = [0, 0, dim[2] / 2], plusieurs = r.pieces.filter(q => q.genre === 'corps').length > 1;
     for (const q of r.pieces) { const m = new T.Mesh(geo(q.vue), q.genre === 'accent' ? GENRE[q.coul] : GENRE[q.genre] ?? VIOLETS[nc++ % 4]); m.userData.dir = q.nom === 'Devant' ? [0, -1, 0] : q.nom === 'Derrière' ? [0, 1, 0] : q.genre === 'clips' || q.genre === 'tetons' ? [0, 0, 0] : q.genre === 'corps' ? plusieurs ? q.centre.map((x, i) => (x - centre[i]) / Math.max(...dim) * 1.6) : [0, 0, 0] : ecarter(q, centre); pieces.add(m); }
     for (const m of r.dehors) { const q = new T.Mesh(geo(m), M2.dehors); q.renderOrder = 5; rouge.add(q); }
-    $('alertes').replaceChildren(...r.alertes.map(a => el('li', { textContent: a }))); $('juste2').hidden = !r.petit; $('liens').replaceChildren(...r.pieces.map(q => el('button', { textContent: q.nom, title: `Environ ${Math.max(1, Math.round(q.volume / 1000 * 1.24))} g`, onclick: () => donner(new Blob([stl(q.stl)]), fichier(q)) }))); $('zip').disabled = false; $('total').textContent = `${r.pieces.length} pièces, environ ${Math.round(r.pieces.reduce((a, q) => a + q.volume, 0) / 1000 * 1.24)} g de filament au plus. Support conseillé à l'intérieur.`; aide(pose ? CONSIGNE[pose] : '');
-  } catch (x) { if (t === tour) { resultat = null; $('juste2').hidden = true; vider(pieces); $('liens').replaceChildren(); $('zip').disabled = true; $('alertes').replaceChildren(el('li', { textContent: x.message })); aide(''); } }
+    $('alertes').replaceChildren(...r.alertes.map(a => el('li', { textContent: a }))); $('juste2').hidden = !r.petit; $('coupe2').hidden = !r.acces; $('liens').replaceChildren(...r.pieces.map(q => el('button', { textContent: q.nom, title: `Environ ${Math.max(1, Math.round(q.poids))} g`, onclick: () => donner(new Blob([stl(q.stl)]), fichier(q)) }))); $('zip').disabled = false; $('total').textContent = `${r.pieces.length} pièces, environ ${Math.round(r.pieces.reduce((a, q) => a + q.poids, 0))} g de filament avec 15 % de remplissage. Support conseillé à l'intérieur.`; aide(pose ? CONSIGNE[pose] : '');
+  } catch (x) { if (t === tour) { resultat = null; $('juste2').hidden = $('coupe2').hidden = true; vider(pieces); $('liens').replaceChildren(); $('zip').disabled = true; $('alertes').replaceChildren(el('li', { textContent: x.message })); aide(''); } }
   finally { occupe = false; montrer(); if (encore) { encore = false; recalculer(); } }
 }
 const ecarter = (q, c) => { const d = q.centre.map((x, i) => x - c[i]), n = Math.hypot(...d) || 1; return d.map(x => x / n * (q.genre === 'trappe' ? .7 : 1.1)); };
@@ -152,12 +152,23 @@ const lancer = new T.Raycaster(), viser = e => { const r = $('vue').getBoundingC
 function surface() { if (!modele) return null; const h = lancer.intersectObject(modele)[0]; if (!h) return null; const n = h.face.normal.clone(); if (n.dot(lancer.ray.direction) > 0) n.negate(); return { pt: h.point, n }; }
 function orienter(n) { const y = n.clone().negate(), z = new T.Vector3(0, 0, 1); if (Math.abs(n.z) > .95) z.set(0, n.z > 0 ? 1 : -1, 0); z.addScaledVector(y, -z.dot(y)).normalize(); const x = new T.Vector3().crossVectors(y, z); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); }
 function sur(o, s) { o.pos = s.pt.toArray(); const q = orienter(s.n); o.q = [q.x, q.y, q.z, q.w]; const n = noeud(o.id); if (n) { n.position.copy(s.pt); n.quaternion.copy(q); } }
-async function ajuster(o) { if (o.type !== 'ecran' && o.type !== 'esp') return; const e = o.enf; o.enf = 0; const m = matrice(o); o.enf = e; try { o.enf = (await calcul('enfoncer', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), type: o.type, m } })).enf; } catch { /* on garde la valeur */ } refaireObjets(); accrocher(); }
+async function ajuster(o, tourner) {                            // tourner : aussi l'orientation, droite si la surface l'est à peu près, et la même que l'autre écran
+  if (o.type !== 'ecran' && o.type !== 'esp') return; const q = (quoi, m) => calcul(quoi, { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), type: o.type, m } }), m0 = () => { const e = o.enf; o.enf = 0; const m = matrice(o); o.enf = e; return m; };
+  try {
+    if (tourner) { const { n } = await q('sens', m0()); if (n) { const v = new T.Vector3(...n), pareils = p.objets.filter(a => a !== o && a.type === o.type).map(a => new T.Vector3(0, -1, 0).applyQuaternion(new T.Quaternion(...a.q))), axes = [[0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map(a => new T.Vector3(...a)); o.q = q0([...pareils, ...axes].find(a => a.dot(v) > .87) ?? v); } }
+    o.enf = (await q('enfoncer', m0())).enf;
+  } catch { /* on garde la valeur */ } refaireObjets(); accrocher();
+}
 // la coupe posée par Mokto suit l'écran : c'est là que le bloc emboîte les deux moitiés. Déplacée à la main, elle ne suit plus.
 const seuls = () => { const E = p.objets.filter(o => o.type === 'ecran'), c = p.objets.filter(o => o.type === 'coupe'); return E.length === 1 && c.length === 1 && c[0].suit ? [E[0], c[0]] : null; };
-function suivre() { const l = seuls(); if (!l) return; const [E, c] = l, e = mat3().ecran, y = new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion(...E.q)), q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), y); c.pos = new T.Vector3(...E.pos).addScaledVector(y, E.enf + e.verreEp + e.ep + 7).toArray(); c.q = [q.x, q.y, q.z, q.w]; const n = noeud(c.id); if (n) { n.position.fromArray(c.pos); n.quaternion.fromArray(c.q); } }
+function suivre() {                                             // plusieurs écrans : derrière le plus enfoncé, à leur inclinaison moyenne
+  const E = p.objets.filter(o => o.type === 'ecran'), l = p.objets.filter(o => o.type === 'coupe'), c = l[0]; if (!E.length || l.length !== 1 || !c.suit) return;
+  const e = mat3().ecran, y = E.map(o => new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion(...o.q))), n = y.reduce((a, v) => a.add(v), new T.Vector3()); if (n.length() < .5 * E.length) return; n.normalize();
+  const loin = E.map((o, i) => { const pt = new T.Vector3(...o.pos).addScaledVector(y[i], o.enf + e.verreEp + e.ep + 7), k = Math.min(1, y[i].dot(n)); return [pt, pt.dot(n) + (k > .9998 ? 0 : e.h * .6 * Math.sqrt(1 - k * k))]; }), d = Math.max(...loin.map(x => x[1]));
+  const m = loin.reduce((a, x) => a.add(x[0]), new T.Vector3()).divideScalar(E.length), q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), n); c.pos = m.addScaledVector(n, d - m.dot(n)).toArray(); c.q = [q.x, q.y, q.z, q.w]; const g = noeud(c.id); if (g) { g.position.fromArray(c.pos); g.quaternion.fromArray(c.q); }
+}
 function nouveau(type, o = {}) { const n = p.objets.filter(q => q.type === type).length + 1; return { id: suite++, type, nom: TYPES[type].nom + (n > 1 ? ' ' + n : ''), pos: [0, 0, 0], q: [0, 0, 0, 1], ...TYPES[type].reg, ...o }; }
-async function poserIci(type, s) { memo(); const o = nouveau(type); p.objets.push(o); if (s) sur(o, s); pose = null; choisi = o.id; aide(''); tout(); await ajuster(o); tout(); recalculer(); }
+async function poserIci(type, s) { memo(); const o = nouveau(type); p.objets.push(o); if (s) sur(o, s); pose = null; choisi = o.id; aide(''); tout(); await ajuster(o, true); tout(); recalculer(); }
 function choisir(id) { choisi = id; tout(); }
 let gizmo = 'translate'; function accrocher() { const o3 = objet(choisi), n = choisi && noeud(choisi); if (n && !pose && (fleches || o3?.type === 'coupe')) { poignee.setMode(gizmo); poignee.attach(n); } else poignee.detach(); voir(); }
 
@@ -184,7 +195,7 @@ function souris() {
   });
   const fin = async e => {
     if (!P.delete(e.pointerId)) return; d0 = 0; m0 = null; if (P.size) return;
-    if (pris) { const q = objet(pris); pris = attrape = null; geste = false; if (q) { await ajuster(q); tout(); recalculer(); } return; }
+    if (pris) { const q = objet(pris); pris = attrape = null; geste = false; if (q) { await ajuster(q, true); tout(); recalculer(); } return; }
     if (e.type === 'pointercancel' || bouge >= 5 || e.button) { attrape = null; return; }
     viser(e); if (pose) { const s = surface(); if (s) poserIci(pose, s); else aide('Raté : clique sur la pièce.'); } else if (attrape || choisi) choisir(attrape); attrape = null;
   };
@@ -216,18 +227,18 @@ function tout() {
   majImages();
   refaireObjets(); panneau(); accrocher();
   $('objets').replaceChildren(...(p.objets.length ? p.objets.map(o => { const b = el('button', { textContent: o.nom, onclick: () => choisir(o.id === choisi ? null : o.id) }); b.setAttribute('aria-pressed', o.id === choisi); return el('div', { className: 'ligne' }, b, (() => { const x = el('button', { textContent: '✕', onclick: () => enlever(o.id) }); x.setAttribute('aria-label', 'Enlever ' + o.nom); return x; })()); }) : [el('p', { className: 'petit', textContent: 'Rien pour l\'instant. Ajoute un écran avec les boutons en haut de la vue.' })]));
-  $('taille').value = Math.round(Math.max(...dim) * 10) / 10; $('z-marge').hidden = !perso; $('dim').textContent = dim.map(x => Math.round(x)).join(' × ') + ' mm'; $('juste').disabled = !pret || !p.objets.some(o => o.type === 'ecran' || o.type === 'esp'); $('vider').checked = p.vider.on; $('z-vider').style.display = p.vider.on ? 'grid' : 'none'; $('ep').value = p.vider.ep; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; $('dessous').checked = p.vider.dessous; montrer();
+  $('taille').value = Math.round(Math.max(...dim) * 10) / 10; $('z-marge').hidden = !perso; $('dim').textContent = dim.map(x => Math.round(x)).join(' × ') + ' mm'; $('juste').disabled = !pret || !p.objets.some(o => o.type === 'ecran' || o.type === 'esp'); document.querySelectorAll('[data-creux]').forEach(b => b.setAttribute('aria-pressed', !!+b.dataset.creux === p.vider.on)); $('z-vider').style.display = p.vider.on ? 'grid' : 'none'; $('ep').value = p.vider.ep; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; $('dessous').checked = p.vider.dessous; montrer();
 }
 
 // ---------- le modèle
 async function reformer() { const r = await calcul('forme', { p: { rot: p.rot, taille: p.taille, k: p.k } }); if (modele) jeterGeo(modele); modele = new T.Mesh(geo(r.modele), verre); scene.add(modele); dim = r.dim; cible.set(0, 0, dim[2] / 2); resultat = null; }
-function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(rouge); pose = choisi = null; fleches = false; p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [], montre: p.montre }; passe = []; futur = []; $('alertes').replaceChildren(); $('juste2').hidden = true; $('liens').replaceChildren(); $('total').textContent = ''; $('zip').disabled = true; $('eclate').value = 0; angle = .5; haut = .22; zoom = 1; return tour; }
+function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(rouge); pose = choisi = null; fleches = false; p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [], montre: p.montre }; passe = []; futur = []; $('alertes').replaceChildren(); $('juste2').hidden = $('coupe2').hidden = true; $('liens').replaceChildren(); $('total').textContent = ''; $('zip').disabled = true; $('eclate').value = 0; angle = .5; haut = .22; zoom = 1; return tour; }
 const q0 = v => { const q = orienter(v); return [q.x, q.y, q.z, q.w]; };
 let marge = 3; let mini = 0; async function equiper(z) {                                     // Mokto place tout : écran devant, ESP32 derrière, une coupe entre les deux, à la bonne taille
   const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), z, marge } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
   const garde = p.objets.filter(o => o.type === 'trou').map(o => ({ ...o, pos: o.pos.map(x => x * r.s) })); if (r.s !== 1 || r.k !== p.k) { p.taille *= r.s; p.k = r.k; await reformer(); if (t !== tour) return false; } p.objets = garde;
   p.objets.push(nouveau('ecran', { pos: r.ecran.pos, enf: r.ecran.enf, q: q0(new T.Vector3(0, -1, 0)) })); p.objets.push(nouveau('esp', { pos: r.esp.pos, enf: r.esp.enf, q: q0(new T.Vector3(0, 1, 0)) }));
-  p.objets.push(nouveau('coupe', { suit: true, tetons: Math.max(...dim) > 130 })); suivre(); p.vider.on = true; return r;
+  p.objets.push(nouveau('coupe', { suit: true, tetons: Math.max(...dim) > 130 })); suivre(); p.vider.on = !!z; return r;
 }
 const cm = x => Math.round(x) + ' mm';
 async function charger(buf, n) {
@@ -285,7 +296,8 @@ $('essai').onclick = async () => { try { const m = await calcul('essai', { mat: 
 document.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { angle = { face: 0, cote: Math.PI / 2, dos: Math.PI, dessus: 0 }[b.dataset.vue]; haut = b.dataset.vue === 'dessus' ? 1.5 : .08; zoom = 1; cible.set(0, 0, dim[2] / 2); voir(); });
 $('annuler').onclick = () => remettre(passe, futur); $('refaire').onclick = () => remettre(futur, passe);
 addEventListener('keydown', e => { if (/^(TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.type === 'number') return; const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); k === 'y' || e.shiftKey ? remettre(futur, passe) : remettre(passe, futur); } if (k === 'escape') { pose = null; aide(''); tout(); } });
-$('vider').onchange = e => { memo(); p.vider.on = e.target.checked; tout(); recalculer(); }; $('dessous').onchange = e => { memo(); p.vider.dessous = e.target.checked; recalculer(); };
+document.querySelectorAll('[data-creux]').forEach(b => b.onclick = () => { memo(); p.vider.on = !!+b.dataset.creux; tout(); recalculer(); });
+$('coupe2').onclick = () => { memo(); p.objets = p.objets.filter(o => o.type !== 'coupe'); p.objets.push(nouveau('coupe', { suit: true })); tout(); recalculer(); }; $('dessous').onchange = e => { memo(); p.vider.dessous = e.target.checked; recalculer(); };
 $('ep').oninput = e => { memo('ep'); p.vider.ep = +e.target.value; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; }; $('ep').onchange = () => recalculer();
 $('taille').onchange = async e => { const t = +e.target.value; if (!pret || !(t >= 10 && t <= 1000)) return tout(); memo(); const k = t / Math.max(...dim); p.taille *= k; for (const o of p.objets) o.pos = o.pos.map(x => x * k); await reformer(); tout(); recalculer(); };
 document.querySelectorAll('[data-rot]').forEach(b => b.onclick = async () => { if (!pret) return; memo(); const a = b.dataset.rot, r = new T.Quaternion().setFromAxisAngle(new T.Vector3(+(a === 'x'), 0, +(a === 'z')), Math.PI / 2), h = dim[2] / 2; p.rot += a; await reformer(); for (const o of p.objets) { const v = new T.Vector3(...o.pos); v.z -= h; v.applyQuaternion(r); v.z += dim[2] / 2; o.pos = v.toArray(); const q = r.clone().multiply(new T.Quaternion(...o.q)); o.q = [q.x, q.y, q.z, q.w]; } tout(); recalculer(); });
