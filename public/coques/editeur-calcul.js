@@ -152,13 +152,13 @@ const essais = (F, m, g, max) => { const e = creuxDe(F, m, g); return [0, 1.5, 3
 const enfoncer = p => { const F = faireForme(p); return { enf: creuxDe(F, p.m, gabarit(p.type, p.mat), 3) }; };
 const DEVANT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], DERRIERE = [-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0];
 
-function equiper(p) {                                           // écran devant, ESP32 derrière, une coupe entre les deux ; agrandit le modèle tant que ça ne rentre pas
+function equiper(p) {                                           // écran devant, ESP32 derrière, une coupe entre les deux ; agrandit le modèle tant que ça ne rentre pas ; un personnage (p.z) part du plus petit possible
   const F = faireForme(p), b = F.boundingBox(), D = b.max.map((x, i) => x - b.min[i]), gE = gabarit('ecran', p.mat), gB = gabarit('esp', p.mat), zs = p.z ? [p.z] : Array.from({ length: 15 }, (_, i) => D[2] * (.2 + i * .05)).sort((x, y) => Math.abs(x - D[2] * .62) - Math.abs(y - D[2] * .62));
-  const zb = p.z ? [-12, -8, -16, -4, 0, 4].map(d => p.z + d) : Array.from({ length: 12 }, (_, i) => D[2] * (.08 + i * .06));
+  const zb = p.z ? [-.12, -.08, -.16, -.04, 0, .04, .08, -.2].map(d => p.z + d * p.taille) : Array.from({ length: 12 }, (_, i) => D[2] * (.08 + i * .06));
   const devant = zs.map(z => [z, F.rayCast([0, -5000, z], [0, 5000, z])[0]]).filter(x => x[1]).map(([z, r]) => [z, Math.min(...F.rayCast([0, -5000, z], [0, 5000, z]).map(q => q.position[1]))]);
   const dos = zb.map(z => [z, F.rayCast([0, -5000, z], [0, 5000, z]).map(q => q.position[1])]).filter(x => x[1].length).map(([z, l]) => [z, Math.max(...l)]);
-  let s = Math.max(1, (gE.x * 2 + 4) / D[0], (gE.z1 - gE.z0 + 4) / D[2], (gE.fond + gB.fond) / D[1]); 
-  for (; s * p.taille <= Math.max(256, p.taille); s *= 1.04) for (const [z, y] of devant) {
+  let s = Math.max(p.z ? .3 : 1, (gE.x * 2 + 4) / D[0], (gE.z1 - gE.z0 + 4) / D[2], (gE.fond + gB.fond) / D[1]); 
+  for (; s * p.taille <= Math.max(256, p.taille); s *= p.z ? 1.015 : 1.04) for (const [z, y] of devant) {
     const mE = reduire([...DEVANT, 0, y, z, 1], s), e = rentre(F, mE, gE, essais(F, mE, gE, 14)); if (e === null) continue;
     const fin = y + (e + gE.fond + 1.2) / s; for (const [zd, yd] of dos) { if (yd - (gB.fond + 1) / s < fin) continue; const mB = reduire([...DERRIERE, 0, yd, zd, 1], s), f = rentre(F, mB, gB, essais(F, mB, gB, 9)); if (f === null || yd - (f + gB.fond + .5) / s < fin) continue;
       return { s, ecran: { pos: [0, y * s, z * s], enf: e }, esp: { pos: [0, yd * s, zd * s], enf: f }, coupe: fin * s - .6 }; }

@@ -190,7 +190,7 @@ function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(
 const q0 = v => { const q = orienter(v); return [q.x, q.y, q.z, q.w]; };
 let mini = 0; async function equiper(z) {                                     // Mokto place tout : écran devant, ESP32 derrière, une coupe entre les deux, à la bonne taille
   const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, mat: mat3(), z } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
-  const garde = p.objets.filter(o => o.type === 'trou').map(o => ({ ...o, pos: o.pos.map(x => x * r.s) })); if (r.s > 1) { p.taille *= r.s; await reformer(); if (t !== tour) return false; } p.objets = garde;
+  const garde = p.objets.filter(o => o.type === 'trou').map(o => ({ ...o, pos: o.pos.map(x => x * r.s) })); if (r.s !== 1) { p.taille *= r.s; await reformer(); if (t !== tour) return false; } p.objets = garde;
   p.objets.push(nouveau('ecran', { pos: r.ecran.pos, enf: r.ecran.enf, q: q0(new T.Vector3(0, -1, 0)) })); p.objets.push(nouveau('esp', { pos: r.esp.pos, enf: r.esp.enf, q: q0(new T.Vector3(0, 1, 0)) }));
   const c = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(0, 1, 0)); p.objets.push(nouveau('coupe', { pos: [0, r.coupe, dim[2] / 2], q: [c.x, c.y, c.z, c.w] })); p.vider.on = true; return r;
 }
