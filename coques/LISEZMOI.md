@@ -2,6 +2,7 @@
 
 - `mokto-clip.scad` : le support d'écran à clips, à ajouter dans n'importe quelle forme 3D. Il contient les mesures de l'écran. Pièces : `socle` à fusionner, `reserve` à soustraire, `clips` à imprimer à plat, de préférence en PETG.
 - `mokto-monstre.scad` : la première coque. Elle utilise `mokto-clip.scad`, les deux fichiers doivent rester dans le même dossier.
+- [`boite-dev/`](boite-dev/) : une boîte pour deux écrans, la carte et les fils, prête à imprimer. Source : `boite-dev.scad`.
 
 La SuperMini se monte avec ses picots soudés et des fils Dupont : elle se glisse Dupont vers le haut, composants vers le bas. Les rails la tiennent par dessous, par les côtés et par une languette au milieu de l'avant, sans toucher aux connecteurs. Derrière l'écran, il reste au moins 21 mm pour son Dupont et le pli des fils.
 
