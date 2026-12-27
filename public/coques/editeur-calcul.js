@@ -62,17 +62,20 @@ function ecran(o, F, E, emb, coupes, plein) {                   // emb : une cou
 }
 // Carte B : l (largeur), long, ep. Composants dessous, picots et Dupont dessus.
 const ZB = 7;
-function esp32(o, B, coupes, plein) {                                          // plateau, rails et butée ; le trou de la prise est à l'origine
+function esp32(o, B, coupes, plein, F) {                                          // plateau, rails et butée ; le trou de la prise est à l'origine
   const g = .25, m = 2.4, L = B.l, lz = ZB + B.ep + .3, Y = B.long + 2.5, dehors = o.entree === 'carte', l0 = L + 2 * (g + m), P = [pave(-l0 / 2, 0, 0, l0, Y, 2.4)];
   const R = []; for (const s of [-1, 1]) { const x = (a, l) => s > 0 ? a : -a - l; R.push(pave(x(L / 2 - .5, .5 + g + m), 1.7, 2.3, .5 + g + m, B.long - .8, ZB - 2.3), pave(x(L / 2 + g, m), 0, 2.3, m, B.long + 1, lz + 1.6 - 2.3)); }
   const vc = plein && !dehors && versCoupe(o.m, [-1, 1].flatMap(s => [[s * (l0 / 2 + 1.8), 1.6 - ZB], [s * (l0 / 2 + 1.8), 29.6 - ZB]]), coupes, Y), bout = vc ? Math.max(Y - .9, vc[1] - 1.9) : Y - .9;      // plein : un tunnel jusqu'à la coupe, par où la carte entre
   R.push(pave(-l0 / 2, 0, 2.3, l0, 1.8, lz + 1.6 - 2.3), M.Manifold.hull([pave(-4, 0, lz, 8, 4.8, 1.6), pave(-4, 0, lz + .6, 8, 5.8, 1)]));
   let rails = unir(R); if (dehors) rails = rails.rotate([0, 0, 180]).translate([0, Y, 0]);
   P.push(rails); const bas = m => m.translate([0, 0, -ZB + 1.6]), dessous = o.pied > 0 ? pave(-l0 / 2, 0, -o.pied, l0, Y, o.pied + .1) : null;
-  return { renforts: [bas(pave(-l0 / 2 - 3.5, 0, -2, l0 + 7, 8, 30)), ...(dessous ? [bas(dessous)] : [])], supports: [bas(unir(P))], corps: bas(P[0]), fil: [0, Y * .68, 11],
-    gaines: vc ? [bas(pave(-l0 / 2 - 3.6, 5, -1.8, l0 + 7.2, Y - 1.7, 31.6)), bas(pave(-l0 / 2 - 3.6, 5, -1.8, l0 + 7.2, bout - .8, 21.6))] : [], place: bas(pave(-l0 / 2 - 1.8, 2.4, 0, l0 + 3.6, Y - .9, 28)),
+  // de la prise jusqu'à l'air libre : loin du bord, c'est un tunnel où passe la fiche du câble
+  let loin = o.enf; for (const [x, z] of [[0, 0], [-7, 0], [7, 0], [0, -5], [0, 5]]) { const h = F.rayCast(pt(o.m, [x, 0, z]), pt(o.m, [x, -LOIN, z])).map(h => h.distance * LOIN); if (h.length % 2) loin = Math.max(loin, Math.min(Math.min(...h), o.enf + 30)); }
+  const tunnel = loin > 12, prise = (j, y0, y1) => prisme(13.5 + tunnel + j, 8.5 + tunnel + j, 3.6 + j / 2, y0, y1);
+  return { renforts: [bas(pave(-l0 / 2 - 3.5, 0, -2, l0 + 7, 8, 30)), ...(tunnel ? [prise(5, -loin, 1)] : []), ...(dessous ? [bas(dessous)] : [])], supports: [bas(unir(P))], corps: bas(P[0]), fil: [0, Y * .68, 11],
+    gaines: [...(tunnel ? [prise(3.6, 6 - loin, .5)] : []), ...(vc ? [bas(pave(-l0 / 2 - 3.6, 5, -1.8, l0 + 7.2, Y - 1.7, 31.6)), bas(pave(-l0 / 2 - 3.6, 5, -1.8, l0 + 7.2, bout - .8, 21.6))] : [])], place: bas(pave(-l0 / 2 - 1.8, 2.4, 0, l0 + 3.6, Y - .9, 28)),
     reserves: [bas(pave(-l0 / 2 - 1.8, dehors ? -.01 : 2.4, 0, l0 + 3.6, dehors ? Y + 4 : Y - .9, 28)), ...(vc ? [bas(pave(-l0 / 2 - 1.8, 2.4, 0, l0 + 3.6, bout, 18))] : [])],
-    percements: [dehors ? bas(pave(-L / 2 - 3, -o.enf - 15, 2.4, L + 6, o.enf + 15.5, 21)) : prisme(13.5, 8.5, 3.6, -o.enf - 15, 2.6)] };
+    percements: [dehors ? bas(pave(-L / 2 - 3, -o.enf - 15, 2.4, L + 6, o.enf + 15.5, 21)) : prise(0, -loin - 15, 2.6)] };
 }
 function trou(o) {
   const { l, h, p } = o, plus = o.mode === 'ajouter', y0 = plus ? -p : -2 - o.enf, y1 = plus ? 2 : p;
@@ -106,7 +109,7 @@ function calculer(p) {
   }
   const coupes = p.objets.filter(o => o.type === 'coupe');
   const emboite = o => p.objets.some(c => { if (c.type !== 'coupe' || Math.abs([4, 5, 6].reduce((a, i, k) => a + o.m[i] * c.m[8 + k], 0)) < .98) return false; const y = [0, 1, 2].reduce((a, k) => a + (c.m[12 + k] - o.m[12 + k]) * o.m[4 + k], 0); return Math.abs(y - KE.coupe) < 1.5; });
-  const L = p.objets.map(o => ({ o, e: o.type === 'ecran' ? ecran(o, F, p.mat.ecran, emboite(o), coupes, !creux) : o.type === 'esp' ? esp32(o, p.mat.esp, coupes, !creux) : null })).filter(x => x.e).map(({ o, e }) => {
+  const L = p.objets.map(o => ({ o, e: o.type === 'ecran' ? ecran(o, F, p.mat.ecran, emboite(o), coupes, !creux) : o.type === 'esp' ? esp32(o, p.mat.esp, coupes, !creux, F) : null })).filter(x => x.e).map(({ o, e }) => {
     const T = m => m.transform(o.m); for (const k of ['renforts', 'reserves', 'supports', 'percements']) e[k] = e[k].map(T); e.corps = T(e.corps); e.place = T(e.place ?? poche(KE, KE.fin)); e.gaines = (e.gaines ?? []).map(T); e.sort = vol(e.corps.subtract(F)) / vol(e.corps); if (e.couvercle) e.couvercle = e.couvercle.map(T); return { o, e };
   });
   const trous = p.objets.filter(o => o.type === 'trou').map(o => ({ o, m: trou(o).transform(o.m) }));
@@ -114,7 +117,13 @@ function calculer(p) {
   if (creux && L.length) corps = corps.add(unir(L.flatMap(x => x.e.renforts)).intersect(F));
   if (ajouts.length) corps = unir([corps, ...ajouts]);
   // les fils : un passage entre chaque ESP32 et chaque écran
-  const fils = []; for (const a of L) if (a.o.type === 'esp' && a.o.fils) for (const b of L) if (b.o.type === 'ecran') fils.push(M.Manifold.hull([[a, 6], [b, 6]].map(([x, r]) => M.Manifold.sphere(r, 24).translate(pt(x.o.m, x.e.fil)))));
+  const fils = []; for (const a of L) if (a.o.type === 'esp' && a.o.fils) for (const b of L) if (b.o.type === 'ecran') {
+    const l = [a, b].map(x => pt(x.o.m, x.e.fil)), boules = l => M.Manifold.hull(l.map(q => M.Manifold.sphere(6, 24).translate(q))); let f = boules(l);
+    // une rainure ouverte sur la coupe : on couche les fils dedans, au lieu de les enfiler. Le tour de la poche reste entier, il tient le bloc.
+    for (const c of coupes) { let n = [c.m[8], c.m[9], c.m[10]], d = n.reduce((s, x, i) => s + x * c.m[12 + i], 0), h = l.map(q => n.reduce((s, x, i) => s + x * q[i], 0) - d); if (h[0] < 0) { n = n.map(x => -x); d = -d; h = h.map(x => -x); } if (Math.min(...h) < 0 || Math.max(...h) > 120) continue;
+      f = boules([...l, ...l.map((q, k) => q.map((x, i) => x - n[i] * h[k]))]).trimByPlane(n, d); for (const x of L) if (x.o.type === 'ecran') f = f.subtract(bloc(KE, PAROI, 2.6, 0, KE.fin + .3).transform(x.o.m)); f = f.add(boules(l).trimByPlane(n, d)); break; }
+    fils.push(f);
+  }
   if (!creux) corps = unir([corps, ...L.flatMap(x => x.e.gaines), ...fils.map(m => m.minkowskiSum(M.Manifold.sphere(1.8, 12)))]);      // le tunnel des fils garde une paroi s'il passe près du bord
   const reserves = [...L.flatMap(x => x.e.reserves), ...fils]; if (reserves.length) corps = M.Manifold.difference([corps, ...reserves]);
   const supports = L.flatMap(x => x.e.supports.map(m => x.o.raser || x.o.type === 'esp' && x.e.sort < .12 ? m.intersect(F) : m)); if (supports.length) corps = unir([corps, ...supports]);
@@ -182,6 +191,17 @@ function sens(p) {                                              // vers où rega
   const c = l.map(v => v[2]).sort((a, b) => a - b)[l.length >> 1], v = l.filter(q => Math.abs(q[2] - c) < 14); if (v.length < 6) return {}; const n = v.length, moy = k => v.reduce((a, q) => a + q[k], 0) / n, mx = moy(0), mz = moy(1), my = moy(2), S = (a, b) => v.reduce((t, q) => t + a(q) * b(q), 0), X = q => q[0] - mx, Z = q => q[1] - mz, Y = q => q[2] - my;
   const xx = S(X, X), zz = S(Z, Z), xz = S(X, Z), xy = S(X, Y), zy = S(Z, Y), d = xx * zz - xz * xz; if (d < 1e-6) return {}; const a = (xy * zz - zy * xz) / d, b = (zy * xx - xy * xz) / d, k = Math.hypot(a, 1, b); return { n: [0, 1, 2].map(i => (a * p.m[i] - p.m[4 + i] + b * p.m[8 + i]) / k) };
 }
+function ranger(p) {                                            // la carte juste derrière les écrans, prise vers le dos, avec un tunnel pour le câble. p.m : son orientation ; p.ecrans : leurs matrices
+  const F = faireForme(p), K = cadre(p.mat.ecran), B = p.mat.esp, g = gabarit('esp', p.mat), n = [-p.m[4], -p.m[5], -p.m[6]], x = [p.m[0], p.m[1], p.m[2]], z = [p.m[8], p.m[9], p.m[10]], sc = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0), E = p.ecrans.map(m => [m[12], m[13], m[14]]), c = [0, 1, 2].map(i => E.reduce((s, q) => s + q[i], 0) / E.length);
+  let mieux = null; for (const dz of [-2, 2, -4, 6, 10, -9, 14, -14, -20, -28]) for (const dx of [0, -8, 8, -16, 16]) for (const recul of [0, 4, 8, 14, 22, 32]) {
+    const c1 = c.map((v, i) => v + z[i] * dz + x[i] * dx); let fond = -1 / 0;
+    for (const q of E) { const d = q.map((v, i) => c1[i] - v), gene = Math.abs(sc(d, x)) < 15 + B.l / 2 + 4.5 && sc(d, z) - ZB - .4 < FICHES - K.bas && sc(d, z) + 23 > -K.bas; fond = Math.max(fond, sc(q, n) + (gene ? p.mat.ecran.prof + 1.5 : K.fin + 1.5)); }
+    const O = c1.map((v, i) => v + n[i] * (fond + recul + g.fond - sc(c1, n))), m = p.m.slice(); for (let i = 0; i < 3; i++) m[12 + i] = O[i]; if (!g.l.every(q => q.ys.every(y => q.bord.every(([a, b]) => dedans(F, pt(m, [a, y, b])))))) continue;
+    const A = O.map((v, i) => v + x[i] * .13 + z[i] * .09), h = F.rayCast(A, A.map((v, i) => v + n[i] * LOIN)).map(r => r.distance * LOIN); if (h.length % 2 === 0) continue; const t = Math.min(...h), note = recul + Math.abs(dz) * .8 + Math.abs(dx) * 3 + t * .1;      // près des écrans d'abord, bien au milieu, puis le tunnel le plus court
+     if (t < 145 && (!mieux || note < mieux.note)) mieux = { note, enf: Math.round(t * 2) / 2, pos: O.map((v, i) => v + n[i] * Math.round(t * 2) / 2) };
+  }
+  return mieux ?? {};
+}
 const DEVANT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], DERRIERE = [-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0];
 
 function placer(F, p, gE, gB, s, pas, encore) {                 // la première taille, à partir de s, où tout rentre
@@ -229,6 +249,7 @@ onmessage = ({ data: d }) => { file = file.then(async () => {
       if (d.quoi === 'essai') r = maillage(essai(d.mat.ecran).rotate([90, 0, 0]).rotate([180, 0, 0]));
       if (d.quoi === 'forme') { const F = faireForme(d.p), b = F.boundingBox(); r = { modele: maillage(F), dim: b.max.map((x, i) => x - b.min[i]) }; }
       if (d.quoi === 'sens') r = sens(d.p);
+      if (d.quoi === 'ranger') r = ranger(d.p);
       if (d.quoi === 'enfoncer') r = enfoncer(d.p);
       if (d.quoi === 'calculer') r = calculer(d.p);
     });

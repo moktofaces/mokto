@@ -24,7 +24,7 @@ const TYPES = {
 // le dernier élément « 1 » : réglage rangé dans « Plus de réglages »
 const REGLAGES = {
   ecran: [['montre', 'Ce que montre cet écran', { auto: 'Image : automatique', gauche: 'Image : l\'œil gauche', droit: 'Image : l\'œil droit', visage: 'Image : le visage entier' }], ['enf', 'Avancer ou enfoncer', -25, 40, .5], ['tour', 'Tourner', -180, 180, 1], ['trappe', 'Trappe derrière, au lieu d\'une coupe', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
-  esp: [['entree', 'Ouverture', { usb: 'La prise USB seulement', carte: 'Toute la carte, elle entre par là' }], ['enf', 'Enfoncer', 0, 40, .5], ['tour', 'Tourner', -180, 180, 1, 1], ['pied', 'Appui dessous', 0, 60, 1, 1], ['fils', 'Creuser le passage des fils', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
+  esp: [['entree', 'Ouverture', { usb: 'La prise USB seulement', carte: 'Toute la carte, elle entre par là' }], ['enf', 'Enfoncer, avec un tunnel pour le câble', 0, 150, .5], ['tour', 'Tourner', -180, 180, 1, 1], ['pied', 'Appui dessous', 0, 60, 1, 1], ['fils', 'Creuser le passage des fils', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
   trou: [['mode', 'Effet', { enlever: 'Enlever de la matière', ajouter: 'Ajouter de la matière' }], ['forme', 'Forme', { cylindre: 'Rond', pave: 'Carré', sphere: 'Boule' }], ['l', 'Taille', 1, 150, .5], ['p', 'Profondeur', 1, 200, .5], ['h', 'Hauteur, si différente', 1, 150, .5, 1], ['enf', 'Enfoncer', 0, 60, .5, 1], ['tour', 'Tourner', -180, 180, 1, 1]],
   coupe: [['tetons', 'Tétons, en plus du bloc qui réunit les morceaux']] };
 let p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [] };
@@ -118,9 +118,10 @@ const matrice = o => { const n = new T.Matrix4().compose(new T.Vector3(...o.pos)
 function montrer() {
   const fini = !!resultat && !geste && !pose; pieces.visible = fini; if (modele) { modele.visible = !fini; modele.material = geste ? verre : VIOLETS[0]; }
   const tr = false, cl = mode === 'coupe' ? [plan] : null; plan.constant = -dim[0] / 2 + dim[0] * $('tranche').value / 100;
-  for (const m of [...VIOLETS, GENRE.trappe]) { m.transparent = tr; m.opacity = tr ? .3 : 1; m.depthWrite = !tr; } for (const m of [...VIOLETS, ...Object.values(GENRE)]) m.clippingPlanes = cl; for (const m of [...VIOLETS, GENRE.trappe]) m.needsUpdate = true; rendu.localClippingEnabled = !!cl;
+  for (const m of [...VIOLETS, GENRE.trappe]) { m.transparent = tr; m.opacity = tr ? .3 : 1; m.depthWrite = !tr; } for (const m of [...VIOLETS, ...Object.values(GENRE)]) m.clippingPlanes = cl; for (const m of [...VIOLETS, ...Object.values(GENRE)]) m.needsUpdate = true; rendu.localClippingEnabled = !!cl;
+  for (const m of [...VIOLETS, ...Object.values(GENRE)]) m.side = cl ? T.FrontSide : T.DoubleSide; for (const m of pieces.children) { const f = m.children[0]; f.visible = !!cl; f.material.clippingPlanes = cl; }      // en coupe, l'envers des parois est peint d'une couleur unie : la matière paraît pleine
   const k = $('eclate').value / 100 * Math.max(...dim) * .9; for (const m of pieces.children) { const c = m.userData.dir; m.position.set(c[0] * k, c[1] * k, c[2] * k); }
-  for (const n of groupe.children) { const o = objet(n.userData.id); n.visible = o.id === choisi || (o.type === 'ecran' || o.type === 'esp' || o.type === 'coupe' && !fini); }
+  for (const n of groupe.children) { const o = objet(n.userData.id); n.visible = o.id === choisi && o.type !== 'ecran' && o.type !== 'esp' || !(cl && o.type !== 'coupe' && o.pos[0] > plan.constant + 1) && (o.type === 'ecran' || o.type === 'esp' || o.type === 'coupe' && !fini); }
   rouge.visible = fini && k < 1; $('z-tranche').hidden = mode !== 'coupe'; $('z-eclate').hidden = pieces.children.length < 2;
   $('dedans').setAttribute('aria-pressed', mode === 'coupe'); document.querySelectorAll('[data-pose]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.pose === pose); b.disabled = !pret; }); $('vue').classList.toggle('pose', !!pose); $('annuler').disabled = !passe.length; $('refaire').disabled = !futur.length; voir();
 }
@@ -132,9 +133,9 @@ async function recalculer() {
   try {
     const r = await calcul('calculer', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), vider: p.vider, objets: p.objets.map(o => ({ ...o, m: matrice(o) })) } }); if (t !== tour) return;
     resultat = r; vider(pieces); vider(rouge); let nc = 0; const centre = [0, 0, dim[2] / 2], plusieurs = r.pieces.filter(q => q.genre === 'corps').length > 1;
-    for (const q of r.pieces) { const m = new T.Mesh(geo(q.vue), q.genre === 'accent' ? GENRE[q.coul] : GENRE[q.genre] ?? VIOLETS[nc++ % 4]); m.userData.dir = q.nom === 'Devant' ? [0, -1, 0] : q.nom === 'Derrière' ? [0, 1, 0] : q.genre === 'clips' || q.genre === 'tetons' ? [0, 0, 0] : q.genre === 'corps' ? plusieurs ? q.centre.map((x, i) => (x - centre[i]) / Math.max(...dim) * 1.6) : [0, 0, 0] : ecarter(q, centre); pieces.add(m); }
+    for (const q of r.pieces) { const m = new T.Mesh(geo(q.vue), q.genre === 'accent' ? GENRE[q.coul] : GENRE[q.genre] ?? VIOLETS[nc++ % 4]); m.userData.dir = q.nom === 'Devant' ? [0, -1, 0] : q.nom === 'Derrière' ? [0, 1, 0] : q.genre === 'clips' || q.genre === 'tetons' ? [0, 0, 0] : q.genre === 'corps' ? plusieurs ? q.centre.map((x, i) => (x - centre[i]) / Math.max(...dim) * 1.6) : [0, 0, 0] : ecarter(q, centre); const f = new T.Mesh(m.geometry, new T.MeshBasicMaterial({ color: m.material.color.clone().multiplyScalar(.45), side: T.BackSide })); f.visible = false; m.add(f); pieces.add(m); }
     for (const m of r.dehors) { const q = new T.Mesh(geo(m), M2.dehors); q.renderOrder = 5; rouge.add(q); }
-    $('alertes').replaceChildren(...r.alertes.map(a => el('li', { textContent: a }))); $('juste2').hidden = !r.petit; $('coupe2').hidden = !r.acces; $('liens').replaceChildren(...r.pieces.map(q => el('button', { textContent: q.nom, title: `Environ ${Math.max(1, Math.round(q.poids))} g`, onclick: () => donner(new Blob([stl(q.stl)]), fichier(q)) }))); $('zip').disabled = false; $('total').textContent = `${r.pieces.length} pièces, environ ${Math.round(r.pieces.reduce((a, q) => a + q.poids, 0))} g de filament avec 15 % de remplissage. Support conseillé à l'intérieur.`; aide(pose ? CONSIGNE[pose] : '');
+    $('alertes').replaceChildren(...r.alertes.map(a => el('li', { textContent: a }))); $('juste2').hidden = !r.petit; $('coupe2').hidden = !r.acces; $('liens').replaceChildren(...r.pieces.map(q => el('button', { textContent: q.nom, title: `Environ ${Math.max(1, Math.round(q.poids))} g`, onclick: () => donner(new Blob([stl(q.stl)]), fichier(q)) }))); $('zip').disabled = false; $('total').textContent = `${r.pieces.length} pièces, environ ${Math.round(r.pieces.reduce((a, q) => a + q.poids, 0))} g de filament avec 15 % de remplissage. Support conseillé à l'intérieur.` + p.objets.filter(o => o.type === 'esp' && o.entree === 'usb' && o.enf > 12).map(o => ` La prise USB est à ${cm(o.enf)} du bord : fais entrer le câble par le tunnel et branche-le avant de fermer.`).join(''); aide(pose ? CONSIGNE[pose] : '');
   } catch (x) { if (t === tour) { resultat = null; $('juste2').hidden = $('coupe2').hidden = true; vider(pieces); $('liens').replaceChildren(); $('zip').disabled = true; $('alertes').replaceChildren(el('li', { textContent: x.message })); aide(''); } }
   finally { occupe = false; montrer(); if (encore) { encore = false; recalculer(); } }
 }
@@ -167,8 +168,14 @@ function suivre() {                                             // plusieurs éc
   const loin = E.map((o, i) => { const pt = new T.Vector3(...o.pos).addScaledVector(y[i], o.enf + e.verreEp + e.ep + 7), k = Math.min(1, y[i].dot(n)); return [pt, pt.dot(n) + (k > .9998 ? 0 : e.h * .6 * Math.sqrt(1 - k * k))]; }), d = Math.max(...loin.map(x => x[1]));
   const m = loin.reduce((a, x) => a.add(x[0]), new T.Vector3()).divideScalar(E.length), q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), n); c.pos = m.addScaledVector(n, d - m.dot(n)).toArray(); c.q = [q.x, q.y, q.z, q.w]; const g = noeud(c.id); if (g) { g.position.fromArray(c.pos); g.quaternion.fromArray(c.q); }
 }
+// la carte posée par Mokto dans un modèle reste juste derrière les écrans ; déplacée à la main, elle n'y revient plus
+async function ranger(force) {
+  const B = p.objets.filter(o => o.type === 'esp'), E = p.objets.filter(o => o.type === 'ecran'); if (B.length !== 1 || !E.length || !(B[0].suit || force)) return true; const o = B[0];
+  const n = E.reduce((a, e) => a.add(new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion(...e.q))), new T.Vector3()); if (n.length() < .5 * E.length) return false; const q = q0(n.normalize());
+  const r = await calcul('ranger', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), m: matrice({ ...o, pos: [0, 0, 0], q, enf: 0, tour: 0 }), ecrans: E.map(matrice) } }); if (!r.pos) return false; Object.assign(o, { pos: r.pos, enf: r.enf, q, tour: 0, entree: 'usb', suit: true }); return true;
+}
 function nouveau(type, o = {}) { const n = p.objets.filter(q => q.type === type).length + 1; return { id: suite++, type, nom: TYPES[type].nom + (n > 1 ? ' ' + n : ''), pos: [0, 0, 0], q: [0, 0, 0, 1], ...TYPES[type].reg, ...o }; }
-async function poserIci(type, s) { memo(); const o = nouveau(type); p.objets.push(o); if (s) sur(o, s); pose = null; choisi = o.id; aide(''); tout(); await ajuster(o, true); tout(); recalculer(); }
+async function poserIci(type, s) { memo(); const o = nouveau(type); p.objets.push(o); if (s) sur(o, s); pose = null; choisi = o.id; aide(''); tout(); await ajuster(o, true); if (type === 'ecran') await ranger(); tout(); recalculer(); }
 function choisir(id) { choisi = id; tout(); }
 let gizmo = 'translate'; function accrocher() { const o3 = objet(choisi), n = choisi && noeud(choisi); if (n && !pose && (fleches || o3?.type === 'coupe')) { poignee.setMode(gizmo); poignee.attach(n); } else poignee.detach(); voir(); }
 
@@ -195,7 +202,7 @@ function souris() {
   });
   const fin = async e => {
     if (!P.delete(e.pointerId)) return; d0 = 0; m0 = null; if (P.size) return;
-    if (pris) { const q = objet(pris); pris = attrape = null; geste = false; if (q) { await ajuster(q, true); tout(); recalculer(); } return; }
+    if (pris) { const q = objet(pris); pris = attrape = null; geste = false; if (q) { if (q.type === 'esp') q.suit = false; await ajuster(q, true); if (q.type === 'ecran') await ranger(); tout(); recalculer(); } return; }
     if (e.type === 'pointercancel' || bouge >= 5 || e.button) { attrape = null; return; }
     viser(e); if (pose) { const s = surface(); if (s) poserIci(pose, s); else aide('Raté : clique sur la pièce.'); } else if (attrape || choisi) choisir(attrape); attrape = null;
   };
@@ -206,7 +213,7 @@ function souris() {
 
 // ---------- panneaux
 function enlever(id) { memo(); p.objets = p.objets.filter(o => o.id !== id); if (choisi === id) choisi = null; tout(); recalculer(); }
-function miroir(o) { memo(); const c = { ...nouveau(o.type), ...JSON.parse(JSON.stringify({ ...o, id: undefined, nom: undefined })) }, n = nouveau(o.type); c.id = n.id; c.nom = n.nom; c.suit = false; c.montre = { gauche: 'droit', droit: 'gauche' }[o.montre] ?? o.montre; c.pos[0] *= -1; c.q = [o.q[0], -o.q[1], -o.q[2], o.q[3]]; if (c.tour) c.tour *= -1; if (o.type === 'coupe') c.pos[2] += 15; else if (Math.abs(o.pos[0]) < 3) { const d = o.type === 'ecran' ? mat3().ecran.l / 2 + 6 : o.type === 'esp' ? 16 : o.l / 2 + 2, x = new T.Vector3(1, 0, 0).applyQuaternion(new T.Quaternion(...o.q)); o.pos = o.pos.map((v, i) => v - x.getComponent(i) * d); c.pos = c.pos.map((v, i) => v + x.getComponent(i) * d); } p.objets.push(c); choisi = c.id; tout(); recalculer(); }
+function miroir(o) { memo(); const c = { ...nouveau(o.type), ...JSON.parse(JSON.stringify({ ...o, id: undefined, nom: undefined })) }, n = nouveau(o.type); c.id = n.id; c.nom = n.nom; c.suit = false; c.montre = { gauche: 'droit', droit: 'gauche' }[o.montre] ?? o.montre; c.pos[0] *= -1; c.q = [o.q[0], -o.q[1], -o.q[2], o.q[3]]; if (c.tour) c.tour *= -1; if (o.type === 'coupe') c.pos[2] += 15; else if (Math.abs(o.pos[0]) < 3) { const d = o.type === 'ecran' ? mat3().ecran.l / 2 + 6 : o.type === 'esp' ? 16 : o.l / 2 + 2, x = new T.Vector3(1, 0, 0).applyQuaternion(new T.Quaternion(...o.q)); o.pos = o.pos.map((v, i) => v - x.getComponent(i) * d); c.pos = c.pos.map((v, i) => v + x.getComponent(i) * d); } p.objets.push(c); choisi = c.id; tout(); ranger().catch(() => {}).then(() => { tout(); recalculer(); }); }
 function droit(o) { memo(); if (o.type === 'coupe') o.suit = false; const q = new T.Quaternion(...o.q), arr = v => { const a = v.toArray(), i = a.map(Math.abs).indexOf(Math.max(...a.map(Math.abs))); return new T.Vector3(...a.map((x, k) => k === i ? Math.sign(x) : 0)); }; if (o.type === 'coupe') { const z = arr(new T.Vector3(0, 0, 1).applyQuaternion(q)); q.setFromUnitVectors(new T.Vector3(0, 0, 1), z); } else q.copy(orienter(arr(new T.Vector3(0, 1, 0).applyQuaternion(q)).negate())); o.q = [q.x, q.y, q.z, q.w]; ajuster(o).then(() => { tout(); recalculer(); }); }
 function panneau() {
   const o = objet(choisi), z = $('p-objet'); z.hidden = !o; if (!o) return z.replaceChildren(); const L = [], plus = [];
@@ -219,6 +226,7 @@ function panneau() {
   const bouton = (t, f, actif) => { const b = el('button', { textContent: t, onclick: f }); if (actif !== undefined) b.setAttribute('aria-pressed', actif); return b; };
   if (o.type === 'coupe') L.push(el('div', { className: 'l' }, ...[['translate', 'Déplacer'], ['rotate', 'Incliner']].map(([k, t]) => bouton(t, () => { gizmo = k; tout(); }, gizmo === k)), bouton('Remettre droit', () => droit(o))));
   else plus.push(el('div', { className: 'l' }, ...[['translate', 'Flèches'], ['rotate', 'Incliner']].map(([k, t]) => bouton(t, () => { fleches = !(fleches && gizmo === k); gizmo = k; tout(); }, fleches && gizmo === k)), bouton('Remettre droit', () => droit(o))));
+  if (o.type === 'esp' && !o.suit && nEcrans()) L.push(bouton('Rapprocher des écrans', async () => { memo(); attendre('Je range la carte…'); const ok = await ranger(true).catch(() => false); aide(''); if (!ok) { passe.pop(); dire('Pas assez de place derrière les écrans pour la carte.', true); } tout(); recalculer(); }));
   if (plus.length) { const d = el('details', { open: ouvertPlus }, el('summary', { textContent: 'Plus de réglages' }), el('div', { className: 'pile' }, ...plus)); d.ontoggle = () => { ouvertPlus = d.open; }; L.push(d); }
   L.push(el('div', { className: 'l' }, bouton(o.type === 'coupe' ? 'Dupliquer' : 'Copie en miroir', () => miroir(o)), bouton('Enlever', () => enlever(o.id)))); z.replaceChildren(el('h3', { textContent: o.nom }), ...L);
 }
@@ -238,7 +246,7 @@ let marge = 3; let mini = 0; async function equiper(z) {                        
   const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), z, marge } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
   const garde = p.objets.filter(o => o.type === 'trou').map(o => ({ ...o, pos: o.pos.map(x => x * r.s) })); if (r.s !== 1 || r.k !== p.k) { p.taille *= r.s; p.k = r.k; await reformer(); if (t !== tour) return false; } p.objets = garde;
   p.objets.push(nouveau('ecran', { pos: r.ecran.pos, enf: r.ecran.enf, q: q0(new T.Vector3(0, -1, 0)) })); p.objets.push(nouveau('esp', { pos: r.esp.pos, enf: r.esp.enf, q: q0(new T.Vector3(0, 1, 0)) }));
-  p.objets.push(nouveau('coupe', { suit: true, tetons: Math.max(...dim) > 130 })); suivre(); p.vider.on = !!z; return r;
+  p.objets.push(nouveau('coupe', { suit: true, tetons: Math.max(...dim) > 130 })); suivre(); p.vider.on = !!z; if (!z) { const b = p.objets.find(o => o.type === 'esp'); b.suit = true; await ranger(); if (t !== tour) return false; } return r;
 }
 const cm = x => Math.round(x) + ' mm';
 async function charger(buf, n) {
@@ -287,7 +295,7 @@ async function juste() {                                        // la plus petit
 
 // ---------- branchements
 document.querySelectorAll('[data-pose]').forEach(b => b.onclick = () => { const k = b.dataset.pose; if (k === 'coupe') { memo(); const o = nouveau('coupe', { pos: [0, 0, dim[2] / 2] }); p.objets.push(o); choisi = o.id; pose = null; tout(); return recalculer(); } pose = pose === k ? null : k; choisi = null; aide(pose ? CONSIGNE[pose] : ''); tout(); });
-$('dedans').onclick = () => { mode = mode === 'coupe' ? 'fini' : 'coupe'; montrer(); }; $('tranche').oninput = $('eclate').oninput = montrer;
+$('dedans').onclick = () => { mode = mode === 'coupe' ? 'fini' : 'coupe'; if (mode === 'coupe' && Math.sin(angle) < .6) angle = 1.05; montrer(); }; $('tranche').oninput = $('eclate').oninput = montrer;
 $('marge').oninput = e => { marge = +e.target.value; $('v-marge').textContent = marge + ' mm'; }; $('marge').onchange = () => majMateriel();
 document.querySelectorAll('[data-genre]').forEach(b => b.onclick = () => montrerImage({ genre: b.dataset.genre })); $('humeur').onchange = e => montrerImage({ h: +e.target.value });
 $('juste').onclick = $('juste2').onclick = () => juste().catch(x => dire(x.message, true));
