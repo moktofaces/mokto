@@ -27,7 +27,7 @@ struct Etape {                               // une etape d'une humeur animee : 
 struct Alias { char de[16], vers[16]; };     // ancien code d'une custom devenue officielle
 struct Pack {
   char magie[4]; uint8_t nb, sclk, mosi, dc, cs, rst, bl, inverse;
-  char ssid[33], mdp[65]; uint8_t rotation, res0; char nom[24]; uint8_t nbHumeurs, nbAlias, nbEtapes, res1; uint32_t humeurs, alias, etapes;   // nom : a l'octet 112, vide = nom automatique ; humeurs : a l'octet 136
+  char ssid[33], mdp[65]; uint8_t rotation, cs2; char nom[24]; uint8_t nbHumeurs, nbAlias, nbEtapes, res1; uint32_t humeurs, alias, etapes;   // cs2 : broche CS du deuxieme ecran + 1, 0 = un seul ecran ; nom : a l'octet 112, vide = nom automatique ; humeurs : a l'octet 136
   uint32_t taille; char code[16]; uint32_t jeton;        // a l'octet 152 : taille du paquet, code de l'envoi par wifi, nombre tire au hasard a chaque envoi
   uint8_t res[256 - 12 - 33 - 65 - 2 - 24 - 16 - 24];
   uint32_t debut[32];                        // position de chaque visage
@@ -70,7 +70,7 @@ enum { C_ROND, C_RECT, C_ANNEAU, C_POLY, C_PIXELS };
 enum { C_PAUPIERE = 1, C_MIROIR = 2, C_LUEUR = 4, C_CONTOUR = 8, C_DEGRADE = 16, C_RADIAL = 32, C_LARGE = 64 };
 static const int MAXC = 16, MAXARETES = 256;      // calques par oeil, aretes de polygone par visage
 
-static inline const YeuxC *yeuxC(const Visage &v, int i) { const uint32_t o = v.calques[i]; const YeuxC *c = (const YeuxC *)((const uint8_t *)&v + o); return o && c->version == 1 ? c : nullptr; }
+static inline const YeuxC *yeuxC(const Visage &v, int i, const Visage &source) { const uint32_t o = v.calques[i]; const YeuxC *c = (const YeuxC *)((const uint8_t *)&source + o); return o && c->version == 1 ? c : nullptr; }
 // les blocs d'un visage sont-ils entiers ? reste : octets lisibles depuis le debut du visage
 static inline bool calquesValides(const Visage &v, uint32_t reste) {
   uint32_t aretes = 0;
@@ -117,6 +117,23 @@ struct Racine {                              // racine entiere (n < 2^31), en pa
   }
 };
 
+// ---- deux ecrans, un oeil sur chacun : le visage agrandi autour d'un oeil. Meme calcul que vue dans moteur.js ----
+struct Vue { Visage v; const Visage *source; int pas; uint8_t X[N], Y[N]; };      // v : les yeux deplaces et agrandis ; X, Y : quel pixel du visage montre chaque pixel d'ecran
+static inline bool faireVue(Vue &u, const Visage &s, int cote) {      // faux si le visage n'a pas d'yeux : il se montre en entier
+  const int nb = s.nbYeux > 4 ? 4 : s.nbYeux; bool cc = false; for (int i = 0; i < nb; i++) if (s.yeux[i].cote == cote) cc = true;
+  if (!nb) return false;
+  int x0 = 999, x1 = -999, y0 = 999, y1 = -999, n = 0; bool calques = false; u.v = s; u.source = &s; memset(u.v.calques, 0, sizeof u.v.calques);
+  for (int i = 0; i < nb; i++) {
+    const Oeil &e = s.yeux[i]; if (cc && e.cote != cote) continue; if (e.x - e.rx < x0) x0 = e.x - e.rx; if (e.x + e.rx > x1) x1 = e.x + e.rx; if (e.y - e.ry < y0) y0 = e.y - e.ry; if (e.y + e.ry > y1) y1 = e.y + e.ry;
+    u.v.yeux[n] = e; u.v.calques[n++] = s.calques[i]; if (s.calques[i]) calques = true;
+  }
+  const int cx = x0 + x1, cy = y0 + y1, w = x1 - x0 > y1 - y0 ? x1 - x0 : y1 - y0; int pas = w * 65536 / (calques ? 76 : 84); if (pas < 16384) pas = 16384; if (pas > 65536) pas = 65536;
+  auto d = [&](int k) { k = (k * 65536 + (pas >> 1)) / pas; return (uint8_t)(k > 255 ? 255 : k); };
+  for (int i = 0; i < n; i++) { Oeil &e = u.v.yeux[i]; e.x = 60 + (e.x * 2 - cx) * 32768 / pas; e.y = 60 + (e.y * 2 - cy) * 32768 / pas; e.rx = d(e.rx); e.ry = d(e.ry); if (e.ri > 1) e.ri = d(e.ri); }
+  for (int i = 0; i < N; i++) { const int k = (2 * i + 1 - N) * (pas >> 1), a = (cx * 65536 + k) >> 16, b = (cy * 65536 + k) >> 16; u.X[i] = a < 0 ? 0 : a > N - 1 ? N - 1 : a; u.Y[i] = b < 0 ? 0 : b > N - 1 ? N - 1 : b; }
+  u.pas = pas; u.v.nbYeux = n; u.v.bouche.actif = 0; const int g = s.grain > 1 ? s.grain * (pas <= 21845 ? 4 : pas <= 43690 ? 2 : 1) : 1; u.v.grain = g > 8 ? 8 : g; return true;
+}
+
 struct Moteur {
   int humeur = NEUTRE, nbFiches = NB_HUMEURS; const Humeur *fiches = OFFICIELLES, *jouee = nullptr; const Etape *etapes = nullptr; int nbEtapes = 0; uint32_t debut = 0;      // humeur : position dans les fiches
   const Humeur &fiche() const { return fiches[humeur >= 0 && humeur < nbFiches ? humeur : 0]; }
@@ -128,6 +145,8 @@ struct Moteur {
   struct PB { int style, x, y0, y1, xa, xb, pas, n, r; int16_t haut[N], bas[N], dh[N], db[N], lg[N], oh[N], ob[N], lh[N], lb[N], lc[N]; int16_t hy[9], hh[9], hx[9]; uint32_t trt, dedans, dent, langue, rose; float fx; int fx16; bool tire; } b;
   int hp = 0, hc = 0;                        // humeurs de base, d'avant et du moment : couleur des lumieres pleines
   uint32_t cercle = 0;                       // cerclage de couleur au bord de l'ecran, + 0x1000000 ; 0 = plein ecran
+  const Vue *vue = nullptr; int zoom = 0;    // un seul oeil, agrandi
+  mutable uint8_t vf[N], vd[N]; mutable int vy = -1;      // la derniere ligne du visage depliee, souvent la meme deux fois de suite
   int nb = 0, nbC = 0; bool enCalques[4] = {}; bool aBouche = false; const Bouche *bFaite = nullptr; float bP[6]; uint8_t bD = 0;      // bouche deja calculee, et avec quels reglages
   int g = 0, bord = 34, trait = 36; int16_t cx[N];      // taille des pixels, et centre de chacun en 1/16 : yeux et bouche sont calcules au centre
   int X0 = 0, Y0 = 0, X1 = N, Y1 = N;        // zone animee
@@ -142,9 +161,11 @@ struct Moteur {
   }
   uint32_t lueur(uint32_t k, bool oui) { return oui ? mix(0, k, ent((.94f + .06f * sinf(t * .004f)) * 256)) : k; }
 
-  void preparer(const Visage &v) {           // calculs faits une fois par image
-    const Humeur &fi = fiche(); const int gr = v.grain == 2 || v.grain == 4 || v.grain == 8 ? v.grain : 1;
-    if (g != gr) { g = gr; for (int i = 0; i < N; i++) cx[i] = (i - i % g) * 16 + g * 8; bord = g * 8 > 34 ? g * 8 : 34; trait = g * 12 > 36 ? g * 12 : 36; bFaite = nullptr; }
+  void preparer(const Vue &u) { vue = &u; vy = -1; calculer(u.v); }
+  void preparer(const Visage &v) { vue = nullptr; calculer(v); }
+  void calculer(const Visage &v) {           // calculs faits une fois par image
+    const Humeur &fi = fiche(); const int gr = v.grain == 2 || v.grain == 4 || v.grain == 8 ? v.grain : 1, zo = vue ? vue->pas : 0;
+    if (g != gr || zoom != zo) { g = gr; zoom = zo; for (int i = 0; i < N; i++) cx[i] = (i - i % g) * 16 + g * 8; bord = zo ? 2228224 / zo : 34; if (bord > 56) bord = 56; if (bord < g * 8) bord = g * 8; trait = zo ? 2359296 / zo : 36; if (trait > 140) trait = 140; if (trait < g * 12) trait = g * 12; bFaite = nullptr; }
     nb = v.nbYeux > 4 ? 4 : v.nbYeux; X0 = Y0 = N; X1 = Y1 = 0; nbZones = 0; nbC = 0;
     for (int i = 0; i < nb; i++) {
       if ((enCalques[i] = preparerCalques(v, i))) continue;
@@ -344,7 +365,7 @@ struct Moteur {
   static uint32_t fonce(uint32_t k, float l) { return l >= 1 ? k : mix(0, k, ent(l * 256)); }
 
   bool preparerCalques(const Visage &v, int j) {     // un oeil ; faux s'il est classique
-    const YeuxC *Y = yeuxC(v, j); if (!Y) return false; Couches *c = couches(); if (!c) return false;
+    const YeuxC *Y = yeuxC(v, j, vue ? *vue->source : v); if (!Y) return false; Couches *c = couches(); if (!c) return false;
     if (!nbC) c->nbAr = 0;
     const Oeil &e = v.yeux[j]; const CalqueC *L = (const CalqueC *)(Y + 1); Couches::Yeux &o = c->o[j];
     const float s0 = e.rx * 2 / Y->brx, s1 = e.ry * 2 / Y->bry, s = s0 < s1 ? s0 : s1, cote = e.cote, mir = cote > 0 ? -1 : 1, cx = e.x * 2, cy = e.y * 2, T = (t % 3600000) * .001f;
@@ -585,8 +606,11 @@ struct Moteur {
     for (int x = 0; x < N;) { int n = (*c >> 5) + 1, k = *c++ & 31; while (n-- && x < N) l[x++] = k; }
   }
   void ligne(const Visage &v, int y, int x0, int x1, uint32_t *s) const {
-    const uint8_t *base = (const uint8_t *)&v; uint8_t f[N], d[N];
-    derouler(base + v.fond, y, f); derouler(base + v.devant, y, d);
+    const uint8_t *base = (const uint8_t *)(vue ? vue->source : &v); uint8_t f[N], d[N]; const int ys = vue ? vue->Y[y] : y;
+    if (vue) {
+      if (ys != vy) { derouler(base + v.fond, ys, vf); derouler(base + v.devant, ys, vd); vy = ys; }
+      for (int x = x0; x < x1; x++) { f[x] = vf[vue->X[x]]; d[x] = vd[vue->X[x]]; }
+    } else { derouler(base + v.fond, y, f); derouler(base + v.devant, y, d); }
     for (int x = x0; x < x1; x++) s[x - x0] = v.pal[d[x] ? d[x] : f[x]];
     for (int i = 0; i < nb; i++) if (!enCalques[i]) ligneOeil(o[i], y, x0, x1, d, s);
     if (aBouche && y >= b.y0 && y < b.y1) ligneBouche(y, x0, x1, d, s);

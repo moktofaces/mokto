@@ -993,20 +993,28 @@ const MODELES = {
   s3dev: ['ESP32-S3 DevKit', 'esp32s3', [12, 11, 9, 10, 8, 255]], esp32dev: ['ESP32 DevKit classique', 'esp32', [18, 23, 2, 5, 4, 255]],
   ws128: ['Waveshare ESP32-S3-LCD-1.28, écran intégré', 'esp32s3', [10, 11, 8, 9, 12, 40]], ws128t: ['Waveshare ESP32-S3-Touch-LCD-1.28, écran intégré', 'esp32s3', [10, 11, 8, 9, 14, 2]], jc2424: ['ESP32-2424S012, écran intégré', 'esp32c3', [6, 7, 2, 10, 255, 3]]
 };
-const cfg = { modele: 'c3mini', broches: {}, inverse: true, rotation: 0 };
+const CS2 = { c3mini: 5, s3mini: 13, c6mini: 0, s3dev: 13, esp32dev: 22 };      // CS du deuxieme ecran ; les cartes a ecran integre n'en ont pas
+const cfg = { modele: 'c3mini', broches: {}, inverse: true, rotation: 0, deux: false, cs2: {} };
 function regler(c) {                                  // n'accepte que des reglages valides
   if (!c || typeof c !== 'object') return;
-  const ancien = { esp32s3: 's3dev', esp32c3: 'c3mini', esp32: 'esp32dev' }, m = Object.hasOwn(MODELES, c.modele) ? c.modele : ancien[c.puce]; if (m) cfg.modele = m; cfg.inverse = c.inverse !== false; cfg.rotation = [0, 1, 2, 3].includes(c.rotation) ? c.rotation : 0;
+  const ancien = { esp32s3: 's3dev', esp32c3: 'c3mini', esp32: 'esp32dev' }, m = Object.hasOwn(MODELES, c.modele) ? c.modele : ancien[c.puce]; if (m) cfg.modele = m; cfg.inverse = c.inverse !== false; cfg.rotation = [0, 1, 2, 3].includes(c.rotation) ? c.rotation : 0; cfg.deux = c.deux === true;
+  for (const k in CS2) { const n = c.cs2?.[k]; if (Number.isInteger(n) && n >= 0 && n <= 48) cfg.cs2[k] = n; }
   for (const k in MODELES) { const p = c.broches?.[k]; if (Array.isArray(p) && p.length === 6 && p.every(n => Number.isInteger(n) && (n >= 0 && n <= 48 || n === 255))) cfg.broches[k] = [...p]; }
 }
 regler(lire('cfg', {}));
 $('f-puce').replaceChildren(...Object.entries(MODELES).map(([k, m]) => el('option', { value: k, textContent: m[0] })));
-$('f-defaut').onclick = () => { delete cfg.broches[cfg.modele]; majBroches(); ecrire('cfg', cfg); };
+$('f-defaut').onclick = () => { delete cfg.broches[cfg.modele]; delete cfg.cs2[cfg.modele]; majBroches(); ecrire('cfg', cfg); };
 const majReglages = () => { $('f-puce').value = cfg.modele; $('f-inv').checked = cfg.inverse; $('f-rot').value = cfg.rotation; majBroches(); };
 function majBroches() {
   const p = cfg.broches[cfg.modele] ??= [...MODELES[cfg.modele][2]];
   $('broches').replaceChildren(...BR.map((b, i) => el('label', {}, NOMB[i], el('input', { type: 'number', id: 'p-' + b, min: 0, max: 255, value: p[i], onchange: e => { const v = Math.round(+e.target.value); p[i] = v >= 0 && v <= 48 ? v : 255; e.target.value = p[i]; ecrire('cfg', cfg); } }))));
+  majDeux();
 }
+// deux ecrans : un oeil sur chacun
+const cs2 = () => cfg.deux && cfg.modele in CS2 ? cfg.cs2[cfg.modele] ?? CS2[cfg.modele] : null;
+function majDeux() { const peut = cfg.modele in CS2; $('z-deux').hidden = !peut; $('f-deux').checked = cfg.deux; $('l-cs2').hidden = !cfg.deux; $('f-cs2').value = cfg.cs2[cfg.modele] ?? CS2[cfg.modele] ?? ''; majApercu(); }
+$('f-deux').onchange = e => { cfg.deux = e.target.checked; majDeux(); ecrire('cfg', cfg); };
+$('f-cs2').onchange = e => { const v = Math.round(+e.target.value); if (v >= 0 && v <= 48 && e.target.value !== '') cfg.cs2[cfg.modele] = v; else delete cfg.cs2[cfg.modele]; majDeux(); ecrire('cfg', cfg); };
 $('f-puce').value = cfg.modele; $('f-puce').onchange = e => { cfg.modele = e.target.value; majBroches(); ecrire('cfg', cfg); };
 $('f-inv').checked = cfg.inverse; $('f-inv').onchange = e => { cfg.inverse = e.target.checked; ecrire('cfg', cfg); };
 $('f-rot').value = cfg.rotation; $('f-rot').onchange = e => { cfg.rotation = +e.target.value; ecrire('cfg', cfg); };
@@ -1026,12 +1034,14 @@ function majCarte() { suivreGalerie(); grille('sel', carte, d => basculer(d), 'R
 let asI = 0, asF = null, asTm = 0;
 function majApercu() {
   $('as').hidden = !carte.length; if (!carte.length) return; asI = Math.max(0, Math.min(asI, carte.length - 1)); const d = carte[asI];
-  perso($('as-cv'), d); const a = animer($('as-cv'), d); if (asF) { a.humeur = asF; if (calme) a.figer(asF); } else humeurAuHasard();
+  const deux = cs2() !== null, v = deux && F.ouvrir(d); $('as-deux').hidden = !deux; $('as-z').hidden = deux;
+  if (deux) { const g = animer($('as-g'), F.vue(v, -1)), h = animer($('as-d'), F.vue(v, 1)); h.maitre = g; h.vu = g.vu; } else perso($('as-cv'), d);
+  const a = deux ? acteurs.get($('as-g')) : animer($('as-cv'), d); if (asF) { a.humeur = asF; if (calme) a.figer(asF); } else humeurAuHasard();
   $('as-txt').textContent = 'Visage ' + (asI + 1) + ' sur ' + carte.length + ' : ' + d.nom + (asF ? '. Humeur : ' + asF.nom + '.' : '.'); $('as-prec').disabled = $('as-suiv').disabled = carte.length < 2;
 }
 function humeurAuHasard() {
   clearTimeout(asTm); const hs = [...F.HUMEURS, ...hcarte], total = hs.reduce((s, f) => s + (f.poids ?? 0), 0); let r = Math.random() * total, i = 0; while (i < hs.length - 1 && (r -= hs[i].poids ?? 0) >= 0) i++;
-  asF = hs[i]; const a = acteurs.get($('as-cv')); if (a) { a.humeur = asF; a.jouee = null; if (calme) a.figer(asF); } if (carte[asI]) $('as-txt').textContent = 'Visage ' + (asI + 1) + ' sur ' + carte.length + ' : ' + carte[asI].nom + '. Humeur : ' + asF.nom + '.';
+  asF = hs[i]; for (const c of ['as-cv', 'as-g', 'as-d']) { const a = acteurs.get($(c)); if (a) { a.humeur = asF; a.jouee = null; if (calme) a.figer(asF); } } if (carte[asI]) $('as-txt').textContent = 'Visage ' + (asI + 1) + ' sur ' + carte.length + ' : ' + carte[asI].nom + '. Humeur : ' + asF.nom + '.';
   asTm = setTimeout(humeurAuHasard, Math.max(5, asF.duree ?? 30) * 100 + (asF.alea ? Math.random() * asF.alea * 100 : 0));
 }
 $('as-prec').onclick = () => { asI = (asI - 1 + carte.length) % carte.length; majApercu(); }; $('as-suiv').onclick = () => { asI = (asI + 1) % carte.length; majApercu(); };
@@ -1064,6 +1074,7 @@ async function flasher(port, rapide = dernierRapide) {      // rapide : les visa
   const j = $('jour'), log = s => { j.hidden = false; j.textContent += s + '\n'; j.scrollTop = 1e6; }; let tr, sonWifi = '';
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]]));
   if (!rapide && [c.sclk, c.mosi, c.dc].includes(255)) return dire('SCL, SDA et DC sont obligatoires.');
+  if (!rapide && cs2() !== null && (c.cs === 255 || Object.values(c).includes(cs2()))) return dire('Deux écrans : chacun a sa propre broche CS, libre de tout autre fil.');
   const code = $('f-code').value.trim(); if (code && !CODE.test(code)) return dire('Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.');
   $(rapide ? 'rapide' : 'flash').after($('prog'), j); occupe = true; j.textContent = ''; $('flash').disabled = $('rapide').disabled = true; $('prog').value = 0; const suivi = await fermerDirect();
   try {
@@ -1075,8 +1086,8 @@ async function flasher(port, rapide = dernierRapide) {      // rapide : les visa
     const mac = String(await ch.chip.readMac(ch)).toLowerCase(), voulu = serie() || rapide ? '' : F.nomCarte($('f-hote').value), noms = lire('noms', {}), pris = Object.keys(noms).find(m => m !== mac && noms[m] === voulu);
     if (voulu && pris) { const autre = new Error('le nom « ' + voulu + ' » est déjà pris par une autre de tes cartes. Choisis-en un autre'); autre.nom = true; throw autre; }
     const avant = rapide ? (await lireMoities(ch)).h : null, choisi = avant ? mot(avant, 112, 20) : voulu || noms[mac] || '', nom = 'mokto-' + (choisi || mac.split(':').slice(4).join(''));
-    const paq = F.paquet(carte, { ...c, nom: choisi, inverse: cfg.inverse, rotation: cfg.rotation, ssid: $('f-ssid').value, mdp: $('f-mdp').value, code }, hcarte);
-    if (avant) { for (const [de, a] of [[5, 111], [112, 136]]) paq.set(avant.subarray(de, a), de); if (!code) paq.set(avant.subarray(156, 172), 156); }      // broches, couleurs, wifi, rotation ; nom ; code wifi
+    const paq = F.paquet(carte, { ...c, nom: choisi, cs2: cs2(), inverse: cfg.inverse, rotation: cfg.rotation, ssid: $('f-ssid').value, mdp: $('f-mdp').value, code }, hcarte);
+    if (avant) { for (const [de, a] of [[5, 136]]) paq.set(avant.subarray(de, a), de); if (!code) paq.set(avant.subarray(156, 172), 156); }      // broches, couleurs, wifi, rotation, deuxieme ecran, nom ; code wifi
     const fichiers = [{ data: await avecAnnexe(paq, 2 * MOITIE - 12000), address: VISAGES }];
     if (!rapide) { const r = await fetch('firmware/' + vu + '.bin'); if (!r.ok) throw new Error('firmware introuvable'); fichiers.unshift({ data: new Uint8Array(await r.arrayBuffer()), address: 0 }); }
     const total = fichiers.reduce((s, f) => s + f.data.length, 0); $('prog').hidden = false;

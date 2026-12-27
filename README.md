@@ -27,6 +27,8 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | Waveshare ESP32-S3-Touch-LCD-1.28 | intégré | | | | | |
 | ESP32-2424S012 | intégré | | | | | |
 
+Une carte peut aussi piloter deux écrans, un œil sur chacun : branchement et réglage dans `docs/mode-eyes.md` (pas encore essayé sur le matériel).
+
 Projet en bêta : seul l'ESP32-C3 SuperMini a été essayé avec un écran GC9A01 (21 à 69 images par seconde selon le visage). Pour les autres cartes, le firmware compile mais reste à valider. Les cotes des coques aussi.
 
 ## Essayer sur son ordinateur

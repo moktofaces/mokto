@@ -12,6 +12,7 @@
 - On choisit son écran et sa carte dans une liste, ou on donne ses mesures. Le cadre, les clips et les rails sont calculés d'après ces tailles.
 - Les gros modèles s'ouvrent, jusqu'à 6 millions de triangles, et sont allégés tout seuls. Un anneau abîmé garde son trou quand on le répare.
 - Le calcul 3D rend sa mémoire : l'atelier ne grossit plus à chaque réglage.
+- Deux écrans sur une seule carte, un œil sur chacun : les yeux du personnage, agrandis, avec ses couleurs et ses humeurs. Rien à redessiner. Le deuxième écran se branche sur les mêmes fils que le premier, sauf CS (GPIO 5 sur la C3 SuperMini). À cocher dans « Réglages de la carte », puis envoi complet ; l'aperçu de Ma sélection montre alors deux ronds. Sur la page du Mokto, un bouton passe de deux yeux à un seul visage (`docs/mode-eyes.md`).
 
 ## 0.6.0, 26 décembre 2026
 
