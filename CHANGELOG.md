@@ -4,6 +4,7 @@
 
 - L'atelier 3D devient un éditeur. On choisit un personnage ou on ouvre un STL ou un OBJ : l'écran et l'ESP32 se placent tout seuls, l'intérieur se vide, la pièce se coupe en deux pour le montage. On peut ensuite tout faire glisser, percer, couper, copier en miroir, annuler.
 - Une coque pour chaque personnage de la galerie, plus un chevalier : 11 formes, avec les cornes, bonnets, oreilles et barbes à imprimer dans leur couleur. Chacune prend la plus petite taille où ton matériel rentre. L'écran est tenu par un bloc troué qui s'emboîte derrière lui et réunit aussi les deux moitiés, à la place des clips et des tétons : Mokto passe de 90 à 64 mm de large, ou 58 sans le bord réglable autour de l'écran.
+- Dans l'atelier, les écrans montrent un visage ou des yeux, au choix : ceux des personnages, ceux de base ou « Mes yeux ». Avec deux écrans, un œil sur chacun.
 - `npm start` : une modification du site arrive bien dans le navigateur au rechargement (wrangler gardait l'ancienne étiquette des fichiers). Spore est retiré.
 - Le modèle est agrandi tout seul quand l'écran et la carte ne rentrent pas, jusqu'à 256 mm. « Taille au plus juste » cherche la plus petite taille possible.
 - On choisit son écran et sa carte dans une liste, ou on donne ses mesures. Le cadre, les clips et les rails sont calculés d'après ces tailles.

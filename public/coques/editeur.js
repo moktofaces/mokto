@@ -17,13 +17,13 @@ const CARTES = {
   s3devkit: ['ESP32-S3 DevKitC-1, 28 × 70', { l: 28, long: 70, ep: 1.6 }] };
 const MESURES = { ecran: { l: ['Largeur du circuit', 20, 90], h: ['Hauteur, languette comprise', 20, 110], image: ['Diamètre de l\'image', 10, 80], verre: ['Diamètre du verre', 10, 85], verreEp: ['Épaisseur du verre', .5, 5], ep: ['Épaisseur du circuit', .6, 5], prof: ['Place derrière, fiches comprises', 18, 60] }, esp: { l: ['Largeur', 10, 60], long: ['Longueur', 12, 100], ep: ['Épaisseur du circuit', .6, 3] } };
 const TYPES = {
-  ecran: { nom: 'Écran', reg: { enf: 0, trappe: false, tour: 0, raser: false } },
+  ecran: { nom: 'Écran', reg: { montre: 'auto', enf: 0, trappe: false, tour: 0, raser: false } },
   esp: { nom: 'ESP32', reg: { enf: 0, entree: 'usb', pied: 0, fils: true, tour: 0, raser: false } },
   trou: { nom: 'Trou', reg: { enf: 0, forme: 'cylindre', mode: 'enlever', l: 12, h: 12, p: 10, tour: 0 } },
   coupe: { nom: 'Coupe', reg: { tetons: true } } };
 // le dernier élément « 1 » : réglage rangé dans « Plus de réglages »
 const REGLAGES = {
-  ecran: [['enf', 'Enfoncer', 0, 40, .5], ['tour', 'Tourner', -180, 180, 1], ['trappe', 'Trappe derrière, au lieu d\'une coupe', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
+  ecran: [['montre', 'Ce que montre cet écran', { auto: 'Image : automatique', gauche: 'Image : l\'œil gauche', droit: 'Image : l\'œil droit', visage: 'Image : le visage entier' }], ['enf', 'Enfoncer', 0, 40, .5], ['tour', 'Tourner', -180, 180, 1], ['trappe', 'Trappe derrière, au lieu d\'une coupe', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
   esp: [['entree', 'Ouverture', { usb: 'La prise USB seulement', carte: 'Toute la carte, elle entre par là' }], ['enf', 'Enfoncer', 0, 40, .5], ['tour', 'Tourner', -180, 180, 1, 1], ['pied', 'Appui dessous', 0, 60, 1, 1], ['fils', 'Creuser le passage des fils', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
   trou: [['mode', 'Effet', { enlever: 'Enlever de la matière', ajouter: 'Ajouter de la matière' }], ['forme', 'Forme', { cylindre: 'Rond', pave: 'Carré', sphere: 'Boule' }], ['l', 'Taille', 1, 150, .5], ['p', 'Profondeur', 1, 200, .5], ['h', 'Hauteur, si différente', 1, 150, .5, 1], ['enf', 'Enfoncer', 0, 60, .5, 1], ['tour', 'Tourner', -180, 180, 1, 1]],
   coupe: [['tetons', 'Tétons, en plus du bloc qui réunit les morceaux']] };
@@ -43,7 +43,7 @@ fil.onerror = () => { for (const a of attente.values()) a[1](Error('Le calcul 3D
 const calcul = (quoi, o = {}, t = []) => new Promise((a, b) => { attente.set(++num, [a, b]); fil.postMessage({ id: num, quoi, ...o }, t); });
 
 // ---------- scène : z en haut, le devant de la pièce vers -y
-let acteur, visages = [], rendu, scene, cam, lampe, modele, poignee, groupe, pieces, rouge, texEcran, angle = .5, haut = .25, zoom = 1; const cible = new T.Vector3(), plan = new T.Plane(new T.Vector3(-1, 0, 0), 0);
+let visages = [], rendu, scene, cam, lampe, modele, poignee, groupe, pieces, rouge, angle = .5, haut = .25, zoom = 1; const cible = new T.Vector3(), plan = new T.Plane(new T.Vector3(-1, 0, 0), 0);
 const coul = c => new T.Color(c).convertSRGBToLinear(), mat = (c, o = {}) => new T.MeshStandardMaterial({ color: coul(c), roughness: .6, side: T.DoubleSide, ...o });
 const VIOLETS = ['#8a5bd6', '#7a4bc6', '#a98be6', '#53309a'].map(c => mat(c)), GENRE = { accent: mat('#ee4438'), blanc: mat('#ffffff'), trappe: mat('#b08cf0'), clips: mat('#f4c34c'), tetons: mat('#ee4438') }, verre = mat('#8a5bd6', { transparent: true, opacity: .28, depthWrite: false });
 const M2 = { carte: mat('#1f6b45'), noir: mat('#17131f'), metal: mat('#c9ccd4', { metalness: .4 }), or: mat('#e0b040'), enlever: new T.MeshBasicMaterial({ color: 0xee4438, transparent: true, opacity: .35, depthWrite: false, side: T.DoubleSide }), ajouter: new T.MeshBasicMaterial({ color: 0x2f9e5b, transparent: true, opacity: .4, depthWrite: false, side: T.DoubleSide }), plan: new T.MeshBasicMaterial({ color: 0x2f7fe0, transparent: true, opacity: .16, depthWrite: false, side: T.DoubleSide }), bord: new T.MeshBasicMaterial({ color: 0x2f7fe0 }), dehors: new T.MeshBasicMaterial({ color: 0xee4438, transparent: true, opacity: .8, side: T.DoubleSide, depthTest: false }) };
@@ -60,10 +60,41 @@ function scene3d() {
   rendu = new T.WebGLRenderer({ canvas: $('vue'), alpha: true, antialias: true }); rendu.outputEncoding = T.sRGBEncoding; scene = new T.Scene(); cam = new T.PerspectiveCamera(28, 1, 1, 5000); cam.up.set(0, 0, 1);
   const ciel = new T.HemisphereLight(0xffffff, 0x9a86b8, .7); ciel.position.set(0, 0, 1); lampe = new T.DirectionalLight(0xffffff, .65); scene.add(ciel, lampe);
   groupe = new T.Group(); pieces = new T.Group(); rouge = new T.Group(); scene.add(groupe, pieces, rouge);
-  const cv = document.createElement('canvas'); acteur = new Mokto.Acteur(cv); texEcran = new T.CanvasTexture(cv); texEcran.encoding = T.sRGBEncoding; M2.visage = new T.MeshBasicMaterial({ map: texEcran });
+  for (const k of ['visage', 'gauche', 'droit']) { const cv = document.createElement('canvas'), a = new Mokto.Acteur(cv), t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; M2[k] = new T.MeshBasicMaterial({ map: t }); IMAGES[k] = { a, t }; }
   poignee = new T.TransformControls(cam, $('vue')); poignee.setSpace('local'); poignee.setSize(.9); const libres = []; poignee.traverse(o => { if (/^(XY|YZ|XZ|XYZ)$/.test(o.name)) libres.push(o); }); for (const o of libres) o.parent.remove(o); scene.add(poignee); poignee.addEventListener('change', voir);
   poignee.addEventListener('dragging-changed', e => { if (e.value) { memo(); geste = true; montrer(); } else { geste = false; relire(choisi); recalculer(); } }); poignee.addEventListener('objectChange', () => relire(choisi));
   souris(); new ResizeObserver(voir).observe($('vue'));
+}
+
+// ---------- ce que montrent les écrans : un visage, ou un œil par écran
+const IMAGES = {}, VIDE = new Uint8Array(240 * 240); let vus = '', yeux = [];
+// le visage agrandi autour d'un œil : le même calcul que la carte avec deux écrans (F.vue, quand moteur.js l'a)
+function oeilSeul(v, cote) {
+  if (Mokto.vue) return Mokto.vue(v, cote); const N = 240, { min, max, trunc } = Math; let l = v.yeux.filter(e => e.cote === cote); if (!l.length) l = v.yeux; if (!l.length) return v;
+  const x0 = min(...l.map(e => e.x - e.rx)), x1 = max(...l.map(e => e.x + e.rx)), y0 = min(...l.map(e => e.y - e.ry)), y1 = max(...l.map(e => e.y + e.ry)), cx = x0 + x1, cy = y0 + y1, k = max(.25, min(1, max(x1 - x0, y1 - y0) / (l.some(e => e.modele) ? 76 : 84)));
+  const src = c => Uint8Array.from({ length: N }, (_, i) => max(0, min(N - 1, Math.floor(c + (i + .5 - N / 2) * k)))), X = src(cx), Y = src(cy), plan = a => { const r = new Uint8Array(N * N); for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++) r[i++] = a[Y[y] * N + X[x]]; return r; }, d = n => Math.round(n / k);
+  return { ...v, bouche: null, grain: v.grain > 1 ? min(8, v.grain * (k <= 1 / 3 ? 4 : k <= 2 / 3 ? 2 : 1)) : 1, fond: plan(v.fond), devant: plan(v.devant), yeux: l.map(e => ({ ...e, x: 60 + trunc((e.x - cx / 2) / k), y: 60 + trunc((e.y - cy / 2) / k), rx: d(e.rx), ry: d(e.ry), ri: e.ri <= 1 ? e.ri : d(e.ri) })) };
+}
+const nEcrans = () => p.objets.filter(o => o.type === 'ecran').length, genre = () => p.montre?.genre ?? (nEcrans() > 1 ? 'yeux' : 'visage');      // sans choix : deux écrans, donc deux yeux
+const source = () => yeux.find(y => y.cle === p.montre?.cle && (genre() === 'yeux' || !y.seuls)) ?? yeux.find(y => !y.seuls);
+function imageDe(o) {                                           // le côté est celui vu de face
+  if (o.montre && o.montre !== 'auto') return o.montre; if (genre() === 'visage') return 'visage';
+  const l = p.objets.filter(q => q.type === 'ecran'), m = l.reduce((a, q) => a + q.pos[0], 0) / l.length; return l.length > 1 && (o.pos[0] > m + .01 || Math.abs(o.pos[0] - m) <= .01 && l.indexOf(o) % 2) ? 'droit' : 'gauche';
+}
+function majImages() {
+  const s = source(), g = genre(); if (!s) return; const h = p.montre?.h ?? -1, c = s.cle + '|' + h;
+  if (c !== vus) { vus = c; for (const [k, cote] of [['visage', 0], ['gauche', -1], ['droit', 1]]) { const { a, t } = IMAGES[k]; a.charger(cote ? oeilSeul(s.d, cote) : s.d); a.figer(h >= 0 ? h : cote ? 0 : 1); t.needsUpdate = true; } }
+  document.querySelectorAll('[data-genre]').forEach(b => b.setAttribute('aria-pressed', b.dataset.genre === g)); $('humeur').value = h;
+  if ($('images').dataset.genre !== g) { $('images').dataset.genre = g; $('images').replaceChildren(...yeux.filter(y => g === 'yeux' || !y.seuls).map(y => { const cv = document.createElement('canvas'), a = new Mokto.Acteur(cv), b = el('button', { title: y.nom, onclick: () => montrerImage({ genre: genre(), cle: y.cle }) }, el('span', { className: 'oeil' }, cv), el('span', { textContent: y.nom })); a.charger(g === 'yeux' ? oeilSeul(y.d, -1) : y.d); a.figer(g === 'yeux' ? 0 : 1); b.dataset.cle = y.cle; return b; })); }
+  $('images').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.cle === s.cle));
+  $('t-images').textContent = g === 'visage' ? 'Chaque écran montre le visage entier.' : nEcrans() > 1 ? 'Un œil par écran, gauche et droite comme sur la vue de face.' : 'Un seul œil, en grand. Ajoute un deuxième écran pour faire la paire.';
+}
+function montrerImage(o) { memo(); p.montre = { ...p.montre, ...o }; tout(); }
+function listerYeux() {                                         // les yeux des personnages, ceux de base, et ceux gardés dans « Mes yeux »
+  const v0 = visages.find(v => v.d?.yeux.length === 2)?.d, vs = visages.filter(v => v.d && v.nom !== 'Chevalier').map(v => ({ cle: 'v:' + v.nom, nom: v.nom, d: v.d })); let mes = []; try { mes = JSON.parse(localStorage.getItem('mokto.mes-yeux') ?? '[]'); } catch { /* illisible */ }
+  const faire = (cle, nom, m) => { const M = m && Mokto.modeleOeil(m, '#3b2566', -1); if (!M) return null; const peau = '#' + M.eyes.fond.map(x => x.toString(16).padStart(2, '0')).join(''); return { cle, nom, seuls: true, d: { ...v0, pal: [peau, ...v0.pal.slice(1)], fond: VIDE, devant: VIDE, bouche: null, grain: 1, yeux: v0.yeux.map(o => ({ ...o, modele: m })) } }; };
+  yeux = v0 ? [...(Array.isArray(mes) ? mes : []).map((x, i) => faire('m:' + i, String(x?.nom ?? 'Mes yeux').slice(0, 24), Mokto.lireModele(x))), ...Mokto.TEMPLATES.map(t => faire('t:' + t.nom, t.nom, { tpl: t.nom, reglages: {} }))].filter(Boolean).concat(vs) : vs;
+  $('humeur').replaceChildren(el('option', { value: -1, textContent: 'Humeur : au repos' }), ...Mokto.HUMEURS.map((h, i) => el('option', { value: i, textContent: 'Humeur : ' + (h.nom ?? i) })));
 }
 
 // ---------- à quoi ressemble chaque objet
@@ -71,7 +102,7 @@ const boite = (l, pr, h, m, x = 0, y = 0, z = 0) => { const o = new T.Mesh(new T
 function visuel(o) {
   const g = new T.Group(); if (o.type !== 'coupe') g.position.y = o.enf;
   const m = mat3(); g.rotation.y = (o.tour || 0) * Math.PI / 180;
-  if (o.type === 'ecran') { const E = m.ecran, av = 2 + E.verreEp, d = new T.Mesh(new T.CircleGeometry(E.image / 2, 48), M2.visage), v = new T.Mesh(new T.CylinderGeometry(E.verre / 2, E.verre / 2, E.verreEp, 48), M2.noir), c = new T.Mesh(new T.CylinderGeometry(E.l / 2, E.l / 2, E.ep, 48), M2.carte), bas = E.h - E.l / 2; d.rotation.x = Math.PI / 2; d.position.y = 1.9; v.position.y = 2.05 + E.verreEp / 2; c.position.y = av + E.ep / 2; g.add(d, v, c, boite(E.l * .62, E.ep, bas, M2.carte, 0, av + E.ep / 2, -bas / 2), boite(18, 9, 2.6, M2.noir, 0, av + E.ep + 4.5, 3 - bas)); }
+  if (o.type === 'ecran') { const E = m.ecran, av = 2 + E.verreEp, d = new T.Mesh(new T.CircleGeometry(E.image / 2, 48), M2[imageDe(o)]), v = new T.Mesh(new T.CylinderGeometry(E.verre / 2, E.verre / 2, E.verreEp, 48), M2.noir), c = new T.Mesh(new T.CylinderGeometry(E.l / 2, E.l / 2, E.ep, 48), M2.carte), bas = E.h - E.l / 2; d.rotation.x = Math.PI / 2; d.position.y = 1.9; v.position.y = 2.05 + E.verreEp / 2; c.position.y = av + E.ep / 2; g.add(d, v, c, boite(E.l * .62, E.ep, bas, M2.carte, 0, av + E.ep / 2, -bas / 2), boite(18, 9, 2.6, M2.noir, 0, av + E.ep + 4.5, 3 - bas)); }
   if (o.type === 'esp') { const B = m.esp, dy = o.entree === 'usb' ? 1.9 : .7, y = dy + B.long / 2; g.add(boite(B.l, B.long, B.ep, M2.carte, 0, y, 1.6 + B.ep / 2), boite(9, 7.4, 3.2, M2.metal, 0, dy + 2.8, 0), ...[-1, 1].map(s => boite(2.5, B.long - 2, 9, M2.noir, s * (B.l / 2 - 1.4), y, 6.4))); }
   if (o.type === 'trou') {
     const m = M2[o.mode], plus = o.mode === 'ajouter', y0 = plus ? -o.p : -2 - o.enf, y1 = plus ? 2 : o.p; let q; if (o.forme === 'sphere') { q = new T.Mesh(new T.SphereGeometry(.5, 40, 24), m); q.scale.set(o.l, o.p, o.h); } else { q = new T.Mesh(o.forme === 'pave' ? new T.BoxGeometry(1, 1, 1) : new T.CylinderGeometry(.5, .5, 1, 48), m); q.scale.set(o.l, y1 - y0, o.h); q.position.y = (y0 + y1) / 2; } g.add(q);
@@ -164,7 +195,7 @@ function souris() {
 
 // ---------- panneaux
 function enlever(id) { memo(); p.objets = p.objets.filter(o => o.id !== id); if (choisi === id) choisi = null; tout(); recalculer(); }
-function miroir(o) { memo(); const c = { ...nouveau(o.type), ...JSON.parse(JSON.stringify({ ...o, id: undefined, nom: undefined })) }, n = nouveau(o.type); c.id = n.id; c.nom = n.nom; c.suit = false; c.pos[0] *= -1; c.q = [o.q[0], -o.q[1], -o.q[2], o.q[3]]; if (c.tour) c.tour *= -1; if (o.type === 'coupe') c.pos[2] += 15; else if (Math.abs(o.pos[0]) < 3) { const d = o.type === 'ecran' ? mat3().ecran.l / 2 + 6 : o.type === 'esp' ? 16 : o.l / 2 + 2, x = new T.Vector3(1, 0, 0).applyQuaternion(new T.Quaternion(...o.q)); o.pos = o.pos.map((v, i) => v - x.getComponent(i) * d); c.pos = c.pos.map((v, i) => v + x.getComponent(i) * d); } p.objets.push(c); choisi = c.id; tout(); recalculer(); }
+function miroir(o) { memo(); const c = { ...nouveau(o.type), ...JSON.parse(JSON.stringify({ ...o, id: undefined, nom: undefined })) }, n = nouveau(o.type); c.id = n.id; c.nom = n.nom; c.suit = false; c.montre = { gauche: 'droit', droit: 'gauche' }[o.montre] ?? o.montre; c.pos[0] *= -1; c.q = [o.q[0], -o.q[1], -o.q[2], o.q[3]]; if (c.tour) c.tour *= -1; if (o.type === 'coupe') c.pos[2] += 15; else if (Math.abs(o.pos[0]) < 3) { const d = o.type === 'ecran' ? mat3().ecran.l / 2 + 6 : o.type === 'esp' ? 16 : o.l / 2 + 2, x = new T.Vector3(1, 0, 0).applyQuaternion(new T.Quaternion(...o.q)); o.pos = o.pos.map((v, i) => v - x.getComponent(i) * d); c.pos = c.pos.map((v, i) => v + x.getComponent(i) * d); } p.objets.push(c); choisi = c.id; tout(); recalculer(); }
 function droit(o) { memo(); if (o.type === 'coupe') o.suit = false; const q = new T.Quaternion(...o.q), arr = v => { const a = v.toArray(), i = a.map(Math.abs).indexOf(Math.max(...a.map(Math.abs))); return new T.Vector3(...a.map((x, k) => k === i ? Math.sign(x) : 0)); }; if (o.type === 'coupe') { const z = arr(new T.Vector3(0, 0, 1).applyQuaternion(q)); q.setFromUnitVectors(new T.Vector3(0, 0, 1), z); } else q.copy(orienter(arr(new T.Vector3(0, 1, 0).applyQuaternion(q)).negate())); o.q = [q.x, q.y, q.z, q.w]; ajuster(o).then(() => { tout(); recalculer(); }); }
 function panneau() {
   const o = objet(choisi), z = $('p-objet'); z.hidden = !o; if (!o) return z.replaceChildren(); const L = [], plus = [];
@@ -182,6 +213,7 @@ function panneau() {
 }
 let ouvertPlus = false;
 function tout() {
+  majImages();
   refaireObjets(); panneau(); accrocher();
   $('objets').replaceChildren(...(p.objets.length ? p.objets.map(o => { const b = el('button', { textContent: o.nom, onclick: () => choisir(o.id === choisi ? null : o.id) }); b.setAttribute('aria-pressed', o.id === choisi); return el('div', { className: 'ligne' }, b, (() => { const x = el('button', { textContent: '✕', onclick: () => enlever(o.id) }); x.setAttribute('aria-label', 'Enlever ' + o.nom); return x; })()); }) : [el('p', { className: 'petit', textContent: 'Rien pour l\'instant. Ajoute un écran avec les boutons en haut de la vue.' })]));
   $('taille').value = Math.round(Math.max(...dim) * 10) / 10; $('z-marge').hidden = !perso; $('dim').textContent = dim.map(x => Math.round(x)).join(' × ') + ' mm'; $('juste').disabled = !pret || !p.objets.some(o => o.type === 'ecran' || o.type === 'esp'); $('vider').checked = p.vider.on; $('z-vider').style.display = p.vider.on ? 'grid' : 'none'; $('ep').value = p.vider.ep; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; $('dessous').checked = p.vider.dessous; montrer();
@@ -189,7 +221,7 @@ function tout() {
 
 // ---------- le modèle
 async function reformer() { const r = await calcul('forme', { p: { rot: p.rot, taille: p.taille, k: p.k } }); if (modele) jeterGeo(modele); modele = new T.Mesh(geo(r.modele), verre); scene.add(modele); dim = r.dim; cible.set(0, 0, dim[2] / 2); resultat = null; }
-function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(rouge); pose = choisi = null; fleches = false; p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [] }; passe = []; futur = []; $('alertes').replaceChildren(); $('juste2').hidden = true; $('liens').replaceChildren(); $('total').textContent = ''; $('zip').disabled = true; $('eclate').value = 0; angle = .5; haut = .22; zoom = 1; return tour; }
+function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(rouge); pose = choisi = null; fleches = false; p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [], montre: p.montre }; passe = []; futur = []; $('alertes').replaceChildren(); $('juste2').hidden = true; $('liens').replaceChildren(); $('total').textContent = ''; $('zip').disabled = true; $('eclate').value = 0; angle = .5; haut = .22; zoom = 1; return tour; }
 const q0 = v => { const q = orienter(v); return [q.x, q.y, q.z, q.w]; };
 let marge = 3; let mini = 0; async function equiper(z) {                                     // Mokto place tout : écran devant, ESP32 derrière, une coupe entre les deux, à la bonne taille
   const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), z, marge } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
@@ -211,7 +243,7 @@ async function charger(buf, n) {
 }
 let hauteurEcran = 0, tailleBase = 0;                                           // pour un personnage : la hauteur de son visage, en part de sa taille
 async function prendrePerso(v) {
-  const t = vierge(); choisirPerso(v); peindre(v.coque.couleur, v.coque.accent); nom = v.nom.normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase(); if (v.d) { acteur.charger(v.d); acteur.figer(1); texEcran.needsUpdate = true; } attendre(`Je prépare ${v.nom}…`); tout();
+  const t = vierge(); choisirPerso(v); peindre(v.coque.couleur, v.coque.accent); nom = v.nom.normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase(); p.montre = { cle: 'v:' + (v.nom === 'Chevalier' ? 'Ferraille' : v.nom) }; attendre(`Je prépare ${v.nom}…`); tout();
   try { const r = await calcul('personnage', { nom: v.forme }); if (t !== tour) return; p.taille = tailleBase = r.taille; hauteurEcran = r.z / r.taille; await reformer(); if (t !== tour) return; pret = true; await equiper(r.z); if (t !== tour) return; dire(`${v.nom} : ${cm(dim[2])} de haut. Choisis ton écran et ta carte, puis télécharge.`); aide(''); tout(); recalculer(); }
   catch (x) { if (t !== tour) return; dire(x.message, true); aide(''); tout(); }
 }
@@ -219,7 +251,7 @@ function choisirPerso(v) { perso = v?.nom ?? null; document.querySelectorAll('#p
 const FORMES = ['ronde', 'monstre', 'chat', 'robot', 'citrouille', 'bonnet', 'rocher', 'noel'], FORMES_NOM = { Bandelette: 'momie', Ferraille: 'ferraille' };
 async function galerie() {
   const l = await (await fetch('../galerie/base.json')).json(); visages = l.map(v => ({ nom: v.nom, coque: v.coque, forme: FORMES_NOM[v.nom] ?? FORMES[v.coque.type] ?? 'ronde', d: Mokto.ouvrir(v) }));
-  const f = visages.find(v => v.nom === 'Ferraille'); visages.splice(10, 0, { nom: 'Chevalier', forme: 'chevalier', coque: { type: 0, couleur: '#9aa4ae', accent: '#d8202a', modele: '' }, d: f?.d });
+  const f = visages.find(v => v.nom === 'Ferraille'); visages.splice(10, 0, { nom: 'Chevalier', forme: 'chevalier', coque: { type: 0, couleur: '#9aa4ae', accent: '#d8202a', modele: '' }, d: f?.d }); listerYeux();
   $('persos').replaceChildren(...visages.map(v => { const c = document.createElement('canvas'), b = el('button', { title: v.nom, onclick: () => prendrePerso(v) }); b.dataset.nom = v.nom; const s = el('span', { className: 'tete' }); s.innerHTML = '<svg viewBox="0 0 200 210" aria-hidden="true">' + Mokto.coque(v.coque) + '</svg>'; if (v.d) { const a = new Mokto.Acteur(c); a.charger(v.d); a.figer(1); s.append(c); } b.append(s, el('span', { textContent: v.nom })); return b; }));
 }
 let adapte = false, readapte = false;
@@ -246,6 +278,7 @@ async function juste() {                                        // la plus petit
 document.querySelectorAll('[data-pose]').forEach(b => b.onclick = () => { const k = b.dataset.pose; if (k === 'coupe') { memo(); const o = nouveau('coupe', { pos: [0, 0, dim[2] / 2] }); p.objets.push(o); choisi = o.id; pose = null; tout(); return recalculer(); } pose = pose === k ? null : k; choisi = null; aide(pose ? CONSIGNE[pose] : ''); tout(); });
 $('dedans').onclick = () => { mode = mode === 'coupe' ? 'fini' : 'coupe'; montrer(); }; $('tranche').oninput = $('eclate').oninput = montrer;
 $('marge').oninput = e => { marge = +e.target.value; $('v-marge').textContent = marge + ' mm'; }; $('marge').onchange = () => majMateriel();
+document.querySelectorAll('[data-genre]').forEach(b => b.onclick = () => montrerImage({ genre: b.dataset.genre })); $('humeur').onchange = e => montrerImage({ h: +e.target.value });
 $('juste').onclick = $('juste2').onclick = () => juste().catch(x => dire(x.message, true));
 $('placer').onclick = async () => { if (!pret) return; memo(); attendre('Je place l\'écran et l\'ESP32…'); const r = await equiper(perso ? hauteurEcran * p.taille : 0); aide(''); if (!r) { passe.pop(); dire('Je n\'ai pas su tout placer dans cette forme. Pose l\'écran toi-même.', true); } choisi = null; tout(); recalculer(); };
 $('essai').onclick = async () => { try { const m = await calcul('essai', { mat: mat3() }); donner(new Blob([stl(m)]), 'mokto-essai-ecran.stl'); } catch (x) { dire(x.message, true); } };
