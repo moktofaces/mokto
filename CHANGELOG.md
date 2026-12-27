@@ -1,5 +1,10 @@
 # Ce qui change
 
+## 0.7.1, 27 décembre 2026
+
+- « Monter ton Mokto » explique comment ajouter un deuxième écran : pièces, schéma, réglages et pannes courantes.
+- Une boîte de dev à imprimer, pour deux écrans, la carte et les fils : `coques/boite-dev/`, avec un lien depuis le tuto et l'atelier 3D. Pas encore imprimée : commencer par la pièce d'essai.
+
 ## 0.7.0, 27 décembre 2026
 
 - Avec deux écrans, l'œil s'affiche seul sur un fond noir. On peut choisir une autre couleur, ou le fond du personnage : « Derrière les yeux » dans les réglages de la carte, boutons sur la page du Mokto, `fond` par USB.

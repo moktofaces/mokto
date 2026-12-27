@@ -11,7 +11,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | `public/coques/` | L'atelier 3D : la coque de chaque personnage, ou un STL à soi. L'écran et l'ESP32 y sont placés tout seuls, à la taille du matériel choisi, puis on ajuste à la main et on télécharge les pièces |
 | `moteur/` | **MoktoFaces**, le moteur de visages en bibliothèque Arduino, réutilisable seul |
 | `sources-firmware/` | Le firmware Mokto (Arduino, bibliothèque LovyanGFX) |
-| `coques/` | Les coques à imprimer, en OpenSCAD |
+| `coques/` | Les coques à imprimer, en OpenSCAD, et une [boîte de dev](coques/boite-dev/) pour deux écrans |
 | `outils/visages.js` | Redessine les personnages de départ : `node outils/visages.js` |
 | `serveur/` | Comptes, votes, modération et liens de partage (Cloudflare Workers et base D1) |
 

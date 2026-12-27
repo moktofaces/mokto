@@ -4,7 +4,7 @@ Avec un écran, Mokto affiche un visage. Avec un deuxième écran sur la même c
 
 ## Branchement
 
-VCC, GND, SCL, SDA, DC, RST et BL sont partagés par les deux écrans : un simple dédoubleur suffit. **CS n'est pas partagé** : chaque écran a le sien. Si les deux CS sont reliés, les deux écrans montrent la même image.
+VCC, GND, SCL, SDA, DC, RST et BL sont partagés par les deux écrans : des fils Dupont doubles suffisent. **CS n'est pas partagé** : chaque écran a le sien. Si les deux CS sont reliés, les deux écrans montrent la même image.
 
 | Carte | CS écran 1 (œil de gauche) | CS écran 2 (œil de droite) |
 |---|---|---|
@@ -14,6 +14,8 @@ VCC, GND, SCL, SDA, DC, RST et BL sont partagés par les deux écrans : un simpl
 | ESP32 classique | 5 | 22 |
 
 Gauche et droite sont vues de face, comme sur l'aperçu du site. Yeux inversés : échanger les deux fils CS.
+
+Pour tenir le tout pendant les essais : la [boîte de dev](../coques/boite-dev/).
 
 ## Réglage
 
