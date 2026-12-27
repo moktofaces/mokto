@@ -121,9 +121,10 @@ function calculer(p) {
   const perce = [...L.flatMap(x => x.e.percements), ...enleve]; if (perce.length) corps = M.Manifold.difference([corps, ...perce]);
 
   const couleurs = accents.map(a => { let m = a.m; if (m.intersect(F).volume() > 2) { const b = m.boundingBox(), c = [0, 1, 2].map(i => (b.min[i] + b.max[i]) / 2), k = [0, 1, 2].map(i => 1 + .3 / (b.max[i] - b.min[i])); corps = corps.subtract(m.translate(c.map(x => -x)).scale(k).translate(c)); } if (perce.length) m = M.Manifold.difference([m, ...perce]); return { ...a, m }; });
+  const ressort = o => contour(KE.l / 2 + PAROI, -KE.bas - PAROI, KE.haut + PAROI, 3).filter(([x, z]) => [KE.av, KE.coupe].some(y => { const a = pt(o.m, [x, y, z]); return !dedans(F, a) && !F.rayCast(a, pt(o.m, [x * 9, y, KE.z + (z - KE.z) * 9])).length; })).length > 1;      // dehors, et sans rien autour : dans une orbite, ça ne se voit pas
   for (const { o, e } of L) {
     const k = e.sort; if (k >= (o.type === 'ecran' ? .5 : .12)) { const d = e.corps.subtract(F); dehors.push(maillage(d)); if (!o.raser) petit = true; if (!o.raser) alertes.push(`${o.nom} : ${k > .97 ? 'il est hors de la pièce' : 'il dépasse de la pièce'} (en rouge).`); }
-    if (o.type === 'ecran' && k >= .08 && k < .5) { petit = true; alertes.push(`${o.nom} : un coin de son cadre ressort. Déplace-le, enfonce-le, ou agrandis la pièce.`); }
+    if (o.type === 'ecran' && k < .5 && ressort(o)) { petit = true; alertes.push(`${o.nom} : un coin de son cadre ressort. Déplace-le, enfonce-le, ou agrandis la pièce.`); }
     if (o.type === 'ecran' && e.coupee) alertes.push(`${o.nom} : la coupe ne passe pas derrière lui, il ne peut pas entrer.`); else if (o.type === 'ecran' && !e.couvercle && !e.libre && !e.acces && !(creux && p.vider.dessous) && k < .97) { acces = true; alertes.push(`${o.nom} : il faut une ouverture pour le monter, une coupe ou une trappe arrière.`); }
     if (o.type === 'esp' && o.entree !== 'carte' && !coupes.length && !(creux && p.vider.dessous) && k < .5) alertes.push(`${o.nom} : la carte ne peut pas entrer. Choisis l'ouverture pour la carte, ou ajoute une coupe.`);
   }
