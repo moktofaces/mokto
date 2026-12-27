@@ -8,7 +8,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | Dossier | Contenu |
 |---|---|
 | `public/` | Le site : galerie, éditeur, flash USB. Sans compilation, installable, utilisable hors ligne |
-| `public/coques/` | L'atelier 3D : creuse un modèle plein pour y loger l'écran et l'ESP32, et propose les coques prêtes |
+| `public/coques/` | L'atelier 3D : la coque de chaque personnage, ou un STL à soi. L'écran et l'ESP32 y sont placés tout seuls, à la taille du matériel choisi, puis on ajuste à la main et on télécharge les pièces |
 | `moteur/` | **MoktoFaces**, le moteur de visages en bibliothèque Arduino, réutilisable seul |
 | `sources-firmware/` | Le firmware Mokto (Arduino, bibliothèque LovyanGFX) |
 | `coques/` | Les coques à imprimer, en OpenSCAD |
@@ -26,6 +26,8 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | Waveshare ESP32-S3-LCD-1.28 | intégré | | | | | |
 | Waveshare ESP32-S3-Touch-LCD-1.28 | intégré | | | | | |
 | ESP32-2424S012 | intégré | | | | | |
+
+Une carte peut aussi piloter deux écrans, un œil sur chacun : branchement et réglage dans `docs/mode-eyes.md` (pas encore essayé sur le matériel).
 
 Projet en bêta : seul l'ESP32-C3 SuperMini a été essayé avec un écran GC9A01 (21 à 69 images par seconde selon le visage). Pour les autres cartes, le firmware compile mais reste à valider. Les cotes des coques aussi.
 

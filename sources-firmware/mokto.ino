@@ -19,13 +19,13 @@ class Ecran : public lgfx::LGFX_Device {
   lgfx::Panel_GC9A01 panel; lgfx::Bus_SPI bus;
 public:
   static int8_t br(uint8_t b) { return b == 255 ? -1 : (int8_t)b; }
-  void regler(const Pack &c) {
+  void regler(const Pack &c, bool deux) {    // deux ecrans : les CS sont tenus par choisirEcran
     auto b = bus.config();
     b.spi_host = SPI2_HOST; b.spi_mode = 0; b.freq_write = 40000000; b.dma_channel = SPI_DMA_CH_AUTO;
     b.pin_sclk = br(c.sclk); b.pin_mosi = br(c.mosi); b.pin_miso = -1; b.pin_dc = br(c.dc);
     bus.config(b); panel.setBus(&bus);
     auto p = panel.config();
-    p.pin_cs = br(c.cs); p.pin_rst = br(c.rst); p.pin_busy = -1;
+    p.pin_cs = deux ? -1 : br(c.cs); p.pin_rst = br(c.rst); p.pin_busy = -1;
     p.panel_width = 240; p.panel_height = 240; p.invert = c.inverse; p.readable = false;
     panel.config(p); setPanel(&panel);
   }
@@ -168,61 +168,112 @@ int trouverHumeur(const char *t) {           // numero officiel, code, ou ancien
   return -1;
 }
 
-static uint16_t c565(uint32_t k, int x, int y) {        // tramage leger : evite les bandes dans les degrades
-  static const uint8_t tr[4][4] = { { 0, 4, 1, 5 }, { 6, 2, 7, 3 }, { 1, 5, 0, 4 }, { 7, 3, 6, 2 } };
-  uint32_t d = tr[y & 3][x & 3], rb = (k & 0xFF00FF) + d * 0x10001, g = (k >> 8 & 255) + (d >> 1);      // rouge et bleu ensemble
-  if (rb & 0x1000000) rb = 0xFF0000 | (rb & 0x1FF); if (rb & 0x100) rb |= 0xFF; if (g > 255) g = 255;
-  return __builtin_bswap16((rb >> 8 & 0xF800) | (g & 0xFC) << 3 | (rb >> 3 & 31));
+static const uint8_t TRAME[4][4] = { { 0, 4, 1, 5 }, { 6, 2, 7, 3 }, { 1, 5, 0, 4 }, { 7, 3, 6, 2 } };
+static inline __attribute__((always_inline)) uint32_t c565(uint32_t k, uint32_t d) {      // tramage leger : evite les bandes dans les degrades
+  uint32_t rb = (k & 0xFF00FF) + d * 0x10001, g = (k >> 8 & 255) + (d >> 1);      // rouge et bleu ensemble
+  if (rb & 0x1000100) { if (rb & 0x1000000) rb = 0xFF0000 | (rb & 0x1FF); if (rb & 0x100) rb |= 0xFF; }
+  if (g > 255) g = 255;
+  return (rb >> 16 & 0xF8) | g >> 5 | (g & 0x1C) << 11 | (rb & 0xF8) << 5;      // octets deja dans l'ordre de l'ecran
+}
+static void couleurs(const uint32_t *l, uint16_t *s, int x0, int x1, int y) {      // un pixel a souvent la couleur de celui d'il y a quatre colonnes : meme trame, meme resultat
+  const uint8_t *t = TRAME[y & 3]; uint32_t k[4], v[4]; for (int i = 0; i < 4; i++) { k[i] = 0; v[i] = c565(0, t[i]); }
+  for (int x = x0; x < x1; x++, l++) { const int i = x & 3; if (*l != k[i]) { k[i] = *l; v[i] = c565(*l, t[i]); } *s++ = v[i]; }
 }
 
+// Deux ecrans sur les memes fils, sauf CS : chacun le sien. Les deux ecoutent en meme temps (demarrage, logo, QR code), ou un seul (son oeil).
+#if CONFIG_IDF_TARGET_ESP32C3
+static const int CS2 = 5;
+#elif CONFIG_IDF_TARGET_ESP32C6
+static const int CS2 = 0;
+#elif CONFIG_IDF_TARGET_ESP32S3
+static const int CS2 = 13;
+#else
+static const int CS2 = 22;
+#endif
+bool deux = false; int cs2 = -1;
+void choisirEcran(int n) { if (deux) { digitalWrite(pack->cs, n & 1 ? LOW : HIGH); digitalWrite(cs2, n & 2 ? LOW : HIGH); } }      // 1, 2, ou 3 : les deux
+int brocheCs2() { return pack->cs2 ? pack->cs2 - 1 : CS2; }
+bool cs2Libre() { const int b = brocheCs2(); return GPIO_IS_VALID_OUTPUT_GPIO(b) && pack->cs != 255 && b != pack->cs && b != pack->sclk && b != pack->mosi && b != pack->dc && b != pack->rst && b != pack->bl; }
+void lireEcrans() {                          // le choix de l'envoi, ou celui fait depuis la carte. Un envoi qui change le cablage reprend la main.
+  if (prefs.getUChar("cs2Envoi", 0) != pack->cs2) { prefs.putUChar("cs2Envoi", pack->cs2); prefs.remove("ecrans"); }
+  deux = prefs.getUChar("ecrans", pack->cs2 ? 2 : 1) == 2 && cs2Libre();
+  if (!deux) { if (pack->cs2 && cs2Libre()) { pinMode(brocheCs2(), OUTPUT); digitalWrite(brocheCs2(), LOW); } return; }      // un seul visage : le deuxieme ecran montre le meme
+  cs2 = brocheCs2(); pinMode(pack->cs, OUTPUT); pinMode(cs2, OUTPUT); choisirEcran(3);
+}
+
+uint32_t fondYeux = FOND_NOIR; bool vuesPretes = false;      // derriere un oeil seul
 int affiche = -1;                            // dernier visage envoye
-void afficher(const Visage &v, int numero) { // par bandes de 8 lignes, juste la largeur qui a pu changer
+#ifdef BANC                                  // banc d'essai (docs/usb.md) : ou passe le temps d'une image
+uint8_t *ombre = nullptr; int oeilOmbre = 0; static inline uint8_t petite(uint32_t k) { return (k * 2654435761u) >> 24; }      // copie de l'ecran, un octet par pixel
+uint32_t tb[4]; static inline uint32_t cy() { return esp_cpu_get_cycle_count(); }
+#define TEMPS(i, ...) { const uint32_t c0_ = cy(); __VA_ARGS__; tb[i] += cy() - c0_; }
+#else
+#define TEMPS(i, ...) { __VA_ARGS__; }
+#endif
+static uint8_t coin[N / 8];                  // les coins d'un ecran rond ne se voient pas : ou commence chaque bande de 8 lignes
+void mesurerCoins() { for (int b = 0; b < N / 8; b++) { const int h = b < N / 16 ? 120 - b * 8 - 8 : b * 8 - 120, n = 121 * 121 - h * h; coin[b] = max(0, 120 - (int)sqrtf(n) - 1); } }
+void afficherSur(int e, const Visage &v, const Vue *vue, int numero) { // par bandes de 8 lignes, juste la largeur qui a pu changer
   static uint32_t l[N]; alignas(4) static uint16_t tampons[2][N * 8]; static int t = 0;      // l'ecran recoit un tampon pendant que l'autre se remplit
-  static Moteur::Rect avant[5]; static int nbAvant = 0;
-  moteur.cercle = cercles[numero]; moteur.preparer(v);
+  static Moteur::Trace traces[2]; Moteur::Rect zones[60];
+  moteur.cercle = cercles[numero]; TEMPS(0, if (vue) moteur.preparer(*vue); else moteur.preparer(v))
+  if (numero != affiche) traces[e].vide = true; int nz; TEMPS(0, nz = moteur.changements(traces[e], zones)) if (!nz) return;      // rien n'a bouge
   tft.startWrite();
   for (int y0 = 0; y0 < N; y0 += 8) {
     int x0 = N, x1 = 0;
     if (numero != affiche) { x0 = 0; x1 = N; }
-    for (int i = 0; i < moteur.nbZones + nbAvant; i++) {
-      const Moteur::Rect &r = i < moteur.nbZones ? moteur.zones[i] : avant[i - moteur.nbZones];
+    for (int i = 0; i < nz; i++) {
+      const Moteur::Rect &r = zones[i];
       if (r.y0 < y0 + 8 && r.y1 > y0) { x0 = min(x0, (int)r.x0); x1 = max(x1, (int)r.x1); }
     }
-    if (x1 <= x0) continue;
+    x0 = max(x0, (int)coin[y0 / 8]); x1 = min(x1, N - coin[y0 / 8]); if (x1 <= x0) continue;
+#ifdef BANC
+    if (ombre && e == oeilOmbre) for (int y = y0; y < y0 + 8; y++) { moteur.ligne(v, y, x0, x1, l); for (int x = x0; x < x1; x++) ombre[y * N + x] = petite(l[x - x0]); }
+#endif
     uint16_t *s = tampons[t]; t ^= 1; int n = 0;
-    for (int y = y0; y < y0 + 8; y++) { moteur.ligne(v, y, x0, x1, l); for (int x = x0; x < x1; x++) s[n++] = c565(l[x - x0], x, y); }
-    tft.setAddrWindow(x0, y0, x1 - x0, 8); tft.writePixelsDMA((const lgfx::swap565_t *)s, n);      // attend d'abord la fin de l'envoi precedent
+    for (int y = y0; y < y0 + 8; y++) { TEMPS(1, moteur.ligne(v, y, x0, x1, l)) TEMPS(2, couleurs(l, s + n, x0, x1, y)) n += x1 - x0; }
+    TEMPS(3, tft.setAddrWindow(x0, y0, x1 - x0, 8); tft.writePixelsDMA((const lgfx::swap565_t *)s, n))      // attend d'abord la fin de l'envoi precedent
   }
-  tft.waitDMA(); tft.endWrite();
-  affiche = numero; nbAvant = moteur.nbZones; memcpy(avant, moteur.zones, sizeof avant);
+  TEMPS(3, tft.waitDMA(); tft.endWrite())
+}
+void afficher(const Visage &v, int numero) {
+  if (!deux) afficherSur(0, v, nullptr, numero);
+  else {
+    static Vue vues[2]; static bool oeil[2]; static const Visage *de = nullptr;
+    if (de != &v || !vuesPretes) { for (int e = 0; e < 2; e++) oeil[e] = faireVue(vues[e], v, e ? 1 : -1, fondYeux); de = &v; vuesPretes = true; }
+    for (int e = 0; e < 2; e++) { choisirEcran(1 << e); if (oeil[e]) afficherSur(e, vues[e].v, &vues[e], numero); else afficherSur(e, v, nullptr, numero); }
+    choisirEcran(3);
+  }
+  affiche = numero;
 }
 
 const char PAGE[] PROGMEM = R"html(<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mokto</title>
 <style>body{margin:0;padding:20px;background:#ffcf33;color:#1d1233;font:17px system-ui}main{max-width:720px;margin:auto}#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
 button,input{font:inherit;border:0;background:#fff8;color:inherit;border-radius:14px;padding:10px;min-height:44px}button.on{background:#1d1233;color:#fff}
-canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6px;background:#0002}#g canvas{max-width:120px}#grand{max-width:min(240px,60vw);margin-bottom:18px;box-shadow:0 0 0 8px #1d1233}
-.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ve{font-size:14px}#cs button,#cs label{box-sizing:border-box;width:44px;height:44px;padding:0;border-radius:50%;border:3px solid #fff8;cursor:pointer}#cs label{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#cs input{opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}#cs label:focus-within{outline:2px solid}#cs .on{border-color:#1d1233}</style>
-<main><h1 id="n">Mokto</h1><div id="v" class="l"></div><canvas id="grand"></canvas><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button><button id="c">Cerclage</button><span id="cs" class="l" style="margin:0"></span></div><div id="h" class="l"></div><div id="g"></div>
+canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6px;background:#0002}#g canvas{max-width:120px}#grand,#grand2{max-width:min(240px,60vw);margin-bottom:18px;box-shadow:0 0 0 8px #1d1233}
+.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ec{gap:22px;margin:0}#ec.deux canvas{max-width:min(240px,36vw)}#ve{font-size:14px}#cs button,#cs label,#fo label{box-sizing:border-box;width:44px;height:44px;padding:0;border-radius:50%;border:3px solid #fff8;cursor:pointer}#cs label,#fo label{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#cs input,#fo input{opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}#cs label:focus-within,#fo label:focus-within{outline:2px solid}#cs .on,#fo label.on{border-color:#1d1233}</style>
+<main><h1 id="n">Mokto</h1><div id="v" class="l"></div><div id="ec" class="l" style="justify-content:center"><canvas id="grand"></canvas><canvas id="grand2" hidden></canvas></div><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button><button id="e" hidden></button><button id="c">Cerclage</button><span id="cs" class="l" style="margin:0"></span></div><div id="fo" class="l" style="justify-content:center;align-items:center" hidden></div><div id="h" class="l"></div><div id="g"></div>
 <form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><p id="m"></p><p id="ve"></p></main>
 <script src="/moteur.js?)html" VERSION R"html("></script><script>
 const $=i=>document.getElementById(i),dit=t=>$('m').textContent=t,pause=ms=>new Promise(r=>setTimeout(r,ms));
 const lis=async u=>{const r=await fetch(u,{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.erreur);return j};
 const go=q=>lis('/set?'+q).then(e=>{dit('');dessine(e)}).catch(x=>dit('Raté : '+x.message));
-let e,dessins=[],petits=[],montre=-1,quarts=0;const grand=new Mokto.Acteur($('grand'));
+let e,dessins=[],petits=[],montre=-1,quarts=0;const grand=new Mokto.Acteur($('grand')),grand2=new Mokto.Acteur($('grand2'));grand2.maitre=grand;
 let fiches=[];const fiche=c=>fiches.find(f=>f.code==c)||Mokto.trouver(c)||Mokto.HUMEURS[0];
-function dessine(n){e=n;const d=(e.rotation-quarts)&3;quarts+=d==3?-1:d;$('grand').style.transform='rotate('+quarts*90+'deg)';$('n').textContent=document.title='mokto-'+e.nom;$('ve').textContent='Version '+e.version.split('+')[0];
+function dessine(n){e=n;const d=(e.rotation-quarts)&3;quarts+=d==3?-1:d;for(const g of['grand','grand2'])$(g).style.transform='rotate('+quarts*90+'deg)';const deux=e.ecrans==2;$('grand2').hidden=!deux;$('ec').className='l'+(deux?' deux':'');$('e').hidden=e.cs2<0;$('e').textContent=deux?'Un seul visage':'Un œil par écran';$('n').textContent=document.title='mokto-'+e.nom;$('ve').textContent='Version '+e.version.split('+')[0];
 $('h').replaceChildren(...[...e.humeurs,{code:'auto',nom:'Auto'}].map(m=>{const b=document.createElement('button');b.textContent=m.nom;b.className=m.code==(e.auto?'auto':e.humeur)?'on':'';b.onclick=()=>go('h='+m.code);return b}));
 if(!petits.length)$('g').replaceChildren(...e.visages.map((n,i)=>{const b=document.createElement('button'),c=document.createElement('canvas');petits[i]=new Mokto.Acteur(c);b.append(c,n);b.onclick=()=>go('v='+i);return b}));
 [...$('g').children].forEach((b,i)=>b.className=i==e.visage?'on':'');
-if(dessins[e.visage]&&montre!=e.visage){montre=e.visage;grand.charger(dessins[montre]);pastilles='?'}grand.humeur=fiche(e.humeur);[...petits,grand].forEach((a,i)=>{const c=e.cercles[a==grand?e.visage:i];if((a.cercle||'')!=c){a.cercle=c;a.tout=true}});cerclage()}
+const fy=e.fondYeux,cle=e.visage+'/'+e.ecrans+fy;fonds(deux);if(dessins[e.visage]&&montre!=cle){montre=cle;const v=dessins[e.visage];grand.charger(deux?Mokto.vue(v,-1,fy):v);if(deux)grand2.charger(Mokto.vue(v,1,fy));pastilles='?'}grand.humeur=fiche(e.humeur);[...petits,grand,grand2].forEach((a,i)=>{const c=e.cercles[a==grand||a==grand2?e.visage:i];if((a.cercle||'')!=c){a.cercle=c;a.tout=true}});cerclage()}
+let vuF='?';function fonds(deux){$('fo').hidden=!deux;if(!deux||vuF==e.fondYeux)return;vuF=e.fondYeux;const b=[['Fond noir','noir','#000000'],['Fond du personnage','perso','']].map(([n,q,k])=>{const b=document.createElement('button');b.textContent=n;b.className=k==vuF?'on':'';b.onclick=()=>go('f='+q);return b}),i=document.createElement('input'),l=document.createElement('label');l.append(i);i.type='color';i.value=vuF||'#000000';l.className=vuF&&vuF!='#000000'?'on':'';i.ariaLabel=l.title='Une autre couleur derrière les yeux';i.onchange=()=>go('f='+i.value.slice(1));$('fo').replaceChildren(...b,l)}
 let pastilles='?';function cerclage(){const c=e.cercles[e.visage],k=e.visage+c;if(k==pastilles)return;pastilles=k;$('c').textContent=c?'Plein écran':'Cerclage';const l=c?dessins[e.visage]?.cercles||[]:[],p=l.map((h,i)=>{const b=document.createElement('button');b.style.background=h;b.className=h==c?'on':'';b.ariaLabel=i?'Autre couleur du personnage':'Couleur du personnage';b.onclick=()=>go('c='+(i?h.slice(1):'auto'));return b});
 if(c){const i=document.createElement('input'),b=document.createElement('label');b.append(i);i.type='color';i.value=c;b.className=l.includes(c)?'':'on';i.ariaLabel=b.title='Choisir une autre couleur';i.onchange=()=>go('c='+i.value.slice(1));p.push(b)}$('cs').replaceChildren(...p)}
 async function charge(){const l=e.visages.map((_,i)=>i).sort((a,b)=>(b==e.visage)-(a==e.visage));
 for(const i of l){for(let k=0;k<3&&!dessins[i];k++)try{const r=await fetch('/dessin?v='+i+'&c='+e.dessins);if(!r.ok)throw 0;dessins[i]=Mokto.deballer(await r.arrayBuffer());petits[i].charger(dessins[i]);petits[i].humeur=1;petits[i].t=performance.now();petits[i].pc+=petits[i].t;dessine(e)}catch{await pause(500)}await pause(120)}}
 let der=0;const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
-function anime(t){if(t-der>(calme?1000:40)){der=t;for(const a of[grand,...petits])if(a&&a.v){const r=a.cv.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)calme?a.figer(a.humeur):a.animer(t)}}requestAnimationFrame(anime)}requestAnimationFrame(anime);
+function anime(t){if(t-der>(calme?1000:40)){der=t;for(const a of[grand,grand2,...petits])if(a&&a.v){const r=a.cv.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)calme?a.figer((a.maitre||a).humeur):a.animer(t)}}requestAnimationFrame(anime)}requestAnimationFrame(anime);
+$('e').onclick=()=>lis('/set?e='+(e.ecrans==2?1:2)).then(()=>dit('Il redémarre…')).catch(x=>dit('Raté : '+x.message));
 $('c').onclick=()=>go('c='+(e.cercles[e.visage]?0:'auto'));
-$('t').onclick=()=>lis('/set?r='+(e.rotation+1)%4).then(n=>{if(!calme)$('grand').style.transition='transform .3s';dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
+$('t').onclick=()=>lis('/set?r='+(e.rotation+1)%4).then(n=>{if(!calme)for(const g of['grand','grand2'])$(g).style.transition='transform .3s';dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
 $('r').onsubmit=async v=>{v.preventDefault();const n=Mokto.nomCarte($('nom').value);if(!n)return dit('Utilise des lettres ou des chiffres.');if(n==e.nom)return dit('Il a déjà ce nom.');
 try{await lis('/set?nom='+n)}catch(x){return dit('Raté : '+x.message)}arret=1;const wifi=e.ip=='192.168.4.1';dit('Il redémarre…');await pause(5000);
 if(wifi)return dit('Reconnecte-toi au wifi « Mokto-'+n+' », puis recharge cette page.');
@@ -337,13 +388,27 @@ bool choisirCercle(const char *t) {          // "0" : plein ecran, "auto", ou un
   for (int i = 0; i < pack->nb; i++) lireCercle(i); affiche = -1; visite = true; return true;
 }
 
+void lireFond() {                            // le choix de l'envoi, ou celui fait depuis la carte. Un envoi qui change le fond reprend la main.
+  if (prefs.getUInt("fondEnvoi", 0) != pack->fondYeux) { prefs.putUInt("fondEnvoi", pack->fondYeux); prefs.remove("fondYeux"); }
+  const uint32_t f = prefs.getUInt("fondYeux", pack->fondYeux); fondYeux = f == FOND_PERSO || f >> 24 == 1 ? f : FOND_NOIR;
+}
+bool choisirFond(const char *t) {            // "noir", "perso", ou une couleur "1f3c8c"
+  uint32_t f; if (!strcmp(t, "noir")) f = FOND_NOIR; else if (!strcmp(t, "perso")) f = FOND_PERSO; else { if (strlen(t) != 6 || strspn(t, "0123456789abcdefABCDEF") != 6) return false; f = FOND_NOIR | strtoul(t, nullptr, 16); }
+  if (f != fondYeux) { fondYeux = f; prefs.putUInt("fondYeux", f); vuesPretes = false; affiche = -1; } return true;
+}
+const char *choisirEcrans(int n) {           // 1 ou 2, puis la carte redemarre ; renvoie ce qui ne va pas
+  if (n != 1 && n != 2) return "ecrans : 1 ou 2"; if (n == 2 && !cs2Libre()) return "la broche CS du deuxieme ecran est deja prise";
+  if (n != (deux ? 2 : 1)) { prefs.putUChar("ecrans", n); redemarrage = millis() + 800; } return nullptr;
+}
+
 String etat() {
-  String s = String("{\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"rotation\":" + String(rotation) + ",\"visages\":[";
+  String s = String("{\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"rotation\":" + String(rotation) + ",\"ecrans\":" + String(deux ? 2 : 1) + ",\"cs2\":" + String(deux || pack->cs2 ? brocheCs2() : -1) + ",\"visages\":[";
   for (int i = 0; i < pack->nb; i++) {
     if (i) s += ',';
     texteJson(s, VISAGE(i).nom, 31);
   }
-  s += "],\"cercles\":[";                    // "" : plein ecran
+  char fy[10] = ""; if (fondYeux != FOND_PERSO) snprintf(fy, sizeof fy, "#%06x", (unsigned)(fondYeux & 0xFFFFFF)); s += String("],\"fondYeux\":\"") + fy;      // "" : celui du personnage
+  s += "\",\"cercles\":[";                    // "" : plein ecran
   for (int i = 0; i < pack->nb; i++) { char h[12] = "\"\""; if (cercles[i]) snprintf(h, sizeof h, "\"#%06x\"", (unsigned)(cercles[i] & 0xFFFFFF)); if (i) s += ','; s += h; }
   s += "],\"humeurs\":[";
   for (int i = 0; i < moteur.nbFiches; i++) {
@@ -372,6 +437,8 @@ void regler() {                              // /set?v=2&h=content, c=auto, h=1,
   if (web.hasArg("h")) choisirHumeur(hu);
   if (web.hasArg("r")) { const String r = web.arg("r"); if (r.length() != 1 || r[0] < '0' || r[0] > '3') { json(400, "{\"erreur\":\"rotation : 0 a 3\"}"); return; } tourner(r[0] - '0'); }
   if (web.hasArg("c") && !choisirCercle(web.arg("c").c_str())) { json(400, "{\"erreur\":\"cercle : 0, auto ou une couleur\"}"); return; }
+  if (web.hasArg("f") && !choisirFond(web.arg("f").c_str())) { json(400, "{\"erreur\":\"fond : noir, perso ou une couleur\"}"); return; }
+  if (web.hasArg("e")) { const char *x = choisirEcrans(web.arg("e").toInt()); if (x) { json(400, String("{\"erreur\":\"") + x + "\"}"); return; } }
   if (web.hasArg("nom")) {
     char n[24]; nettoyerNom(web.arg("nom").c_str(), n);
     if (!n[0]) { json(400, "{\"erreur\":\"nom vide\"}"); return; }
@@ -390,10 +457,45 @@ void mesureUsb() {
   String s = String("{\"type\":\"mesure\",\"t\":") + millis() + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"msMax\":" + String(msMax, 1) + ",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"memoireMin\":" + String(ESP.getMinFreeHeap()) + "}";
   if (Serial.availableForWrite() > (int)s.length()) direUsb(s);      // tampon plein : cette mesure est sautee
 }
+#ifdef BANC
+void banc() {                                // chaque visage rejoue la meme animation ; l'empreinte dit si un seul pixel a change
+  static uint32_t l[N]; const int hu = moteur.humeur;
+  for (int v = 0; v < pack->nb; v++) {
+    const Visage &V = VISAGE(v); uint32_t crc = 0, total = 0, pire = 0; memset(tb, 0, sizeof tb);
+    static Vue vues[2]; bool o[2] = { false, false }; if (deux) for (int e = 0; e < 2; e++) o[e] = faireVue(vues[e], V, e ? 1 : -1, fondYeux);
+    Moteur *N1 = new Moteur, &n = *N1; n.fiches = moteur.fiches; n.nbFiches = moteur.nbFiches; n.etapes = moteur.etapes; n.nbEtapes = moteur.nbEtapes; moteur = n; delete N1;
+    for (int i = 0; i < 100; i++) {
+      moteur.humeur = i / 20 % moteur.nbFiches; moteur.animer(i * 50); if (!i) { afficher(V, v); memset(tb, 0, sizeof tb); continue; }
+      const uint32_t c = cy(); afficher(V, v); const uint32_t d = cy() - c; total += d / 160; pire = max(pire, d / 160);
+      if (i % 7 == 0) for (int e = 0; e < (deux ? 2 : 1); e++) {
+        moteur.cercle = cercles[v]; if (o[e]) moteur.preparer(vues[e]); else moteur.preparer(V);
+        const Visage &W = o[e] ? vues[e].v : V; for (int y = 0; y < N; y++) { moteur.ligne(W, y, 0, N, l); crc = esp_rom_crc32_le(crc, (const uint8_t *)l, sizeof l); }
+      }
+      delay(1);
+    }
+    uint32_t detail[4]; memcpy(detail, tb, sizeof tb); uint32_t fond = 0; { const Vue *k = o[0] ? &vues[0] : nullptr; if (k) moteur.preparer(*k); else moteur.preparer(V); moteur.nb = 0; moteur.nbC = 0; moteur.aBouche = false; const uint32_t c = cy(); for (int y = 0; y < N; y++) moteur.ligne(k ? k->v : V, y, 0, N, l); fond = cy() - c; }
+    uint32_t faux = 0; for (oeilOmbre = 0; oeilOmbre < (deux ? 2 : 1); oeilOmbre++) {      // apres chaque image, l'ecran doit etre celui d'un dessin complet
+      N1 = new Moteur; N1->fiches = moteur.fiches; N1->nbFiches = moteur.nbFiches; N1->etapes = moteur.etapes; N1->nbEtapes = moteur.nbEtapes; moteur = *N1; delete N1;
+      ombre = (uint8_t *)malloc(N * N); if (!ombre) { faux = 999999; break; } affiche = -1;
+      for (int i = 0; i < 100; i++) {
+        moteur.humeur = i / 20 % moteur.nbFiches; moteur.animer(i * 50); afficher(V, v); const int e = oeilOmbre; if (o[e]) moteur.preparer(vues[e]); else moteur.preparer(V);
+        const Visage &W = o[e] ? vues[e].v : V; for (int y = 0; y < N; y++) { moteur.ligne(W, y, 0, N, l); for (int x = coin[y / 8]; x < N - coin[y / 8]; x++) if (ombre[y * N + x] != petite(l[x])) { if (!faux) Serial.printf("premier ecart : image %d x %d y %d\n", i, x, y); faux++; } }
+        if (i % 4 == 0) delay(1);
+      }
+      free(ombre); ombre = nullptr;
+    }
+    char s[280]; snprintf(s, sizeof s, "{\"type\":\"banc\",\"visage\":%d,\"ms\":%.1f,\"pire\":%.1f,\"prepare\":%.1f,\"lignes\":%.1f,\"couleurs\":%.1f,\"envoi\":%.1f,\"crc\":\"%08x\",\"fond\":%.1f,\"faux\":%u,\"libre\":%u}", v, total / 99e3, pire / 1e3, detail[0] / 99 / 160e3, detail[1] / 99 / 160e3, detail[2] / 99 / 160e3, detail[3] / 99 / 160e3, (unsigned)crc, fond / 160e3, (unsigned)faux, (unsigned)ESP.getFreeHeap()); direUsb(s); delay(50);
+  }
+  moteur.humeur = hu; affiche = -1;
+}
+#endif
 void commandeUsb(char *l) {
   char *a = strchr(l, ' '); if (a) { *a++ = 0; while (*a == ' ') a++; } else a = l + strlen(l);
   const bool nombre = *a && strspn(a, "0123456789") == strlen(a) && strlen(a) < 7; const char *erreur = nullptr;
   if (!strcmp(l, "etat")) { direUsb("{\"type\":\"etat\"," + etat().substring(1)); return; }
+#ifdef BANC
+  if (!strcmp(l, "banc")) { banc(); return; }
+#endif
   if (!strcmp(l, "wifi")) {                  // seulement par le cable : /etat ne donne jamais le mot de passe
     String s = String("{\"type\":\"wifi\",\"cree\":") + (motWifi[0] ? "true" : "false");
     if (motWifi[0]) { s += ",\"reseau\":"; texteJson(s, reseau, 31); s += ",\"motDePasse\":"; texteJson(s, motWifi, 8); s += ",\"telephones\":" + String(WiFi.softAPgetStationNum()) + ",\"ecran\":" + String(code); }
@@ -405,6 +507,8 @@ void commandeUsb(char *l) {
   } else if (!strcmp(l, "visage")) { if (nombre && atoi(a) < pack->nb) choisirVisage(atoi(a)); else erreur = "visage inconnu"; }
   else if (!strcmp(l, "rotation")) { if (nombre && atoi(a) < 4) tourner(atoi(a)); else erreur = "rotation : 0 a 3"; }
   else if (!strcmp(l, "cercle")) { if (!choisirCercle(a)) erreur = "cercle : 0, auto ou une couleur (1f3c8c)"; }
+  else if (!strcmp(l, "fond")) { if (!choisirFond(a)) erreur = "fond : noir, perso ou une couleur (1f3c8c)"; }
+  else if (!strcmp(l, "ecrans")) erreur = choisirEcrans(nombre ? atoi(a) : 0);
   else if (!strcmp(l, "humeur")) { const bool automatique = !strcmp(a, "auto"); const int h = automatique ? -1 : *a ? trouverHumeur(a) : -1; if (automatique || h >= 0) choisirHumeur(h); else erreur = "humeur inconnue"; }
   else erreur = "commande inconnue";
   String s = "{\"type\":\""; s += erreur ? "erreur" : "ok"; s += "\",\"commande\":"; texteJson(s, l, 20);
@@ -447,7 +551,7 @@ void barre(uint32_t fait, uint32_t total) { tft.fillRect(50, 224, 140, 8, tft.co
 void viderSecteur() {                        // le secteur en cours part dans la flash
   if (!envoi.n || envoi.erreur.length()) return;
   if (!envoi.ecrit) {                        // l'en-tete garde le cablage, le wifi, le nom et le code de la carte
-    memcpy(secteur + 5, (const uint8_t *)pack + 5, 7); memcpy(secteur + 12, pack->ssid, 98); secteur[110] = pack->rotation;
+    memcpy(secteur + 5, (const uint8_t *)pack + 5, 7); memcpy(secteur + 12, pack->ssid, 98); secteur[110] = pack->rotation; secteur[111] = pack->cs2;
     memcpy(secteur + 112, pack->nom, 24); memcpy(secteur + 156, pack->code, 16);
   }
   const uint32_t o = (envoi.dest ? moitieTaille : 0) + envoi.ecrit;
@@ -526,7 +630,7 @@ void envoyerImage() {                        // vignette en BMP
   memcpy(pose.p, q, sizeof q); pose.humeur = CONTENT; pose.cercle = cercles[v]; pose.preparer(VISAGE(v));
   for (int y = 0, n = 0; y < P; y++) {
     pose.ligne(VISAGE(v), y * 2, 0, N, l);
-    for (int x = 0; x < P; x++) s[n++] = __builtin_bswap16(c565(l[x * 2], x, y));
+    for (int x = 0; x < P; x++) s[n++] = __builtin_bswap16(c565(l[x * 2], TRAME[y & 3][x & 3]));
     if (n == P * 8) { web.client().write((const uint8_t *)s, n * 2); n = 0; }
   }
 }
@@ -541,11 +645,11 @@ void setup() {
   if (moitie >= 0 && !erreurMemoire && prefs.getUChar("moitie", 0) != moitie) prefs.putUChar("moitie", moitie);
   if (moitie < 0) { while (true) { Serial.println("Mokto : aucun visage, reflashe depuis le site."); delay(2000); } }
   if (pack->bl != 255) { pinMode(pack->bl, OUTPUT); digitalWrite(pack->bl, HIGH); }
-  tft.regler(*pack); tft.init(); lireRotation(); tft.setRotation(rotation); tft.setColorDepth(16);
+  lireEcrans(); tft.regler(*pack, deux); tft.init(); lireRotation(); tft.setRotation(rotation); tft.setColorDepth(16);
   choisirNom();
   uint32_t bout = pack->humeurs && pack->humeurs < taillePack ? pack->humeurs : taillePack; empreinte = esp_rom_crc32_le(0, (const uint8_t *)pack, bout);
   logo(); ecrire(nom, 208); delay(1200);
-  for (int i = 0; i < pack->nb; i++) lireCercle(i);
+  for (int i = 0; i < pack->nb; i++) lireCercle(i); lireFond(); mesurerCoins();
   actuel = prefs.getInt("visage", 0); if (actuel < 0 || actuel >= pack->nb) actuel = 0;
   String hu = prefs.getString("humeur", "auto"); int nh = trouverHumeur(hu.c_str()); if (hu != "auto" && nh >= 0) { autoHumeur = false; moteur.humeur = nh; }
 
@@ -592,5 +696,5 @@ void loop() {
     ips = images * 1000.0f / (m - debutMesure); msImage = dureeRendu / 1000.0f / images; msMax = renduMax / 1000.0f;
     images = dureeRendu = renduMax = 0; debutMesure = m; if (periodeUsb) mesureUsb();
   }
-  delay(1);
+  const uint32_t d = millis() - m; delay(d < 16 ? 16 - d : 1);      // 60 images par seconde au plus : quand rien ne bouge, la puce se repose
 }

@@ -1,14 +1,46 @@
-# Mode Eyes et duplicateur (à faire)
+# Deux écrans, un œil sur chacun
 
-Un seul kit : avec un écran, Mokto affiche un visage. Avec le duplicateur et un deuxième écran, il affiche deux yeux.
+Avec un écran, Mokto affiche un visage. Avec un deuxième écran sur la même carte, il affiche un œil par écran. Essayé sur un ESP32-C3 SuperMini avec deux GC9A01.
 
-**Duplicateur** : une entrée, deux sorties. VCC, GND, SCL, SDA, DC, RST et BL sont dédoublés. Le CS de l'écran 2 sort sur un fil volant, vers le GPIO 5 du C3 SuperMini, avec 1 kΩ entre ce fil et la masse.
+## Branchement
 
-**Détection, à l'allumage** : GPIO 5 en entrée avec résistance de tirage interne.
+VCC, GND, SCL, SDA, DC, RST et BL sont partagés par les deux écrans : un simple dédoubleur suffit. **CS n'est pas partagé** : chaque écran a le sien. Si les deux CS sont reliés, les deux écrans montrent la même image.
 
-- Niveau bas : fil branché, deux yeux, un par écran. Le GPIO 5 devient ensuite la sortie CS de l'écran 2.
-- Niveau haut : fil absent, un visage. Si un deuxième écran est là, il affiche le même visage.
+| Carte | CS écran 1 (œil de gauche) | CS écran 2 (œil de droite) |
+|---|---|---|
+| ESP32-C3 SuperMini | 7 | 5 |
+| ESP32-S3 | 10 | 13 |
+| ESP32-C6 | 3 | 0 |
+| ESP32 classique | 5 | 22 |
 
-**Rendu** : reprendre les yeux du personnage, agrandis, avec ses couleurs et ses humeurs. Rien à redessiner dans la galerie.
+Gauche et droite sont vues de face, comme sur l'aperçu du site. Yeux inversés : échanger les deux fils CS.
 
-**À vérifier avant de programmer** : la vitesse réelle sur C3 (`ips` et `msImage` dans `/etat`), et l'ordre des broches des écrans avant de dessiner la carte.
+## Réglage
+
+- Site : Ma sélection, « Réglages de la carte », « Deux écrans, un œil sur chacun », puis un envoi complet. L'envoi rapide garde le réglage de la carte.
+- Page du Mokto : le bouton « Un œil par écran » ou « Un seul visage » apparaît si le deuxième écran a été déclaré à l'envoi.
+- USB : `ecrans 2` ou `ecrans 1`, sans envoi complet, avec la broche conseillée. Wifi : `/set?e=2`.
+- Avec « Un seul visage », les deux écrans montrent le même visage.
+- `/etat` donne `ecrans` (1 ou 2) et `cs2` (la broche, -1 si aucune n'est déclarée).
+- Derrière les yeux : noir par défaut, une couleur, ou le personnage agrandi. Sur le site avec les réglages de la carte, sur la page du Mokto, ou `fond noir`, `fond perso`, `fond 1f3c8c` par USB. `/etat` donne `fondYeux` (vide : le personnage).
+
+Le fond est à l'octet 188 de l'en-tête : 0 noir, une couleur + 0x1000000, 0x2000000 le personnage. Le numéro de broche plus un est à l'octet 111 de l'en-tête du paquet ; 0 : un seul écran.
+
+## Rendu
+
+- `F.vue(visage, cote, fond)` dans `moteur.js` et `faireVue` dans `moteur.h` agrandissent le visage autour de son œil et retirent la bouche. Les humeurs, le regard et les clignements restent ceux du visage, communs aux deux écrans.
+- Un visage sans yeux (tout en pixel art, par exemple) s'affiche en entier sur les deux écrans.
+- Le démarrage, le logo et les QR codes s'affichent sur les deux.
+
+## Vitesse
+
+Sur un C3, deux écrans, en images par seconde, avant et après la 0.7.0 : Mokto 10 et 47, Boulon 11 et 53, Spider-Man 19 et 57, EVE 8 et 20, Cyclope 21 après. La pire image (clignement, changement d'humeur) dure 40 à 60 ms.
+
+- Presque tout le temps part dans le calcul des pixels ; l'envoi aux écrans n'en prend que 2 %. Monter le bus à 80 MHz ou mettre le code en mémoire vive (essayé, 25 Ko) n'apporte rien.
+- `Moteur::changements` donne les zones à redessiner : l'iris quand le regard bouge, une bande quand une paupière bouge, rien sinon. Les coins cachés d'un écran rond ne sont pas dessinés.
+- EVE et Cyclope restent les plus lents : leur halo bat sans arrêt, donc tout l'œil change à chaque image.
+- Banc d'essai : compiler avec `#define BANC`, puis `banc` par USB. Chaque visage rejoue la même animation : temps par étape, empreinte des pixels (`crc`), et `faux`, le nombre de pixels qui diffèrent d'un dessin complet (doit être 0).
+
+## Reste à faire
+
+- « En direct », sur le site, ne montre encore qu'un visage.
