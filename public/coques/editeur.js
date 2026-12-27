@@ -68,13 +68,7 @@ function scene3d() {
 
 // ---------- ce que montrent les écrans : un visage, ou un œil par écran
 const IMAGES = {}, VIDE = new Uint8Array(240 * 240); let vus = '', yeux = [];
-// le visage agrandi autour d'un œil : le même calcul que la carte avec deux écrans (F.vue, quand moteur.js l'a)
-function oeilSeul(v, cote) {
-  if (Mokto.vue) return Mokto.vue(v, cote); const N = 240, { min, max, trunc } = Math; let l = v.yeux.filter(e => e.cote === cote); if (!l.length) l = v.yeux; if (!l.length) return v;
-  const x0 = min(...l.map(e => e.x - e.rx)), x1 = max(...l.map(e => e.x + e.rx)), y0 = min(...l.map(e => e.y - e.ry)), y1 = max(...l.map(e => e.y + e.ry)), cx = x0 + x1, cy = y0 + y1, k = max(.25, min(1, max(x1 - x0, y1 - y0) / (l.some(e => e.modele) ? 76 : 84)));
-  const src = c => Uint8Array.from({ length: N }, (_, i) => max(0, min(N - 1, Math.floor(c + (i + .5 - N / 2) * k)))), X = src(cx), Y = src(cy), plan = a => { const r = new Uint8Array(N * N); for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++) r[i++] = a[Y[y] * N + X[x]]; return r; }, d = n => Math.round(n / k);
-  return { ...v, bouche: null, grain: v.grain > 1 ? min(8, v.grain * (k <= 1 / 3 ? 4 : k <= 2 / 3 ? 2 : 1)) : 1, fond: plan(v.fond), devant: plan(v.devant), yeux: l.map(e => ({ ...e, x: 60 + trunc((e.x - cx / 2) / k), y: 60 + trunc((e.y - cy / 2) / k), rx: d(e.rx), ry: d(e.ry), ri: e.ri <= 1 ? e.ri : d(e.ri) })) };
-}
+const oeilSeul = (v, cote) => Mokto.vue(v, cote);      // comme la carte avec deux écrans : l'œil agrandi, seul sur fond noir
 const nEcrans = () => p.objets.filter(o => o.type === 'ecran').length, genre = () => p.montre?.genre ?? (nEcrans() > 1 ? 'yeux' : 'visage');      // sans choix : deux écrans, donc deux yeux
 const source = () => yeux.find(y => y.cle === p.montre?.cle && (genre() === 'yeux' || !y.seuls)) ?? yeux.find(y => !y.seuls);
 function imageDe(o) {                                           // le côté est celui vu de face

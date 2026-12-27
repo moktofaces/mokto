@@ -1,6 +1,6 @@
 # Deux écrans, un œil sur chacun
 
-Avec un écran, Mokto affiche un visage. Avec un deuxième écran sur la même carte, il affiche un œil par écran. Écrit, comparé entre le site et la carte par le calcul, **pas encore essayé avec deux vrais écrans**.
+Avec un écran, Mokto affiche un visage. Avec un deuxième écran sur la même carte, il affiche un œil par écran. Essayé sur un ESP32-C3 SuperMini avec deux GC9A01.
 
 ## Branchement
 
@@ -22,17 +22,25 @@ Gauche et droite sont vues de face, comme sur l'aperçu du site. Yeux inversés 
 - USB : `ecrans 2` ou `ecrans 1`, sans envoi complet, avec la broche conseillée. Wifi : `/set?e=2`.
 - Avec « Un seul visage », les deux écrans montrent le même visage.
 - `/etat` donne `ecrans` (1 ou 2) et `cs2` (la broche, -1 si aucune n'est déclarée).
+- Derrière les yeux : noir par défaut, une couleur, ou le personnage agrandi. Sur le site avec les réglages de la carte, sur la page du Mokto, ou `fond noir`, `fond perso`, `fond 1f3c8c` par USB. `/etat` donne `fondYeux` (vide : le personnage).
 
-Le numéro de broche plus un est à l'octet 111 de l'en-tête du paquet ; 0 : un seul écran.
+Le fond est à l'octet 188 de l'en-tête : 0 noir, une couleur + 0x1000000, 0x2000000 le personnage. Le numéro de broche plus un est à l'octet 111 de l'en-tête du paquet ; 0 : un seul écran.
 
 ## Rendu
 
-- `F.vue(visage, cote)` dans `moteur.js` et `faireVue` dans `moteur.h` agrandissent le visage autour de son œil et retirent la bouche. Les humeurs, le regard et les clignements restent ceux du visage, communs aux deux écrans.
+- `F.vue(visage, cote, fond)` dans `moteur.js` et `faireVue` dans `moteur.h` agrandissent le visage autour de son œil et retirent la bouche. Les humeurs, le regard et les clignements restent ceux du visage, communs aux deux écrans.
 - Un visage sans yeux (tout en pixel art, par exemple) s'affiche en entier sur les deux écrans.
 - Le démarrage, le logo et les QR codes s'affichent sur les deux.
 
+## Vitesse
+
+Sur un C3, deux écrans, en images par seconde, avant et après la 0.7.0 : Mokto 10 et 47, Boulon 11 et 53, Spider-Man 19 et 57, EVE 8 et 20, Cyclope 21 après. La pire image (clignement, changement d'humeur) dure 40 à 60 ms.
+
+- Presque tout le temps part dans le calcul des pixels ; l'envoi aux écrans n'en prend que 2 %. Monter le bus à 80 MHz ou mettre le code en mémoire vive (essayé, 25 Ko) n'apporte rien.
+- `Moteur::changements` donne les zones à redessiner : l'iris quand le regard bouge, une bande quand une paupière bouge, rien sinon. Les coins cachés d'un écran rond ne sont pas dessinés.
+- EVE et Cyclope restent les plus lents : leur halo bat sans arrêt, donc tout l'œil change à chaque image.
+- Banc d'essai : compiler avec `#define BANC`, puis `banc` par USB. Chaque visage rejoue la même animation : temps par étape, empreinte des pixels (`crc`), et `faux`, le nombre de pixels qui diffèrent d'un dessin complet (doit être 0).
+
 ## Reste à faire
 
-- Mesurer la vitesse avec deux écrans (`mesure 1000`, `docs/usb.md`) : chaque image est dessinée deux fois.
-- Vérifier que l'image reste nette avec les deux écrans sur le même bus à 40 MHz.
 - « En direct », sur le site, ne montre encore qu'un visage.

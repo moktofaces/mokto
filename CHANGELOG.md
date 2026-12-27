@@ -1,7 +1,9 @@
 # Ce qui change
 
-## À venir
+## 0.7.0, 27 décembre 2026
 
+- Avec deux écrans, l'œil s'affiche seul sur un fond noir. On peut choisir une autre couleur, ou le fond du personnage : « Derrière les yeux » dans les réglages de la carte, boutons sur la page du Mokto, `fond` par USB.
+- La carte est bien plus fluide : elle ne redessine que ce qui a changé. Avec deux écrans sur un C3, Mokto passe de 10 à 47 images par seconde, Spider-Man de 19 à 57, EVE de 8 à 20. Un seul écran y gagne aussi. Quand rien ne bouge, la puce se repose. Firmware à reflasher.
 - L'atelier 3D devient un éditeur. On choisit un personnage ou on ouvre un STL ou un OBJ : l'écran et l'ESP32 se placent tout seuls, l'intérieur se vide, la pièce se coupe en deux pour le montage. On peut ensuite tout faire glisser, percer, couper, copier en miroir, annuler.
 - Une coque pour chaque personnage de la galerie, plus un chevalier : 11 formes, avec les cornes, bonnets, oreilles et barbes à imprimer dans leur couleur. Chacune prend la plus petite taille où ton matériel rentre. L'écran est tenu par un bloc troué qui s'emboîte derrière lui et réunit aussi les deux moitiés, à la place des clips et des tétons : Mokto passe de 90 à 64 mm de large, ou 58 sans le bord réglable autour de l'écran.
 - Dans l'atelier, les écrans montrent un visage ou des yeux, au choix : ceux des personnages, ceux de base ou « Mes yeux ». Avec deux écrans, un œil sur chacun.

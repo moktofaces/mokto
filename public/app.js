@@ -994,10 +994,10 @@ const MODELES = {
   ws128: ['Waveshare ESP32-S3-LCD-1.28, écran intégré', 'esp32s3', [10, 11, 8, 9, 12, 40]], ws128t: ['Waveshare ESP32-S3-Touch-LCD-1.28, écran intégré', 'esp32s3', [10, 11, 8, 9, 14, 2]], jc2424: ['ESP32-2424S012, écran intégré', 'esp32c3', [6, 7, 2, 10, 255, 3]]
 };
 const CS2 = { c3mini: 5, s3mini: 13, c6mini: 0, s3dev: 13, esp32dev: 22 };      // CS du deuxieme ecran ; les cartes a ecran integre n'en ont pas
-const cfg = { modele: 'c3mini', broches: {}, inverse: true, rotation: 0, deux: false, cs2: {} };
+const cfg = { modele: 'c3mini', broches: {}, inverse: true, rotation: 0, deux: false, cs2: {}, fondYeux: '#000000' };
 function regler(c) {                                  // n'accepte que des reglages valides
   if (!c || typeof c !== 'object') return;
-  const ancien = { esp32s3: 's3dev', esp32c3: 'c3mini', esp32: 'esp32dev' }, m = Object.hasOwn(MODELES, c.modele) ? c.modele : ancien[c.puce]; if (m) cfg.modele = m; cfg.inverse = c.inverse !== false; cfg.rotation = [0, 1, 2, 3].includes(c.rotation) ? c.rotation : 0; cfg.deux = c.deux === true;
+  const ancien = { esp32s3: 's3dev', esp32c3: 'c3mini', esp32: 'esp32dev' }, m = Object.hasOwn(MODELES, c.modele) ? c.modele : ancien[c.puce]; if (m) cfg.modele = m; cfg.inverse = c.inverse !== false; cfg.rotation = [0, 1, 2, 3].includes(c.rotation) ? c.rotation : 0; cfg.deux = c.deux === true; if (c.fondYeux === '' || /^#[0-9a-f]{6}$/i.test(c.fondYeux)) cfg.fondYeux = c.fondYeux.toLowerCase();
   for (const k in CS2) { const n = c.cs2?.[k]; if (Number.isInteger(n) && n >= 0 && n <= 48) cfg.cs2[k] = n; }
   for (const k in MODELES) { const p = c.broches?.[k]; if (Array.isArray(p) && p.length === 6 && p.every(n => Number.isInteger(n) && (n >= 0 && n <= 48 || n === 255))) cfg.broches[k] = [...p]; }
 }
@@ -1012,8 +1012,11 @@ function majBroches() {
 }
 // deux ecrans : un oeil sur chacun
 const cs2 = () => cfg.deux && cfg.modele in CS2 ? cfg.cs2[cfg.modele] ?? CS2[cfg.modele] : null;
-function majDeux() { const peut = cfg.modele in CS2; $('z-deux').hidden = !peut; $('f-deux').checked = cfg.deux; $('l-cs2').hidden = !cfg.deux; $('f-cs2').value = cfg.cs2[cfg.modele] ?? CS2[cfg.modele] ?? ''; majApercu(); }
+let fondLibre = false;      // « une couleur » choisie, encore noire
+function majDeux() { const peut = cfg.modele in CS2; $('z-deux').hidden = !peut; $('f-deux').checked = cfg.deux; $('l-cs2').hidden = !cfg.deux; $('f-fond').value = cfg.fondYeux === '' ? 'perso' : cfg.fondYeux === '#000000' && !fondLibre ? 'noir' : 'autre'; $('f-fondc').hidden = $('f-fond').value !== 'autre'; $('f-fondc').value = cfg.fondYeux || '#000000'; $('f-cs2').value = cfg.cs2[cfg.modele] ?? CS2[cfg.modele] ?? ''; majApercu(); }
 $('f-deux').onchange = e => { cfg.deux = e.target.checked; majDeux(); ecrire('cfg', cfg); };
+$('f-fond').onchange = e => { fondLibre = e.target.value === 'autre'; cfg.fondYeux = e.target.value === 'perso' ? '' : fondLibre ? cfg.fondYeux && cfg.fondYeux !== '#000000' ? cfg.fondYeux : '#ffffff' : '#000000'; majDeux(); ecrire('cfg', cfg); };
+$('f-fondc').onchange = e => { cfg.fondYeux = e.target.value; majDeux(); ecrire('cfg', cfg); };
 $('f-cs2').onchange = e => { const v = Math.round(+e.target.value); if (v >= 0 && v <= 48 && e.target.value !== '') cfg.cs2[cfg.modele] = v; else delete cfg.cs2[cfg.modele]; majDeux(); ecrire('cfg', cfg); };
 $('f-puce').value = cfg.modele; $('f-puce').onchange = e => { cfg.modele = e.target.value; majBroches(); ecrire('cfg', cfg); };
 $('f-inv').checked = cfg.inverse; $('f-inv').onchange = e => { cfg.inverse = e.target.checked; ecrire('cfg', cfg); };
@@ -1035,7 +1038,7 @@ let asI = 0, asF = null, asTm = 0;
 function majApercu() {
   $('as').hidden = !carte.length; if (!carte.length) return; asI = Math.max(0, Math.min(asI, carte.length - 1)); const d = carte[asI];
   const deux = cs2() !== null, v = deux && F.ouvrir(d); $('as-deux').hidden = !deux; $('as-z').hidden = deux;
-  if (deux) { const g = animer($('as-g'), F.vue(v, -1)), h = animer($('as-d'), F.vue(v, 1)); h.maitre = g; h.vu = g.vu; } else perso($('as-cv'), d);
+  if (deux) { const g = animer($('as-g'), F.vue(v, -1, cfg.fondYeux)), h = animer($('as-d'), F.vue(v, 1, cfg.fondYeux)); h.maitre = g; h.vu = g.vu; } else perso($('as-cv'), d);
   const a = deux ? acteurs.get($('as-g')) : animer($('as-cv'), d); if (asF) { a.humeur = asF; if (calme) a.figer(asF); } else humeurAuHasard();
   $('as-txt').textContent = 'Visage ' + (asI + 1) + ' sur ' + carte.length + ' : ' + d.nom + (asF ? '. Humeur : ' + asF.nom + '.' : '.'); $('as-prec').disabled = $('as-suiv').disabled = carte.length < 2;
 }
@@ -1086,7 +1089,7 @@ async function flasher(port, rapide = dernierRapide) {      // rapide : les visa
     const mac = String(await ch.chip.readMac(ch)).toLowerCase(), voulu = serie() || rapide ? '' : F.nomCarte($('f-hote').value), noms = lire('noms', {}), pris = Object.keys(noms).find(m => m !== mac && noms[m] === voulu);
     if (voulu && pris) { const autre = new Error('le nom « ' + voulu + ' » est déjà pris par une autre de tes cartes. Choisis-en un autre'); autre.nom = true; throw autre; }
     const avant = rapide ? (await lireMoities(ch)).h : null, choisi = avant ? mot(avant, 112, 20) : voulu || noms[mac] || '', nom = 'mokto-' + (choisi || mac.split(':').slice(4).join(''));
-    const paq = F.paquet(carte, { ...c, nom: choisi, cs2: cs2(), inverse: cfg.inverse, rotation: cfg.rotation, ssid: $('f-ssid').value, mdp: $('f-mdp').value, code }, hcarte);
+    const paq = F.paquet(carte, { ...c, nom: choisi, cs2: cs2(), fondYeux: cfg.fondYeux, inverse: cfg.inverse, rotation: cfg.rotation, ssid: $('f-ssid').value, mdp: $('f-mdp').value, code }, hcarte);
     if (avant) { for (const [de, a] of [[5, 136]]) paq.set(avant.subarray(de, a), de); if (!code) paq.set(avant.subarray(156, 172), 156); }      // broches, couleurs, wifi, rotation, deuxieme ecran, nom ; code wifi
     const fichiers = [{ data: await avecAnnexe(paq, 2 * MOITIE - 12000), address: VISAGES }];
     if (!rapide) { const r = await fetch('firmware/' + vu + '.bin'); if (!r.ok) throw new Error('firmware introuvable'); fichiers.unshift({ data: new Uint8Array(await r.arrayBuffer()), address: 0 }); }

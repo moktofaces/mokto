@@ -29,12 +29,14 @@ struct Pack {
   char magie[4]; uint8_t nb, sclk, mosi, dc, cs, rst, bl, inverse;
   char ssid[33], mdp[65]; uint8_t rotation, cs2; char nom[24]; uint8_t nbHumeurs, nbAlias, nbEtapes, res1; uint32_t humeurs, alias, etapes;   // cs2 : broche CS du deuxieme ecran + 1, 0 = un seul ecran ; nom : a l'octet 112, vide = nom automatique ; humeurs : a l'octet 136
   uint32_t taille; char code[16]; uint32_t jeton;        // a l'octet 152 : taille du paquet, code de l'envoi par wifi, nombre tire au hasard a chaque envoi
-  uint8_t res[256 - 12 - 33 - 65 - 2 - 24 - 16 - 24];
+  uint8_t annexe[12]; uint32_t fondYeux;     // annexe : pour le site seulement ; fondYeux, a l'octet 188 : derriere un oeil seul. 0 noir, une couleur + 0x1000000, ou FOND_PERSO
+  uint8_t res[256 - 12 - 33 - 65 - 2 - 24 - 16 - 24 - 16];
   uint32_t debut[32];                        // position de chaque visage
 };
 #pragma pack(pop)
 static_assert(sizeof(Visage) == 320 && sizeof(Pack) == 384 && sizeof(Humeur) == 64 && sizeof(Etape) == 16 && sizeof(Alias) == 32, "format");
 
+static const uint32_t FOND_NOIR = 0x1000000, FOND_PERSO = 0x2000000;      // derriere un oeil seul : une couleur unie, ou le visage agrandi
 enum { SANS_FENTE = 1, BOUCHE_FERMEE = 2, UNE_FOIS = 4 };  // drapeaux
 static const Humeur OFFICIELLES[NB_HUMEURS] = {          // les memes fiches que dans moteur.js
   { "neutre",  "Neutre",           0, 0, 0, 0,   10,  0,  0,  30,   0, 100, 55, 0,  0, 0, 100, 10, 9,  0,  0, 50, 50, 3, 0, 0 },
@@ -52,6 +54,7 @@ static inline uint32_t mix(uint32_t a, uint32_t b, int t) {
 }
 static inline uint32_t mel(uint32_t a, uint32_t b, int t) { return t <= 0 ? a : t >= 256 ? b : mix(a, b, t); }      // mix, sans calcul aux deux bouts
 static inline int borne(int v) { return v < 0 ? 0 : v > 256 ? 256 : v; }
+static inline uint32_t racine(uint32_t n) { uint32_t r = 0, b = 1u << 30; while (b > n) b >>= 2; while (b) { if (n >= r + b) { n -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }      // entiere : le C3 et le C6 n'ont pas de calcul a virgule
 static inline int couv(int d) { return borne(d * 16 + 128); }      // distance en 1/16 de pixel -> opacite
 static inline int disque(int n, int m) { return n <= -8 * m ? 0 : n >= 8 * m ? 256 : couv(n / m); }      // couv(n / m), ne divise que sur le bord
 
@@ -98,11 +101,12 @@ struct Couches {                             // calcule une fois par image ; all
     uint8_t forme; int8_t dans; bool paupiere, garde, contour, degrade, radial, large; int x0, x1, y0, y1;      // garde : un autre calque a besoin de sa couverture
     int32_t u0, ux, uy, w0, wx, wy;          // position dans le calque : u = u0 + x * ux + y * uy, en 1/65536 de pixel (ou de case)
     int op, halo, ihalo, ep, a, b, c, dehors; uint32_t dedans2, dehors2, coul, cont, deg;
-    int kx, ky, mx, my, idemi, demi, marge; uint16_t arete, n, h; const uint32_t *pal; const uint8_t *g; int demiCase;
+    int kx, ky, mx, my, idemi, demi, marge; int milieu, parPixel; uint16_t arete, n, h; const uint32_t *pal; const uint8_t *g; int demiCase;
   } q[4][MAXC];
   struct Yeux { int nb, base, dernier, x0, x1, y0, y1, bord, pas, hmax, bmin; int32_t dy; float cy, sk, pasU, dyU; uint32_t coul, bordC; } o[4];
   int16_t haut[4][N], bas[4][N];             // paupieres, une hauteur par colonne, en 1/32 de pixel depuis le centre de la boite
-  uint16_t cov[MAXC][N], ouv[N], plein[N]; Arete ar[MAXARETES]; int nbAr;
+  uint16_t cov[MAXC][N], ouv[N], plein[N]; uint32_t halo[129], haloDe = 1, haloSur = 1;      // halo : ses couleurs sur un fond uni
+  Arete ar[MAXARETES]; int nbAr;
 };
 static inline Couches *couches() { static Couches *c = nullptr; if (!c && (c = (Couches *)calloc(1, sizeof(Couches)))) for (int i = 0; i < N; i++) c->plein[i] = 256; return c; }      // un seul pour tous les moteurs : prepare et lu dans la foulee
 static inline int couv6(int d) { return borne(d * 4 + 128); }      // distance en 1/64 de pixel -> opacite
@@ -118,11 +122,11 @@ struct Racine {                              // racine entiere (n < 2^31), en pa
 };
 
 // ---- deux ecrans, un oeil sur chacun : le visage agrandi autour d'un oeil. Meme calcul que vue dans moteur.js ----
-struct Vue { Visage v; const Visage *source; int pas; uint8_t X[N], Y[N]; };      // v : les yeux deplaces et agrandis ; X, Y : quel pixel du visage montre chaque pixel d'ecran
-static inline bool faireVue(Vue &u, const Visage &s, int cote) {      // faux si le visage n'a pas d'yeux : il se montre en entier
+struct Vue { Visage v; const Visage *source; int pas; uint32_t fond; uint8_t X[N], Y[N]; };      // v : les yeux deplaces et agrandis ; X, Y : quel pixel du visage montre chaque pixel d'ecran
+static inline bool faireVue(Vue &u, const Visage &s, int cote, uint32_t fond = FOND_NOIR) {      // faux si le visage n'a pas d'yeux : il se montre en entier
   const int nb = s.nbYeux > 4 ? 4 : s.nbYeux; bool cc = false; for (int i = 0; i < nb; i++) if (s.yeux[i].cote == cote) cc = true;
   if (!nb) return false;
-  int x0 = 999, x1 = -999, y0 = 999, y1 = -999, n = 0; bool calques = false; u.v = s; u.source = &s; memset(u.v.calques, 0, sizeof u.v.calques);
+  int x0 = 999, x1 = -999, y0 = 999, y1 = -999, n = 0; bool calques = false; u.v = s; u.source = &s; u.fond = fond; memset(u.v.calques, 0, sizeof u.v.calques);
   for (int i = 0; i < nb; i++) {
     const Oeil &e = s.yeux[i]; if (cc && e.cote != cote) continue; if (e.x - e.rx < x0) x0 = e.x - e.rx; if (e.x + e.rx > x1) x1 = e.x + e.rx; if (e.y - e.ry < y0) y0 = e.y - e.ry; if (e.y + e.ry > y1) y1 = e.y + e.ry;
     u.v.yeux[n] = e; u.v.calques[n++] = s.calques[i]; if (s.calques[i]) calques = true;
@@ -146,7 +150,7 @@ struct Moteur {
   int hp = 0, hc = 0;                        // humeurs de base, d'avant et du moment : couleur des lumieres pleines
   uint32_t cercle = 0;                       // cerclage de couleur au bord de l'ecran, + 0x1000000 ; 0 = plein ecran
   const Vue *vue = nullptr; int zoom = 0;    // un seul oeil, agrandi
-  mutable uint8_t vf[N], vd[N]; mutable int vy = -1;      // la derniere ligne du visage depliee, souvent la meme deux fois de suite
+  mutable uint8_t vd[N]; mutable uint32_t vs[N]; mutable bool vdv = false; mutable int vy = -1, vx0 = 0, vx1 = 0;      // la derniere ligne du visage, depliee, agrandie et en couleurs : elle sert souvent deux ou trois fois de suite
   int nb = 0, nbC = 0; bool enCalques[4] = {}; bool aBouche = false; const Bouche *bFaite = nullptr; float bP[6]; uint8_t bD = 0;      // bouche deja calculee, et avec quels reglages
   int g = 0, bord = 34, trait = 36; int16_t cx[N];      // taille des pixels, et centre de chacun en 1/16 : yeux et bouche sont calcules au centre
   int X0 = 0, Y0 = 0, X1 = N, Y1 = N;        // zone animee
@@ -278,16 +282,53 @@ struct Moteur {
   }
   // Un oeil sur une ligne. Meme resultat que pxOeil de moteur.js, mais ce qui est cache ou plein n'est pas calcule.
   // Tout tient en 32 bits : les distances trop grandes sont ecartees avant d'etre multipliees (vi et vp : seuils ou couv vaut 0).
-  void ligneOeil(const PO &q, int y, int x0, int x1, const uint8_t *d, uint32_t *s) const {
-    const int dy = cx[y] - q.y; if (abs(dy) > q.ry + 64) return;
+  struct Paup { int h0, h1, b0, b1; };      // entre quelles hauteurs passent le bord des deux paupieres, en 1/16 de pixel depuis le centre
+  static Paup paup(const PO &q) {
+    const int r = q.rx + 64, U = (int)((int64_t)r * r * q.ax >> 12), i = abs(q.sl) * r >> 8, h = (int)((int64_t)U * q.hk >> 16), k = (int)((int64_t)U * q.bk >> 16);
+    Paup p = { q.h0 - i - 1 + (h < 0 ? h : 0) - 1, q.h0 + i + 1 + (h > 0 ? h : 0) + 1, q.b0 - (k > 0 ? k : 0) - 1, q.b0 + (k < 0 ? -k : 0) + 1 }; if (p.b1 < p.h1) p.b1 = p.h1; return p;      // jamais plus bas que la paupiere du haut
+  }
+  void ligneOeil(const PO &q0, int y, int x0, int x1, const uint8_t *d, uint32_t *s) const {
+    const PO q = q0; const int dy = cx[y] - q.y; if (abs(dy) > q.ry + 64) return;      // une copie : rien a relire a chaque pixel
     const int uy = dy * dy * q.ay >> 12; if (((65536 - uy) * q.rm >> 17) <= -bord - 8) return;
     int a = (q.x - q.rx - 72 + 15) >> 4, b = ((q.x + q.rx + 56) >> 4) + 1; if (g > 1) { a &= -g; b = (b + g - 1) & -g; } if (a < x0) a = x0; if (b > x1) b = x1;
     const int ay = dy - q.iy, ay2 = ay * ay, cl = ay > 0 ? ay * 110 / q.ri : 0; const uint32_t irisL = mel(q.iris, 0xFFFFFF, borne(cl));      // bas lumineux
     const int r1 = q.ri * 30 / 100, u1 = q.ri * 34 / 100, w1 = ay + q.ri * 38 / 100, m1 = 2 * r1 + 1, n1 = r1 * r1 - w1 * w1;                  // les deux reflets
     const int r2 = q.ri * 14 / 100, u2 = q.ri * 36 / 100, w2 = ay - q.ri * 40 / 100, m2 = 2 * r2 + 1, n2 = r2 * r2 - w2 * w2;
     const int ri2 = q.ri * q.ri, ri3 = q.ri / 3, fr = q.ri * 9 / 10, nf = fr * fr - ay2, np = q.rp * q.rp - ay2, demi = q.rx / 2;
+    const bool refl1 = n1 > -8 * m1, refl2 = n2 > -8 * m2; const uint32_t invRi = 0xFFFFFFFFu / q.ri + 1;      // les reflets ne touchent que quelques lignes
+    auto iris = [&](uint32_t k, int ax) {    // l'iris, la pupille et les reflets par-dessus le blanc
+      const int ax2 = ax * ax, n = ri2 - ax2 - ay2; if (n < -q.vi) return k;
+      const int ei = n * q.inv >> 16, c = couv(ei); if (!c) return k;
+      uint32_t i = irisL; if (ei < ri3) i = mel(irisL, q.sombre, borne(256 - (ei >= 0 ? (int)((uint64_t)(uint32_t)(ei * 768) * invRi >> 32) : ei * 768 / q.ri)));      // bord sombre
+      if (q.coeur) i = mel(i, 0xE8234F, couv(coeur(q.rp, ax, ay)));
+      else if (q.fente) { const int z = nf - ax2 * 9; if (z >= -q.vi) i = mel(i, 0x0A080E, couv(z * q.inv >> 16)); }
+      else { const int z = np - ax2; if (z >= -q.vp) i = mel(i, 0x0A080E, couv(z * q.invp >> 16)); }
+      k = mel(k, i, c);
+      if (refl1) { const int u = ax + u1; k = mel(k, 0xFFFFFF, disque(n1 - u * u, m1)); }
+      if (refl2) { const int u = ax - u2; k = mel(k, 0xFFFFFF, disque(n2 - u * u, m2) * 170 >> 8); }
+      return k;
+    };
+    // loin du bord de l'oeil et des paupieres, tout un morceau a la meme couleur
+    int c0 = b, c1 = b, i0 = 0, i1 = 0; uint32_t plat = q.blanc; const int loin = trait + 8 > 128 ? trait + 8 : 128; const Paup P = paup(q); const bool ferme = dy <= P.h0 - 8 || dy >= P.b1 + 44, libre = dy - P.h1 >= loin && P.b0 - dy >= 8;
+    if (q.plein || ferme || libre) {
+      const int seuil = 112; auto dedans = [&](int x) { const int dx = cx[x] - q.x, ux = dx * dx * q.ax >> 12; return abs(dx) <= q.rx + 64 && (65536 - ux - uy) * q.rm >> 17 >= seuil; };
+      const int m = (q.x + 8) >> 4; int l = m < a ? a : m >= b ? b - 1 : m;
+      if (l >= a && dedans(l)) {
+        const int w = 65536 - uy - (seuil + 1) * 131072 / q.rm, e = w > 0 ? racine((uint64_t)w * (uint32_t)(q.rx * q.rx) >> 16) >> 4 : 0; c0 = m - e; c1 = m + e + 1; if (c0 < a) c0 = a; if (c0 > l) c0 = l; if (c1 > b) c1 = b; if (c1 <= l) c1 = l + 1;
+        while (c0 < l && !dedans(c0)) c0++; while (c1 - 1 > l && !dedans(c1 - 1)) c1--;
+        while (c0 > a && dedans(c0 - 1)) c0--; while (c1 < b && dedans(c1)) c1++;
+        if (!q.plein && ferme) plat = q.paup;
+        else if (!q.plein && !q.nu && ri2 + q.vi >= ay2) { const int r = (int)(racine(ri2 + q.vi - ay2) >> 4) + 3 + g, k = (q.x + q.ix) >> 4; i0 = k - r; i1 = k + r + 1; }
+      }
+    }
     for (int x = a; x < b; x++) {
-      if (d[x]) continue;
+      if (x == c0 && c1 > c0) {
+        int j0 = i0 < c0 ? c0 : i0 > c1 ? c1 : i0, j1 = i1 < j0 ? j0 : i1 > c1 ? c1 : i1; uint32_t *t = s - x0;
+        if (!d) { for (; x < j0; x++) t[x] = plat; for (; x < j1; x++) t[x] = iris(plat, cx[x] - q.x - q.ix); for (; x < c1; x++) t[x] = plat; }
+        else for (; x < c1; x++) if (!d[x]) t[x] = x >= j0 && x < j1 ? iris(plat, cx[x] - q.x - q.ix) : plat;
+        if (x >= b) break;
+      }
+      if (d && d[x]) continue;
       const int dx = cx[x] - q.x; if (g > 1 && abs(dx) > q.rx + 64) continue;
       const int ux = dx * dx * q.ax >> 12, e = (65536 - ux - uy) * q.rm >> 17, co = couv(e + bord);      // 65536 = bord
       if (!co) continue;
@@ -296,25 +337,17 @@ struct Moteur {
       if (ci) {
         int H = q.h0 + (q.sl * (q.seul ? demi - abs(dx) : dx) >> 8) + (ux * q.hk >> 16), B = q.b0 - (ux * q.bk >> 16);
         if (B < H) B = H;
+        if (e >= 112) {                      // loin du bord : sous une paupiere, ou loin d'elles
+          if (H - dy >= 8 || dy - B - (B - H < 32 ? 36 : 0) >= 8) { s[x - x0] = q.paup; continue; }
+          if (dy - H >= loin && B - dy >= 8) { s[x - x0] = q.nu ? q.blanc : iris(q.blanc, dx - q.ix); continue; }
+        }
         const int ch = couv(H - dy), cb = couv(dy - B - (B - H < 32 ? 36 : 0));
         if (ch < 256 && cb < 256) {
           const int ct = couv(H + trait - dy);
           if (ct < 256) {
             int om = e < 112 ? (112 - e) * 90 / 112 : 0, oh = dy - H < 128 ? (128 - (dy - H)) * 100 / 128 : 0;      // volume et ombre de la paupiere
             k = mel(q.blanc, 0x201428, om > oh ? om : oh);
-            const int ax = dx - q.ix, ax2 = ax * ax, n = ri2 - ax2 - ay2;
-            if (n >= -q.vi && !q.nu) {       // centre a 1 : pas d'iris du tout
-              const int ei = n * q.inv >> 16, c = couv(ei);
-              if (c) {
-                uint32_t i = ei < ri3 ? mel(irisL, q.sombre, borne(256 - ei * 768 / q.ri)) : irisL;                    // bord sombre
-                if (q.coeur) i = mel(i, 0xE8234F, couv(coeur(q.rp, ax, ay)));
-                else if (q.fente) { const int z = nf - ax2 * 9; if (z >= -q.vi) i = mel(i, 0x0A080E, couv(z * q.inv >> 16)); }
-                else { const int z = np - ax2; if (z >= -q.vp) i = mel(i, 0x0A080E, couv(z * q.invp >> 16)); }
-                k = mel(k, i, c);
-                int u = ax + u1; k = mel(k, 0xFFFFFF, disque(n1 - u * u, m1));
-                u = ax - u2; k = mel(k, 0xFFFFFF, disque(n2 - u * u, m2) * 170 >> 8);
-              }
-            }
+            if (!q.nu) k = iris(k, dx - q.ix);      // centre a 1 : pas d'iris du tout
             k = mel(k, q.trt, ct);
           }
         }
@@ -375,7 +408,7 @@ struct Moteur {
     const float vars[15] = { p[0], p[1], p[2], p[3] * .1f, p[4] * .05f, p[5], p[6], p[7], vx, vy, clin, ferme, T, sinf(T * 3), cote }, pulse = .86f + .14f * sinf(T * 4);
     float X0f = N, Y0f = N, X1f = 0, Y1f = 0;
     for (int i = 0; i < Y->nb; i++) {
-      const CalqueC &l = L[i]; Couches::Calque &q = c->q[j][i]; float w[7] = { 0, 0, l.rot, 1, 0, 0, l.op };
+      const CalqueC &l = L[i]; Couches::Calque &q = c->q[j][i]; memset(&q, 0, sizeof q); float w[7] = { 0, 0, l.rot, 1, 0, 0, l.op };
       const LienC *li = (const LienC *)((const uint8_t *)Y + l.liens); for (int m = 0; m < l.nbLiens; m++) w[li[m].alors] += li[m].fois * (vars[li[m].si] - li[m].autour);
       const bool miroir = l.drapeaux & C_MIROIR; float ox = (miroir ? l.x : l.x * mir) + w[0] + l.suit * vx, oy = l.y + w[1] + l.suit * vy;
       if (l.pas > 0) { ox = floorf(ox / l.pas + .5f) * l.pas; oy = floorf(oy / l.pas + .5f) * l.pas; }
@@ -399,12 +432,13 @@ struct Moteur {
       if (l.forme == C_PIXELS) { u0 += l.n * .5f; w0 += l.h * .5f; }
       q.ux = fix(ux, 65536); q.uy = fix(uy, 65536); q.wx = fix(wx, 65536); q.wy = fix(wy, 65536); q.u0 = fix(u0, 65536); q.w0 = fix(w0, 65536);
       const float dem = l.demi * (l.forme == C_PIXELS ? 1 / l.a : px); q.demi = ent(dem * 64); if (q.demi < 1) q.demi = 1; q.idemi = 0x1000000 / q.demi;
+      q.milieu = q.parPixel = 0; if (!q.wx && !q.uy && q.ux) { q.milieu = ent(-u0 / ux * 256); q.parPixel = fix(1 / fabsf(ux * 64), 65536); }      // pas tourne : le centre, et combien de pixels pour 1/64 (en 1/65536), les memes sur toutes les lignes
       const float ep = q.contour ? l.ep * px : 0; q.ep = ent(ep * 64); q.halo = ent(halo * 64); q.ihalo = q.halo > 0 ? 65536 * 256 / q.halo : 0;
       const float dn = ep + .6f, de = halo > .6f ? halo : .6f; q.marge = ent((dn > de ? dn : de) * 64) + 8;      // au-dela : tout dedans ou tout dehors
       if (l.forme == C_ROND || l.forme == C_ANNEAU) {
         const float rx = l.a * px, ry = l.b * px; q.a = ent(rx * 64); q.b = ent(ry * 64); q.c = 0;
         if (l.forme == C_ROND && l.a != l.b) {        // ovale : tout est ramene a un rond de rayon 4096
-          const float m = rx < ry ? rx : ry; q.c = 1; q.kx = fix(64 * 65536 / rx, 1); q.ky = fix(64 * 65536 / ry, 1); q.mx = ent(m / rx * 4096); q.my = ent(m / ry * 4096); q.a = ent(m * 64); if (q.a < 1) q.a = 1;
+          const float m = rx < ry ? rx : ry; q.c = 1; q.kx = fix(64 * 65536 / rx, 1); q.parPixel = fix(q.parPixel * rx / 64.0f, 1); q.ky = fix(64 * 65536 / ry, 1); q.mx = ent(m / rx * 4096); q.my = ent(m / ry * 4096); q.a = ent(m * 64); if (q.a < 1) q.a = 1;
           const float z = 1 - dn / m, g = 1 + de / m; q.dedans2 = z > 0 ? z * z * 16777216 : 0; q.dehors2 = g * g < 100 ? g * g * 16777216 : 0x70000000u;
         } else { const float z = l.forme == C_ANNEAU ? rx - ry * .5f - de : rx - dn, g = rx + (l.forme == C_ANNEAU ? ry * .5f : 0) + de; q.dedans2 = z > 0 ? z * z * 4096 : 0; q.dehors2 = g * g * 4096 < 2.1e9f ? g * g * 4096 : 0x7D000000u; }
       } else if (l.forme == C_RECT) { q.a = ent(l.a * px * 32); q.b = ent(l.b * px * 32); q.c = ent(l.c * px * 64); q.a -= q.c; q.b -= q.c; }
@@ -486,15 +520,15 @@ struct Moteur {
     }
     if (q.forme == C_ROND && !q.wx && !q.uy) {      // un rond pas tourne : ou la ligne entre et sort, avant de regarder les pixels
       const int b = q.c ? abs((int)((int64_t)(w >> 10) * q.ky >> 16)) : abs(w >> 10); if (b > 46000 || (uint32_t)(b * b) >= q.dehors2) return; const uint32_t b2 = b * b;
-      const float par = fabsf(q.ux * (q.c ? q.kx / 65536.0f : 1) / 1024), m = xa - u / (float)q.ux, l = sqrtf((float)(q.dehors2 - b2)) / par; const int a = xa;
-      const float g = m - l - 1, h = m + l + 2; if (g > xa) xa = g < xb ? (int)g : xb; if (h < xb) xb = h > xa ? (int)h : xa; u += (xa - a) * q.ux; in0 = in1 = xb;
-      if (q.dedans2 > b2) { const float i = sqrtf((float)(q.dedans2 - b2)) / par, e = m - i + 1, f = m + i - 1; if (f > e) { in0 = e < xa ? xa : (int)e; in1 = f > xb ? xb : (int)f; } }
+      const int m = q.milieu >> 8, l = (int)((uint64_t)racine(q.dehors2 - b2) * q.parPixel >> 16), a = xa, g = m - l - 2, h = m + l + 3;
+      if (g > xa) xa = g < xb ? g : xb; if (h < xb) xb = h > xa ? h : xa; u += (xa - a) * q.ux; in0 = in1 = xb;
+      if (q.dedans2 > b2) { const int i = (int)((uint64_t)racine(q.dedans2 - b2) * q.parPixel >> 16), e = m - i + 2, f = m + i - 1; if (f > e) { in0 = e < xa ? xa : e; in1 = f > xb ? xb : f; if (in1 < in0) in0 = in1 = xb; } }
     }
     if (q.forme == C_RECT && !q.wx && !q.uy) {
       const int W = abs(w >> 10) - q.b, bord = q.halo > 32 ? q.halo : 32; if (W - q.c >= bord) return;
-      const float du = fabsf(q.ux / 1024.0f), m = xa - u / (float)q.ux, l = (q.a + q.c + bord) / du, dn = q.ep + 40; const int a = xa; const float g = m - l - 1, h = m + l + 2;
-      if (g > xa) xa = g < xb ? (int)g : xb; if (h < xb) xb = h > xa ? (int)h : xa; u += (xa - a) * q.ux; in0 = in1 = xb;
-      if (W - q.c < -dn) { const float i = (W <= 0 && q.c < dn ? q.a + q.c - dn : q.a) / du, e = m - i + 1, f = m + i - 1; if (i > 0 && f > e) { in0 = e < xa ? xa : (int)e; in1 = f > xb ? xb : (int)f; } }
+      auto px = [&](int v) { return (int)((int64_t)v * q.parPixel >> 16); }; const int dn = q.ep + 40, m = q.milieu >> 8, l = px(q.a + q.c + bord), a = xa, g = m - l - 2, h = m + l + 3;
+      if (g > xa) xa = g < xb ? g : xb; if (h < xb) xb = h > xa ? h : xa; u += (xa - a) * q.ux; in0 = in1 = xb;
+      if (W - q.c < -dn) { const int i = px(W <= 0 && q.c < dn ? q.a + q.c - dn : q.a), e = m - i + 2, f = m + i - 1; if (i > 0 && f > e) { in0 = e < xa ? xa : e; in1 = f > xb ? xb : f; if (in1 < in0) in0 = in1 = xb; } }
     }
     // tout un morceau plein, loin des bords : une seule couleur ; faux s'il faut quand meme regarder chaque pixel
     auto morceau = [&](int x, int f, uint32_t col) {
@@ -509,7 +543,38 @@ struct Moteur {
       const int b0 = w - q.demiCase, b1 = w + q.demiCase, j1 = b1 >> 16; if (j1 < 0 || b0 >> 16 >= q.h) return;
       for (int b = b0 >> 16; b <= j1; b++) { lig[nl] = b < 0 || b >= q.h ? nullptr : q.g + b * (q.large ? q.n : (q.n + 1) >> 1); py[nl++] = (((b + 1) << 16 < b1 ? (b + 1) << 16 : b1) - (b << 16 > b0 ? b << 16 : b0)) >> 6; tpy += py[nl - 1]; }
     }
+    auto mesurer = [&](int U, int W) -> int {
+      if (q.forme == C_RECT) {
+        const int a = abs(U) - q.a, b = abs(W) - q.b, m = a > b ? a : b;
+        if (a <= 0 || b <= 0) return m - q.c; if (m - q.c > q.marge) return LOIN; return r0.de((uint32_t)(a * a) + (uint32_t)(b * b)) - q.c;
+      }
+      if (!q.c) { const uint32_t n = (uint32_t)(U * U) + (uint32_t)(W * W); return n <= q.dedans2 ? -LOIN : n >= q.dehors2 ? LOIN : r0.de(n) - q.a; }
+      int a = (int)((int64_t)U * q.kx >> 16), b = (int)((int64_t)W * q.ky >> 16); a = abs(a); b = abs(b); if (a > 30000) a = 30000; if (b > 30000) b = 30000;
+      const uint32_t n = (uint32_t)a * a + (uint32_t)b * b; if (n <= q.dedans2) return -LOIN; if (n >= q.dehors2) return LOIN;
+      a = a * q.mx >> 12; b = b * q.my >> 12; const int k0 = r0.de(n), k1 = r1.de((uint32_t)a * a + (uint32_t)b * b); return (int)((int64_t)(k0 * (k0 - 4096) / k1) * q.a >> 12);
+    };
+    const bool vite = q.halo > 512 && !dans && !q.degrade && (q.forme == C_ROND || q.forme == C_RECT); const uint32_t teinte = q.contour ? q.cont : q.coul; int suite = -1, sx = 0; const uint32_t uni = vue && vue->fond != FOND_PERSO ? vue->fond & 0xFFFFFF : 0xFF000000;
+    if (vite && uni < 0xFF000000 && (c.haloDe != teinte || c.haloSur != uni)) { c.haloDe = teinte; c.haloSur = uni; for (int i = 0; i < 129; i++) c.halo[i] = mel(uni, teinte, i); }      // un grand halo : mesure un pixel sur huit, droit entre les deux
+    const int xd = xa; if (vite) { const int k = xa & 7; xa -= k; u -= k * q.ux; w -= k * q.wx; }      // toujours les memes points de mesure, quelle que soit la partie redessinee
     for (int x = xa; x < xb; x++, u += q.ux, w += q.wx) {
+      if (vite && !(x & 7) && (x + 8 < in0 || x >= in1)) {
+        const int D = sx == x && suite >= 0 ? suite : mesurer(u >> 10, w >> 10);
+        if (D > 64) {
+          const int E = mesurer((u + 8 * q.ux) >> 10, (w + 8 * q.wx) >> 10);
+          if (E > 64) {
+            if (D < q.halo || E < q.halo) {
+              const int F = D > q.halo + 256 ? q.halo + 256 : D, G = E > q.halo + 256 ? q.halo + 256 : E;
+              const bool simple = uni < 0xFF000000 && q.op == 256; int di8 = F * 8;
+              for (int i = 0; i < 8; i++, di8 += G - F) {
+                const int di = di8 >> 3; if (di >= q.halo || x + i < xd || x + i >= xb || d[x + i]) continue;
+                const int h = 256 - (int)((uint32_t)di * (uint32_t)q.ihalo >> 16), z = (h * h >> 9) * (q.paupiere ? ouv[x + i] : 256) >> 8; uint32_t &t = s[x + i - X0]; if (simple && t == uni) { t = c.halo[z]; continue; } t = mel(t, teinte, z * q.op >> 8);
+              }
+            }
+            suite = E; sx = x + 8; x += 7; u += 7 * q.ux; w += 7 * q.wx; continue;
+          }
+        }
+      }
+      if (x < xd) continue;
       if (x == in0 && in1 > in0 && morceau(in0, in1, q.coul)) { u += (in1 - in0) * q.ux; if ((x = in1) >= xb) break; }
       if (q.forme == C_POLY) {               // jusqu'a la prochaine arete proche, tout est pareil : dedans ou dehors
         int f = xb * 64, xc = x * 64 + 32; for (int m = 0; m < nbP && f > xc; m++) if (pres[m].x1 >= xc) { if (pres[m].x0 <= xc) f = xc; else if (pres[m].x0 < f) f = pres[m].x0; }
@@ -521,19 +586,8 @@ struct Moteur {
       if (dans && !dans[x]) { if (q.forme == C_POLY) { const int xc = x * 64 + 32; while (ix < nbX && cr[ix] <= xc) ix++; } continue; }      // rien ne depasse du calque qui le contient
       int dist, co; uint32_t col = q.coul; const int U = u >> 10, W = w >> 10;
       if (x >= in0 && x < in1) dist = -LOIN; else switch (q.forme) {
-        case C_ROND:
-          if (q.c) {
-            int a = (int)((int64_t)U * q.kx >> 16), b = (int)((int64_t)W * q.ky >> 16); a = abs(a); b = abs(b); if (a > 30000) a = 30000; if (b > 30000) b = 30000;
-            const uint32_t n = (uint32_t)a * a + (uint32_t)b * b; if (n <= q.dedans2) dist = -LOIN; else if (n >= q.dehors2) dist = LOIN;
-            else { a = a * q.mx >> 12; b = b * q.my >> 12; const int k0 = r0.de(n), k1 = r1.de((uint32_t)a * a + (uint32_t)b * b); dist = (int)((int64_t)(k0 * (k0 - 4096) / k1) * q.a >> 12); }
-            break;
-          }
-          { const uint32_t n = (uint32_t)(U * U) + (uint32_t)(W * W); if (n <= q.dedans2) dist = -LOIN; else if (n >= q.dehors2) dist = LOIN; else dist = r0.de(n) - q.a; } break;
+        case C_ROND: case C_RECT: dist = mesurer(U, W); break;
         case C_ANNEAU: { const uint32_t n = (uint32_t)(U * U) + (uint32_t)(W * W); if (n >= q.dehors2 || n <= q.dedans2) continue; dist = abs(r0.de(n) - q.a) - (q.b >> 1); } break;
-        case C_RECT: {
-          const int a = abs(U) - q.a, b = abs(W) - q.b, m = a > b ? a : b;
-          if (a <= 0 || b <= 0) dist = m - q.c; else if (m - q.c > q.marge) dist = LOIN; else dist = r0.de((uint32_t)(a * a) + (uint32_t)(b * b)) - q.c;
-        } break;
         case C_POLY: {
           const int xc = x * 64 + 32; while (ix < nbX && cr[ix] <= xc) ix++;
           int best = q.marge;
@@ -597,7 +651,10 @@ struct Moteur {
   void ligneCercle(int y, int x0, int x1, uint32_t *s) const {      // un anneau de 8 pixels, lisse a l'interieur ; du bord vers le centre, on s'arrete des qu'il est fini
     const int R = 112, dy = 2 * y + 1 - N; const uint32_t k = cercle & 0xFFFFFF;      // en demi-pixels
     auto part = [&](int x) { const int dx = 2 * x + 1 - N; return borne((dx * dx + dy * dy - 4 * R * R) * 32 / R + 128); };
-    int a = x0, b = x1 - 1, c;
+    static uint8_t plein[N / 2]; static bool pret = false;      // combien de pixels entierement dans l'anneau, a chaque bout de la ligne
+    if (!pret) { for (int j = 0; j < N / 2; j++) { const int d = 2 * j + 1 - N; int i = 0; for (; i < N / 2; i++) { const int e = 2 * i + 1 - N; if ((e * e + d * d - 4 * R * R) * 32 / R + 128 < 256) break; } plein[j] = i; } pret = true; }
+    const int p = plein[y < N / 2 ? y : N - 1 - y]; int a = x0, b = x1 - 1, c;
+    for (; a < x1 && a < p; a++) s[a - x0] = k; for (; b >= a && b >= N - p; b--) s[b - x0] = k;
     for (; a < x1 && a < N / 2 && (c = part(a)); a++) s[a - x0] = mel(s[a - x0], k, c);
     for (; b >= a && b >= N / 2 && (c = part(b)); b--) s[b - x0] = mel(s[b - x0], k, c);
   }
@@ -606,16 +663,61 @@ struct Moteur {
     for (int x = 0; x < N;) { int n = (*c >> 5) + 1, k = *c++ & 31; while (n-- && x < N) l[x++] = k; }
   }
   void ligne(const Visage &v, int y, int x0, int x1, uint32_t *s) const {
-    const uint8_t *base = (const uint8_t *)(vue ? vue->source : &v); uint8_t f[N], d[N]; const int ys = vue ? vue->Y[y] : y;
-    if (vue) {
-      if (ys != vy) { derouler(base + v.fond, ys, vf); derouler(base + v.devant, ys, vd); vy = ys; }
-      for (int x = x0; x < x1; x++) { f[x] = vf[vue->X[x]]; d[x] = vd[vue->X[x]]; }
-    } else { derouler(base + v.fond, y, f); derouler(base + v.devant, y, d); }
-    for (int x = x0; x < x1; x++) s[x - x0] = v.pal[d[x] ? d[x] : f[x]];
-    for (int i = 0; i < nb; i++) if (!enCalques[i]) ligneOeil(o[i], y, x0, x1, d, s);
+    const uint8_t *base = (const uint8_t *)(vue ? vue->source : &v); uint8_t local[N], *d = vue ? vd : local; bool dv = false; const int ys = vue ? vue->Y[y] : y;      // dv : quelque chose passe devant les yeux sur cette ligne
+    if (vue && vue->fond != FOND_PERSO) {    // l'oeil seul : rien devant, une couleur derriere
+      if (vy != -2) { memset(vd, 0, N); vy = -2; } const uint32_t k = vue->fond & 0xFFFFFF; for (int i = 0; i < x1 - x0; i++) s[i] = k;
+    }
+    else if (vue && ys == vy && x0 >= vx0 && x1 <= vx1) dv = vdv;
+    else {
+      uint8_t f[N], a[N]; uint32_t *c = vue ? vs : s - x0, pal[32]; memcpy(pal, v.pal, sizeof pal); derouler(base + v.fond, ys, f);
+      if (vue) { derouler(base + v.devant, ys, a); const uint8_t *X = vue->X; for (int x = x0; x < x1; x++) { const int i = X[x], k = a[i]; d[x] = k; if (k) dv = true; c[x] = pal[k ? k : f[i]]; } vy = ys; vx0 = x0; vx1 = x1; vdv = dv; }
+      else { derouler(base + v.devant, ys, d); for (int x = x0; x < x1; x++) { const int k = d[x]; if (k) dv = true; c[x] = pal[k ? k : f[x]]; } }
+    }
+    if (vue && vue->fond == FOND_PERSO) memcpy(s, vs + x0, (x1 - x0) * 4);
+    for (int i = 0; i < nb; i++) if (!enCalques[i]) ligneOeil(o[i], y, x0, x1, dv ? d : nullptr, s);
     if (aBouche && y >= b.y0 && y < b.y1) ligneBouche(y, x0, x1, d, s);
     if (nbC) for (int i = 0; i < nb; i++) if (enCalques[i]) ligneCalques(i, y, x0, x1, d, s);      // par-dessus la bouche, comme sur le site
     if (cercle) ligneCercle(y, x0, x1, s);
+  }
+
+  // ---- ce qui a change depuis l'image d'avant ----
+  struct Trace { uint32_t oeil[4], iris[4], fixe[4]; Rect rIris[4], rOeil[4]; Paup paup[4]; uint32_t calque[4][MAXC]; Rect rCalque[4][MAXC]; uint8_t nbC[4]; uint32_t bouche; Rect rBouche; int nb; bool vide = true; };      // une par ecran
+  static uint32_t empreinte(const void *p, size_t n, uint32_t h = 2166136261u) { const uint32_t *m = (const uint32_t *)p; for (n >>= 2; n--; m++) { h = (h ^ *m) * 16777619u; h ^= h >> 15; } return h; }
+  Rect boite(int x0, int y0, int x1, int y1) const { x0 &= -g; y0 &= -g; x1 = (x1 + g - 1) & -g; y1 = (y1 + g - 1) & -g; return { (int16_t)(x0 < 0 ? 0 : x0), (int16_t)(y0 < 0 ? 0 : y0), (int16_t)(x1 > N ? N : x1), (int16_t)(y1 > N ? N : y1) }; }
+  // apres preparer : les rectangles a redessiner, dans r (60 au plus), et la trace mise a jour. Le reste de l'ecran est deja juste.
+  int changements(Trace &a, Rect *r) const {
+    int n = 0; const bool tout = a.vide || a.nb != nb; a.vide = false; a.nb = nb;
+    auto noter = [&](bool change, Rect &avant, const Rect &la) { if (change || tout) { if (!tout && n < 59 && avant.x1 > avant.x0) r[n++] = avant; if (n < 60) r[n++] = la; } avant = la; };
+    int z = 0;
+    for (int i = 0; i < nb; i++) {
+      const Rect oeil = zones[z++];
+      auto bande = [&](int y0, int y1) { Rect b = boite(oeil.x0, y0 >> 4, oeil.x1, (y1 >> 4) + 1); if (b.y0 < oeil.y0) b.y0 = oeil.y0; if (b.y1 > oeil.y1) b.y1 = oeil.y1; if (b.y1 > b.y0 && n < 60) r[n++] = b; };      // en 1/16 de pixel
+      if (!enCalques[i]) {
+        PO q = o[i]; const int m = q.nu || q.plein ? 0 : q.ri + 40;      // l'iris et ses reflets, a part : le regard bouge bien plus souvent que les paupieres
+        const Rect ri = boite((q.x + q.ix - m) >> 4, (q.y + q.iy - m) >> 4, ((q.x + q.ix + m) >> 4) + 1, ((q.y + q.iy + m) >> 4) + 1);
+        const int ir[] = { q.ix, q.iy, q.ri, q.rp, q.fente, q.coeur }; const uint32_t hi = m ? empreinte(ir, sizeof ir) : 0;
+        q.ix = q.iy = q.ri = q.rp = q.inv = q.invp = q.vi = q.vp = q.fente = q.coeur = 0;
+        const Paup P = paup(q); const int pa[] = { q.h0, q.sl, q.hk, q.b0, q.bk }; const uint32_t h = empreinte(pa, sizeof pa); const int po[] = { q.x, q.y, q.rx, q.ry, q.seul, q.plein, q.nu, (int)q.blanc, (int)q.iris, (int)q.paup, (int)q.trt }; const uint32_t f = empreinte(po, sizeof po);
+        const bool co = f != a.fixe[i] || a.nbC[i]; noter(co, a.rOeil[i], oeil);
+        if (!co && !tout && !q.plein && h != a.oeil[i]) { const Paup &A = a.paup[i]; const int m = trait + 8 > 128 ? trait + 8 : 128; bande(q.y + (A.h0 < P.h0 ? A.h0 : P.h0) - 24, q.y + (A.h1 > P.h1 ? A.h1 : P.h1) + m + 16); bande(q.y + (A.b0 < P.b0 ? A.b0 : P.b0) - 24, q.y + (A.b1 > P.b1 ? A.b1 : P.b1) + 60); }
+        a.paup[i] = P; a.fixe[i] = f; if (!co && !tout) noter(hi != a.iris[i], a.rIris[i], ri); else a.rIris[i] = ri;
+        a.oeil[i] = h; a.iris[i] = hi; a.nbC[i] = 0; continue;
+      }
+      const Couches &c = *couches(); const Couches::Yeux &y = c.o[i]; const int l = y.x1 > y.x0 ? y.x1 - y.x0 : 0; uint32_t h = empreinte(&y, sizeof y);      // paupieres et boite de l'oeil
+      int mi[2] = { 32767, 32767 }, ma[2] = { -32768, -32768 }; for (int k = 0; k < 2; k++) { const int16_t *p = (k ? c.bas[i] : c.haut[i]) + y.x0; for (int x = 0; x < l; x++) { const int v = p[x]; h = (h ^ (uint16_t)v) * 16777619u; if (v < mi[k]) mi[k] = v; if (v > ma[k]) ma[k] = v; } }
+      const int fx[] = { y.nb, y.base, y.dernier, y.x0, y.x1, y.y0, y.y1, y.bord, y.pas, (int)y.coul, (int)y.bordC }; const uint32_t f = empreinte(fx, sizeof fx);
+      const int m = y.bord + y.pas * 2 + 64; auto seize = [&](int v) { return (v + y.dy) >> 1; }; const Paup P = { seize(mi[0] - m), seize(ma[0] + m), seize(mi[1] - m), seize(ma[1] + m) };
+      const bool co = f != a.fixe[i] || a.nbC[i] != y.nb; noter(co, a.rOeil[i], oeil);
+      if (!co && !tout && h != a.oeil[i]) { const Paup &A = a.paup[i]; bande(A.h0 < P.h0 ? A.h0 : P.h0, A.h1 > P.h1 ? A.h1 : P.h1); bande(A.b0 < P.b0 ? A.b0 : P.b0, A.b1 > P.b1 ? A.b1 : P.b1); }
+      a.oeil[i] = h; a.fixe[i] = f; a.paup[i] = P; a.nbC[i] = y.nb;
+      for (int k = 0; k < y.nb; k++) {
+        const Couches::Calque &q = c.q[i][k]; uint32_t e = empreinte(&q, sizeof q); if (q.forme == C_POLY) e = empreinte(c.ar + q.arete, q.n * sizeof(Couches::Arete), e);
+        const Rect b = q.x1 > q.x0 && q.y1 > q.y0 ? boite(q.x0, q.y0, q.x1, q.y1) : Rect{ 0, 0, 0, 0 }; if (!co && !tout) noter(e != a.calque[i][k], a.rCalque[i][k], b); else a.rCalque[i][k] = b;
+        a.calque[i][k] = e;
+      }
+    }
+    const Rect vide = { 0, 0, 0, 0 }; const uint32_t h = aBouche ? empreinte(&b, sizeof b) : 0; noter(h != a.bouche, a.rBouche, aBouche ? zones[z] : vide); a.bouche = h;
+    return n;
   }
 
   static float limite(float v) { return v < -1 ? -1 : v > 1 ? 1 : v; }

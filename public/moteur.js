@@ -223,13 +223,14 @@ const Mokto = (() => {
 
   // ---- deux ecrans, un oeil sur chacun : le visage agrandi autour d'un oeil. Meme calcul que faireVue dans moteur.h ----
   // v : visage decode ; cote : -1 l'ecran de gauche, 1 celui de droite. Sans oeil de ce cote, tous les yeux ; sans oeil du tout, le visage entier.
-  function vue(v, cote) {
+  // fond : la couleur derriere l'oeil, noir si rien n'est dit ; '' : le visage agrandi.
+  function vue(v, cote, fond = '#000000') {
     let l = v.yeux.filter(e => e.cote === cote); if (!l.length) l = v.yeux; if (!l.length) return v;
     const x0 = min(...l.map(e => e.x - e.rx)), x1 = max(...l.map(e => e.x + e.rx)), y0 = min(...l.map(e => e.y - e.ry)), y1 = max(...l.map(e => e.y + e.ry)), cx = x0 + x1, cy = y0 + y1;      // en pixels
     const pas = max(16384, min(65536, tr(max(x1 - x0, y1 - y0) * 65536 / (l.some(e => e.modele || e.calques) ? 76 : 84)))), d = n => tr((n * 65536 + (pas >> 1)) / pas);      // pas : pixels du visage par pixel d'ecran, en 1/65536
     const src = c => Uint8Array.from({ length: N }, (_, i) => max(0, min(N - 1, cx0(c, i)))), cx0 = (c, i) => c * 65536 + (2 * i + 1 - N) * (pas >> 1) >> 16, X = src(cx), Y = src(cy);
     const plan = a => { const r = new Uint8Array(N * N); for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++) r[i++] = a[Y[y] * N + X[x]]; return r; };
-    return { ...v, zoom: pas, bouche: null, grain: v.grain > 1 ? min(8, v.grain * (pas <= 21845 ? 4 : pas <= 43690 ? 2 : 1)) : 1, fond: plan(v.fond), devant: plan(v.devant),
+    return { ...v, zoom: pas, bouche: null, grain: v.grain > 1 ? min(8, v.grain * (pas <= 21845 ? 4 : pas <= 43690 ? 2 : 1)) : 1, ...(fond ? { pal: [...v.pal, fond], fond: new Uint8Array(N * N).fill(v.pal.length), devant: new Uint8Array(N * N) } : { fond: plan(v.fond), devant: plan(v.devant) }),
       yeux: l.map(e => ({ ...e, x: 60 + tr((e.x * 2 - cx) * 32768 / pas), y: 60 + tr((e.y * 2 - cy) * 32768 / pas), rx: d(e.rx), ry: d(e.ry), ri: e.ri <= 1 ? e.ri : d(e.ri) })) };
   }
 
@@ -292,7 +293,8 @@ const Mokto = (() => {
     const a = new Uint8Array(fin), dv = new DataView(a.buffer);
     const texte = (s, o, m) => { const b = enc.encode(s); let n = min(b.length, m); if (n < b.length) while (n && (b[n] & 0xC0) === 0x80) n--; a.set(b.slice(0, n), o); };
     texte('MKT2', 0, 4); a.set([liste.length, cfg.sclk, cfg.mosi, cfg.dc, cfg.cs, cfg.rst, cfg.bl, cfg.inverse ? 1 : 0], 4);
-    texte(cfg.ssid || '', 12, 32); texte(cfg.mdp || '', 45, 64); a[110] = cfg.rotation || 0; a[111] = cfg.cs2 >= 0 && cfg.cs2 <= 48 ? cfg.cs2 + 1 : 0; texte(nomCarte(cfg.nom), 112, 20);
+    texte(cfg.ssid || '', 12, 32); texte(cfg.mdp || '', 45, 64); a[110] = cfg.rotation || 0; a[111] = cfg.cs2 >= 0 && cfg.cs2 <= 48 ? cfg.cs2 + 1 : 0; dv.setUint32(188, cfg.fondYeux === '' ? 0x2000000 : cfg.fondYeux && cfg.fondYeux !== '#000000' ? 0x1000000 | parseInt(cfg.fondYeux.slice(1), 16) : 0, true);      // derriere un oeil seul : 0 noir, une couleur, ou le personnage
+    texte(nomCarte(cfg.nom), 112, 20);
     a[136] = hs.length; a[137] = al2.length; dv.setUint32(140, oh, true); dv.setUint32(144, oa, true); a[138] = ets.length; dv.setUint32(148, oe, true); let ne = 0;
     dv.setUint32(152, fin, true); texte(cfg.code || '', 156, 15); dv.setUint32(172, crypto.getRandomValues(new Uint32Array(1))[0], true);      // taille, code de l'envoi par wifi, nombre au hasard qui distingue chaque envoi
     hs.forEach((h, i) => { const o = oh + i * 64; texte(h.code, o, 15); texte(h.nom, o + 16, 23); a.set([h.num, h.base, h.drapeaux, h.forme, h.haut, h.bas, h.incl & 255, h.sourire & 255, h.ouvert, h.large, h.pupille, h.oeil & 255, h.rx & 255, h.ry & 255, h.regard, h.clin, h.vitesse, h.souffle, h.souffleV, h.duree, h.alea, h.poids, h.etapes?.length ?? 0, ne], o + 40); ne += h.etapes?.length ?? 0; });
