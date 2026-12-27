@@ -184,15 +184,15 @@ let ouvertPlus = false;
 function tout() {
   refaireObjets(); panneau(); accrocher();
   $('objets').replaceChildren(...(p.objets.length ? p.objets.map(o => { const b = el('button', { textContent: o.nom, onclick: () => choisir(o.id === choisi ? null : o.id) }); b.setAttribute('aria-pressed', o.id === choisi); return el('div', { className: 'ligne' }, b, (() => { const x = el('button', { textContent: '✕', onclick: () => enlever(o.id) }); x.setAttribute('aria-label', 'Enlever ' + o.nom); return x; })()); }) : [el('p', { className: 'petit', textContent: 'Rien pour l\'instant. Ajoute un écran avec les boutons en haut de la vue.' })]));
-  $('taille').value = Math.round(Math.max(...dim) * 10) / 10; $('dim').textContent = dim.map(x => Math.round(x)).join(' × ') + ' mm'; $('juste').disabled = !pret || !p.objets.some(o => o.type === 'ecran' || o.type === 'esp'); $('vider').checked = p.vider.on; $('z-vider').style.display = p.vider.on ? 'grid' : 'none'; $('ep').value = p.vider.ep; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; $('dessous').checked = p.vider.dessous; montrer();
+  $('taille').value = Math.round(Math.max(...dim) * 10) / 10; $('z-marge').hidden = !perso; $('dim').textContent = dim.map(x => Math.round(x)).join(' × ') + ' mm'; $('juste').disabled = !pret || !p.objets.some(o => o.type === 'ecran' || o.type === 'esp'); $('vider').checked = p.vider.on; $('z-vider').style.display = p.vider.on ? 'grid' : 'none'; $('ep').value = p.vider.ep; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; $('dessous').checked = p.vider.dessous; montrer();
 }
 
 // ---------- le modèle
 async function reformer() { const r = await calcul('forme', { p: { rot: p.rot, taille: p.taille, k: p.k } }); if (modele) jeterGeo(modele); modele = new T.Mesh(geo(r.modele), verre); scene.add(modele); dim = r.dim; cible.set(0, 0, dim[2] / 2); resultat = null; }
 function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(rouge); pose = choisi = null; fleches = false; p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [] }; passe = []; futur = []; $('alertes').replaceChildren(); $('juste2').hidden = true; $('liens').replaceChildren(); $('total').textContent = ''; $('zip').disabled = true; $('eclate').value = 0; angle = .5; haut = .22; zoom = 1; return tour; }
 const q0 = v => { const q = orienter(v); return [q.x, q.y, q.z, q.w]; };
-let mini = 0; async function equiper(z) {                                     // Mokto place tout : écran devant, ESP32 derrière, une coupe entre les deux, à la bonne taille
-  const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), z } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
+let marge = 3; let mini = 0; async function equiper(z) {                                     // Mokto place tout : écran devant, ESP32 derrière, une coupe entre les deux, à la bonne taille
+  const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), z, marge } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
   const garde = p.objets.filter(o => o.type === 'trou').map(o => ({ ...o, pos: o.pos.map(x => x * r.s) })); if (r.s !== 1 || r.k !== p.k) { p.taille *= r.s; p.k = r.k; await reformer(); if (t !== tour) return false; } p.objets = garde;
   p.objets.push(nouveau('ecran', { pos: r.ecran.pos, enf: r.ecran.enf, q: q0(new T.Vector3(0, -1, 0)) })); p.objets.push(nouveau('esp', { pos: r.esp.pos, enf: r.esp.enf, q: q0(new T.Vector3(0, 1, 0)) }));
   p.objets.push(nouveau('coupe', { suit: true, tetons: Math.max(...dim) > 130 })); suivre(); p.vider.on = true; return r;
@@ -245,6 +245,7 @@ async function juste() {                                        // la plus petit
 // ---------- branchements
 document.querySelectorAll('[data-pose]').forEach(b => b.onclick = () => { const k = b.dataset.pose; if (k === 'coupe') { memo(); const o = nouveau('coupe', { pos: [0, 0, dim[2] / 2] }); p.objets.push(o); choisi = o.id; pose = null; tout(); return recalculer(); } pose = pose === k ? null : k; choisi = null; aide(pose ? CONSIGNE[pose] : ''); tout(); });
 $('dedans').onclick = () => { mode = mode === 'coupe' ? 'fini' : 'coupe'; montrer(); }; $('tranche').oninput = $('eclate').oninput = montrer;
+$('marge').oninput = e => { marge = +e.target.value; $('v-marge').textContent = marge + ' mm'; }; $('marge').onchange = () => majMateriel();
 $('juste').onclick = $('juste2').onclick = () => juste().catch(x => dire(x.message, true));
 $('placer').onclick = async () => { if (!pret) return; memo(); attendre('Je place l\'écran et l\'ESP32…'); const r = await equiper(perso ? hauteurEcran * p.taille : 0); aide(''); if (!r) { passe.pop(); dire('Je n\'ai pas su tout placer dans cette forme. Pose l\'écran toi-même.', true); } choisi = null; tout(); recalculer(); };
 $('essai').onclick = async () => { try { const m = await calcul('essai', { mat: mat3() }); donner(new Blob([stl(m)]), 'mokto-essai-ecran.stl'); } catch (x) { dire(x.message, true); } };

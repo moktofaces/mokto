@@ -180,6 +180,7 @@ function equiper(p) {                                           // écran devant
   const gE = gabarit('ecran', p.mat), gB = gabarit('esp', p.mat), max = Math.max(256, p.taille); if (!p.z) return { ...placer(faireForme(p), p, gE, gB, 1, 1.04, s => s * p.taille <= max), k: p.k };
   const F = faireForme({ ...p, k: 1 }); let r = { mini: max }, note = 1 / 0;
   for (const k of [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]) { const c = k ** .35, q = placer(k === 1 ? F : F.scale([1, k, 1]), p, gE, gB, .3, 1.015, s => s * p.taille <= max && s * c < note); if (q.s) { r = { ...q, k }; note = q.s * c; } }
+  if (r.s && p.marge) { const G = r.k === 1 ? F : F.scale([1, r.k, 1]), b = F.boundingBox(), q = placer(G, p, gE, gB, r.s + 2 * p.marge / (b.max[0] - b.min[0]), 1.015, s => s * p.taille <= max); if (q.s) r = { ...q, k: r.k }; }      // un bord de plus autour, au goût
   return r;
 }
 function justeTaille(p) {                                       // la plus petite taille où tous les modules posés rentrent
