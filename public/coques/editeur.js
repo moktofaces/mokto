@@ -26,8 +26,8 @@ const REGLAGES = {
   ecran: [['enf', 'Enfoncer', 0, 40, .5], ['tour', 'Tourner', -180, 180, 1], ['trappe', 'Trappe derrière, au lieu d\'une coupe', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
   esp: [['entree', 'Ouverture', { usb: 'La prise USB seulement', carte: 'Toute la carte, elle entre par là' }], ['enf', 'Enfoncer', 0, 40, .5], ['tour', 'Tourner', -180, 180, 1, 1], ['pied', 'Appui dessous', 0, 60, 1, 1], ['fils', 'Creuser le passage des fils', 1], ['raser', 'Raser ce qui dépasse de la pièce', 1]],
   trou: [['mode', 'Effet', { enlever: 'Enlever de la matière', ajouter: 'Ajouter de la matière' }], ['forme', 'Forme', { cylindre: 'Rond', pave: 'Carré', sphere: 'Boule' }], ['l', 'Taille', 1, 150, .5], ['p', 'Profondeur', 1, 200, .5], ['h', 'Hauteur, si différente', 1, 150, .5, 1], ['enf', 'Enfoncer', 0, 60, .5, 1], ['tour', 'Tourner', -180, 180, 1, 1]],
-  coupe: [['tetons', 'Tétons pour rassembler les morceaux']] };
-let p = { rot: '', taille: 100, vider: { on: true, ep: 2.4, dessous: false }, objets: [] };
+  coupe: [['tetons', 'Tétons, en plus du bloc qui réunit les morceaux']] };
+let p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [] };
 const mat0 = { ecran: 'courant', esp: 'c3', perso: { ecran: { ...ECRANS.courant[1] }, esp: { ...CARTES.c3[1] } } }; let choix = mat0; try { const m = JSON.parse(localStorage.getItem('mokto.materiel')); if (m?.perso?.ecran && m.perso.esp && (m.ecran === 'perso' || ECRANS[m.ecran]) && (m.esp === 'perso' || CARTES[m.esp])) choix = { ...m, perso: { ecran: { ...mat0.perso.ecran, ...m.perso.ecran }, esp: { ...mat0.perso.esp, ...m.perso.esp } } }; } catch { /* réglages illisibles */ }
 const mat3 = () => ({ ecran: choix.ecran === 'perso' ? choix.perso.ecran : ECRANS[choix.ecran][1], esp: choix.esp === 'perso' ? choix.perso.esp : CARTES[choix.esp][1] });
 let couleurs = ['#8a5bd6', '#ee4438'], perso = null, fleches = false;
@@ -71,7 +71,7 @@ const boite = (l, pr, h, m, x = 0, y = 0, z = 0) => { const o = new T.Mesh(new T
 function visuel(o) {
   const g = new T.Group(); if (o.type !== 'coupe') g.position.y = o.enf;
   const m = mat3(); g.rotation.y = (o.tour || 0) * Math.PI / 180;
-  if (o.type === 'ecran') { const E = m.ecran, av = 3.2 + E.verreEp, d = new T.Mesh(new T.CircleGeometry(E.image / 2, 48), M2.visage), v = new T.Mesh(new T.CylinderGeometry(E.verre / 2, E.verre / 2, E.verreEp, 48), M2.noir), c = new T.Mesh(new T.CylinderGeometry(E.l / 2, E.l / 2, E.ep, 48), M2.carte), bas = E.h - E.l / 2; d.rotation.x = Math.PI / 2; d.position.y = 3.1; v.position.y = 3.25 + E.verreEp / 2; c.position.y = av + E.ep / 2; g.add(d, v, c, boite(E.l * .62, E.ep, bas, M2.carte, 0, av + E.ep / 2, -bas / 2), boite(18, 9, 2.6, M2.noir, 0, av + E.ep + 4.5, 3 - bas)); }
+  if (o.type === 'ecran') { const E = m.ecran, av = 2 + E.verreEp, d = new T.Mesh(new T.CircleGeometry(E.image / 2, 48), M2.visage), v = new T.Mesh(new T.CylinderGeometry(E.verre / 2, E.verre / 2, E.verreEp, 48), M2.noir), c = new T.Mesh(new T.CylinderGeometry(E.l / 2, E.l / 2, E.ep, 48), M2.carte), bas = E.h - E.l / 2; d.rotation.x = Math.PI / 2; d.position.y = 1.9; v.position.y = 2.05 + E.verreEp / 2; c.position.y = av + E.ep / 2; g.add(d, v, c, boite(E.l * .62, E.ep, bas, M2.carte, 0, av + E.ep / 2, -bas / 2), boite(18, 9, 2.6, M2.noir, 0, av + E.ep + 4.5, 3 - bas)); }
   if (o.type === 'esp') { const B = m.esp, dy = o.entree === 'usb' ? 1.9 : .7, y = dy + B.long / 2; g.add(boite(B.l, B.long, B.ep, M2.carte, 0, y, 1.6 + B.ep / 2), boite(9, 7.4, 3.2, M2.metal, 0, dy + 2.8, 0), ...[-1, 1].map(s => boite(2.5, B.long - 2, 9, M2.noir, s * (B.l / 2 - 1.4), y, 6.4))); }
   if (o.type === 'trou') {
     const m = M2[o.mode], plus = o.mode === 'ajouter', y0 = plus ? -o.p : -2 - o.enf, y1 = plus ? 2 : o.p; let q; if (o.forme === 'sphere') { q = new T.Mesh(new T.SphereGeometry(.5, 40, 24), m); q.scale.set(o.l, o.p, o.h); } else { q = new T.Mesh(o.forme === 'pave' ? new T.BoxGeometry(1, 1, 1) : new T.CylinderGeometry(.5, .5, 1, 48), m); q.scale.set(o.l, y1 - y0, o.h); q.position.y = (y0 + y1) / 2; } g.add(q);
@@ -81,7 +81,7 @@ function visuel(o) {
 }
 const noeud = id => groupe.children.find(n => n.userData.id === id);
 function refaireObjets() { vider(groupe); for (const o of p.objets) { const n = new T.Group(); n.userData.id = o.id; n.position.fromArray(o.pos); n.quaternion.fromArray(o.q); n.add(visuel(o)); groupe.add(n); } }
-function relire(id) { const n = noeud(id), o = objet(id); if (n && o) { o.pos = n.position.toArray(); o.q = [n.quaternion.x, n.quaternion.y, n.quaternion.z, n.quaternion.w]; } }
+function relire(id) { const n = noeud(id), o = objet(id); if (n && o) { if (o.type === 'coupe') o.suit = false; o.pos = n.position.toArray(); o.q = [n.quaternion.x, n.quaternion.y, n.quaternion.z, n.quaternion.w]; } }
 const matrice = o => { const n = new T.Matrix4().compose(new T.Vector3(...o.pos), new T.Quaternion(...o.q), new T.Vector3(1, 1, 1)); if (o.type !== 'coupe') n.multiply(new T.Matrix4().makeTranslation(0, o.enf, 0)).multiply(new T.Matrix4().makeRotationY((o.tour || 0) * Math.PI / 180)); return n.elements.slice(); };
 
 function montrer() {
@@ -97,9 +97,9 @@ function montrer() {
 // ---------- recalcul : toujours le dernier état, jamais deux à la fois
 let occupe = false, encore = false, tour = 0;
 async function recalculer() {
-  if (!pret) return; montrer(); if (occupe) { encore = true; return; } occupe = true; const t = tour; attendre('Je calcule…');
+  if (!pret) return; suivre(); montrer(); if (occupe) { encore = true; return; } occupe = true; const t = tour; attendre('Je calcule…');
   try {
-    const r = await calcul('calculer', { p: { rot: p.rot, taille: p.taille, mat: mat3(), vider: p.vider, objets: p.objets.map(o => ({ ...o, m: matrice(o) })) } }); if (t !== tour) return;
+    const r = await calcul('calculer', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), vider: p.vider, objets: p.objets.map(o => ({ ...o, m: matrice(o) })) } }); if (t !== tour) return;
     resultat = r; vider(pieces); vider(rouge); let nc = 0; const centre = [0, 0, dim[2] / 2], plusieurs = r.pieces.filter(q => q.genre === 'corps').length > 1;
     for (const q of r.pieces) { const m = new T.Mesh(geo(q.vue), q.genre === 'accent' ? GENRE[q.coul] : GENRE[q.genre] ?? VIOLETS[nc++ % 4]); m.userData.dir = q.nom === 'Devant' ? [0, -1, 0] : q.nom === 'Derrière' ? [0, 1, 0] : q.genre === 'clips' || q.genre === 'tetons' ? [0, 0, 0] : q.genre === 'corps' ? plusieurs ? q.centre.map((x, i) => (x - centre[i]) / Math.max(...dim) * 1.6) : [0, 0, 0] : ecarter(q, centre); pieces.add(m); }
     for (const m of r.dehors) { const q = new T.Mesh(geo(m), M2.dehors); q.renderOrder = 5; rouge.add(q); }
@@ -113,7 +113,7 @@ const fichier = q => `${nom}-${q.nom.normalize('NFD').replace(/[^\w]+/g, '-').to
 // ---------- annuler
 const etat = () => JSON.stringify(p); let dernierMemo = '', heure = 0;
 function memo(cle = '') { const n = Date.now(); if (cle && cle === dernierMemo && n - heure < 1500) { heure = n; return; } dernierMemo = cle; heure = n; passe.push(etat()); if (passe.length > 80) passe.shift(); futur = []; }
-async function remettre(de, vers) { if (!de.length || !pret) return; vers.push(etat()); const avant = p; p = JSON.parse(de.pop()); dernierMemo = ''; pose = null; if (!objet(choisi)) choisi = null; if (avant.rot !== p.rot || avant.taille !== p.taille) await reformer(); tout(); recalculer(); }
+async function remettre(de, vers) { if (!de.length || !pret) return; vers.push(etat()); const avant = p; p = JSON.parse(de.pop()); dernierMemo = ''; pose = null; if (!objet(choisi)) choisi = null; if (avant.rot !== p.rot || avant.taille !== p.taille || avant.k !== p.k) await reformer(); tout(); recalculer(); }
 
 // ---------- poser et déplacer sur la surface
 const CONSIGNE = { ecran: 'Clique sur la pièce, là où l\'écran doit regarder.', esp: 'Clique sur la pièce, là où la prise USB doit sortir.', trou: 'Clique sur la pièce, là où tu veux percer.' };
@@ -121,7 +121,10 @@ const lancer = new T.Raycaster(), viser = e => { const r = $('vue').getBoundingC
 function surface() { if (!modele) return null; const h = lancer.intersectObject(modele)[0]; if (!h) return null; const n = h.face.normal.clone(); if (n.dot(lancer.ray.direction) > 0) n.negate(); return { pt: h.point, n }; }
 function orienter(n) { const y = n.clone().negate(), z = new T.Vector3(0, 0, 1); if (Math.abs(n.z) > .95) z.set(0, n.z > 0 ? 1 : -1, 0); z.addScaledVector(y, -z.dot(y)).normalize(); const x = new T.Vector3().crossVectors(y, z); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); }
 function sur(o, s) { o.pos = s.pt.toArray(); const q = orienter(s.n); o.q = [q.x, q.y, q.z, q.w]; const n = noeud(o.id); if (n) { n.position.copy(s.pt); n.quaternion.copy(q); } }
-async function ajuster(o) { if (o.type !== 'ecran' && o.type !== 'esp') return; const e = o.enf; o.enf = 0; const m = matrice(o); o.enf = e; try { o.enf = (await calcul('enfoncer', { p: { rot: p.rot, taille: p.taille, mat: mat3(), type: o.type, m } })).enf; } catch { /* on garde la valeur */ } refaireObjets(); accrocher(); }
+async function ajuster(o) { if (o.type !== 'ecran' && o.type !== 'esp') return; const e = o.enf; o.enf = 0; const m = matrice(o); o.enf = e; try { o.enf = (await calcul('enfoncer', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), type: o.type, m } })).enf; } catch { /* on garde la valeur */ } refaireObjets(); accrocher(); }
+// la coupe posée par Mokto suit l'écran : c'est là que le bloc emboîte les deux moitiés. Déplacée à la main, elle ne suit plus.
+const seuls = () => { const E = p.objets.filter(o => o.type === 'ecran'), c = p.objets.filter(o => o.type === 'coupe'); return E.length === 1 && c.length === 1 && c[0].suit ? [E[0], c[0]] : null; };
+function suivre() { const l = seuls(); if (!l) return; const [E, c] = l, e = mat3().ecran, y = new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion(...E.q)), q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), y); c.pos = new T.Vector3(...E.pos).addScaledVector(y, E.enf + e.verreEp + e.ep + 7).toArray(); c.q = [q.x, q.y, q.z, q.w]; const n = noeud(c.id); if (n) { n.position.fromArray(c.pos); n.quaternion.fromArray(c.q); } }
 function nouveau(type, o = {}) { const n = p.objets.filter(q => q.type === type).length + 1; return { id: suite++, type, nom: TYPES[type].nom + (n > 1 ? ' ' + n : ''), pos: [0, 0, 0], q: [0, 0, 0, 1], ...TYPES[type].reg, ...o }; }
 async function poserIci(type, s) { memo(); const o = nouveau(type); p.objets.push(o); if (s) sur(o, s); pose = null; choisi = o.id; aide(''); tout(); await ajuster(o); tout(); recalculer(); }
 function choisir(id) { choisi = id; tout(); }
@@ -161,8 +164,8 @@ function souris() {
 
 // ---------- panneaux
 function enlever(id) { memo(); p.objets = p.objets.filter(o => o.id !== id); if (choisi === id) choisi = null; tout(); recalculer(); }
-function miroir(o) { memo(); const c = { ...nouveau(o.type), ...JSON.parse(JSON.stringify({ ...o, id: undefined, nom: undefined })) }, n = nouveau(o.type); c.id = n.id; c.nom = n.nom; c.pos[0] *= -1; c.q = [o.q[0], -o.q[1], -o.q[2], o.q[3]]; if (c.tour) c.tour *= -1; if (o.type === 'coupe') c.pos[2] += 15; else if (Math.abs(o.pos[0]) < 3) { const d = o.type === 'ecran' ? mat3().ecran.l / 2 + 6 : o.type === 'esp' ? 16 : o.l / 2 + 2, x = new T.Vector3(1, 0, 0).applyQuaternion(new T.Quaternion(...o.q)); o.pos = o.pos.map((v, i) => v - x.getComponent(i) * d); c.pos = c.pos.map((v, i) => v + x.getComponent(i) * d); } p.objets.push(c); choisi = c.id; tout(); recalculer(); }
-function droit(o) { memo(); const q = new T.Quaternion(...o.q), arr = v => { const a = v.toArray(), i = a.map(Math.abs).indexOf(Math.max(...a.map(Math.abs))); return new T.Vector3(...a.map((x, k) => k === i ? Math.sign(x) : 0)); }; if (o.type === 'coupe') { const z = arr(new T.Vector3(0, 0, 1).applyQuaternion(q)); q.setFromUnitVectors(new T.Vector3(0, 0, 1), z); } else q.copy(orienter(arr(new T.Vector3(0, 1, 0).applyQuaternion(q)).negate())); o.q = [q.x, q.y, q.z, q.w]; ajuster(o).then(() => { tout(); recalculer(); }); }
+function miroir(o) { memo(); const c = { ...nouveau(o.type), ...JSON.parse(JSON.stringify({ ...o, id: undefined, nom: undefined })) }, n = nouveau(o.type); c.id = n.id; c.nom = n.nom; c.suit = false; c.pos[0] *= -1; c.q = [o.q[0], -o.q[1], -o.q[2], o.q[3]]; if (c.tour) c.tour *= -1; if (o.type === 'coupe') c.pos[2] += 15; else if (Math.abs(o.pos[0]) < 3) { const d = o.type === 'ecran' ? mat3().ecran.l / 2 + 6 : o.type === 'esp' ? 16 : o.l / 2 + 2, x = new T.Vector3(1, 0, 0).applyQuaternion(new T.Quaternion(...o.q)); o.pos = o.pos.map((v, i) => v - x.getComponent(i) * d); c.pos = c.pos.map((v, i) => v + x.getComponent(i) * d); } p.objets.push(c); choisi = c.id; tout(); recalculer(); }
+function droit(o) { memo(); if (o.type === 'coupe') o.suit = false; const q = new T.Quaternion(...o.q), arr = v => { const a = v.toArray(), i = a.map(Math.abs).indexOf(Math.max(...a.map(Math.abs))); return new T.Vector3(...a.map((x, k) => k === i ? Math.sign(x) : 0)); }; if (o.type === 'coupe') { const z = arr(new T.Vector3(0, 0, 1).applyQuaternion(q)); q.setFromUnitVectors(new T.Vector3(0, 0, 1), z); } else q.copy(orienter(arr(new T.Vector3(0, 1, 0).applyQuaternion(q)).negate())); o.q = [q.x, q.y, q.z, q.w]; ajuster(o).then(() => { tout(); recalculer(); }); }
 function panneau() {
   const o = objet(choisi), z = $('p-objet'); z.hidden = !o; if (!o) return z.replaceChildren(); const L = [], plus = [];
   for (const [k, t, a, b, s, r] of REGLAGES[o.type]) {
@@ -181,18 +184,18 @@ let ouvertPlus = false;
 function tout() {
   refaireObjets(); panneau(); accrocher();
   $('objets').replaceChildren(...(p.objets.length ? p.objets.map(o => { const b = el('button', { textContent: o.nom, onclick: () => choisir(o.id === choisi ? null : o.id) }); b.setAttribute('aria-pressed', o.id === choisi); return el('div', { className: 'ligne' }, b, (() => { const x = el('button', { textContent: '✕', onclick: () => enlever(o.id) }); x.setAttribute('aria-label', 'Enlever ' + o.nom); return x; })()); }) : [el('p', { className: 'petit', textContent: 'Rien pour l\'instant. Ajoute un écran avec les boutons en haut de la vue.' })]));
-  $('taille').value = Math.round(p.taille * 10) / 10; $('dim').textContent = dim.map(x => Math.round(x)).join(' × ') + ' mm'; $('juste').disabled = !pret || !p.objets.some(o => o.type === 'ecran' || o.type === 'esp'); $('vider').checked = p.vider.on; $('z-vider').style.display = p.vider.on ? 'grid' : 'none'; $('ep').value = p.vider.ep; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; $('dessous').checked = p.vider.dessous; montrer();
+  $('taille').value = Math.round(Math.max(...dim) * 10) / 10; $('dim').textContent = dim.map(x => Math.round(x)).join(' × ') + ' mm'; $('juste').disabled = !pret || !p.objets.some(o => o.type === 'ecran' || o.type === 'esp'); $('vider').checked = p.vider.on; $('z-vider').style.display = p.vider.on ? 'grid' : 'none'; $('ep').value = p.vider.ep; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; $('dessous').checked = p.vider.dessous; montrer();
 }
 
 // ---------- le modèle
-async function reformer() { const r = await calcul('forme', { p: { rot: p.rot, taille: p.taille } }); if (modele) jeterGeo(modele); modele = new T.Mesh(geo(r.modele), verre); scene.add(modele); dim = r.dim; cible.set(0, 0, dim[2] / 2); resultat = null; }
-function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(rouge); pose = choisi = null; fleches = false; p = { rot: '', taille: 100, vider: { on: true, ep: 2.4, dessous: false }, objets: [] }; passe = []; futur = []; $('alertes').replaceChildren(); $('juste2').hidden = true; $('liens').replaceChildren(); $('total').textContent = ''; $('zip').disabled = true; $('eclate').value = 0; angle = .5; haut = .22; zoom = 1; return tour; }
+async function reformer() { const r = await calcul('forme', { p: { rot: p.rot, taille: p.taille, k: p.k } }); if (modele) jeterGeo(modele); modele = new T.Mesh(geo(r.modele), verre); scene.add(modele); dim = r.dim; cible.set(0, 0, dim[2] / 2); resultat = null; }
+function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(rouge); pose = choisi = null; fleches = false; p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [] }; passe = []; futur = []; $('alertes').replaceChildren(); $('juste2').hidden = true; $('liens').replaceChildren(); $('total').textContent = ''; $('zip').disabled = true; $('eclate').value = 0; angle = .5; haut = .22; zoom = 1; return tour; }
 const q0 = v => { const q = orienter(v); return [q.x, q.y, q.z, q.w]; };
 let mini = 0; async function equiper(z) {                                     // Mokto place tout : écran devant, ESP32 derrière, une coupe entre les deux, à la bonne taille
-  const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, mat: mat3(), z } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
-  const garde = p.objets.filter(o => o.type === 'trou').map(o => ({ ...o, pos: o.pos.map(x => x * r.s) })); if (r.s !== 1) { p.taille *= r.s; await reformer(); if (t !== tour) return false; } p.objets = garde;
+  const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), z } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
+  const garde = p.objets.filter(o => o.type === 'trou').map(o => ({ ...o, pos: o.pos.map(x => x * r.s) })); if (r.s !== 1 || r.k !== p.k) { p.taille *= r.s; p.k = r.k; await reformer(); if (t !== tour) return false; } p.objets = garde;
   p.objets.push(nouveau('ecran', { pos: r.ecran.pos, enf: r.ecran.enf, q: q0(new T.Vector3(0, -1, 0)) })); p.objets.push(nouveau('esp', { pos: r.esp.pos, enf: r.esp.enf, q: q0(new T.Vector3(0, 1, 0)) }));
-  const c = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(0, 1, 0)); p.objets.push(nouveau('coupe', { pos: [0, r.coupe, dim[2] / 2], q: [c.x, c.y, c.z, c.w] })); p.vider.on = true; return r;
+  p.objets.push(nouveau('coupe', { suit: true, tetons: Math.max(...dim) > 130 })); suivre(); p.vider.on = true; return r;
 }
 const cm = x => Math.round(x) + ' mm';
 async function charger(buf, n) {
@@ -234,10 +237,9 @@ function champs() {
   }
 }
 async function juste() {                                        // la plus petite taille où tout ce qui est posé rentre
-  if (!pret) return; attendre('Je cherche la bonne taille…'); const r = await calcul('juste', { p: { rot: p.rot, taille: p.taille, mat: mat3(), objets: p.objets.map(o => ({ ...o, enf: 0, m: matrice({ ...o, enf: 0 }) })) } }); aide(''); if (!r.s) return dire('Même en grand, ça ne rentre pas à cet endroit. Déplace le module en rouge.', true);
-  memo(); const avant = p.taille, fond = mat3().ecran.prof; p.taille *= r.s; for (const o of p.objets) { o.pos = o.pos.map(x => x * r.s); const e = r.enfs.find(x => x.id === o.id); if (e) o.enf = e.enf; }
-  const E = p.objets.filter(o => o.type === 'ecran'), c = p.objets.filter(o => o.type === 'coupe'); if (E.length === 1 && c.length === 1) { const y = new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion(...E[0].q)), z = new T.Vector3(0, 0, 1).applyQuaternion(new T.Quaternion(...c[0].q)); if (Math.abs(y.dot(z)) > .98) c[0].pos = new T.Vector3(...E[0].pos).addScaledVector(y, E[0].enf + fond + .6).toArray(); }
-  await reformer(); dire(`Taille passée de ${cm(avant)} à ${cm(p.taille)} : au plus juste pour ce qui est posé.`); tout(); recalculer();
+  if (!pret) return; attendre('Je cherche la bonne taille…'); const r = await calcul('juste', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), emb: !!seuls(), objets: p.objets.map(o => ({ ...o, enf: 0, m: matrice({ ...o, enf: 0 }) })) } }); aide(''); if (!r.s) return dire('Même en grand, ça ne rentre pas à cet endroit. Déplace le module en rouge.', true);
+  memo(); const avant = Math.max(...dim); p.taille *= r.s; for (const o of p.objets) { o.pos = o.pos.map(x => x * r.s); const e = r.enfs.find(x => x.id === o.id); if (e) o.enf = e.enf; }
+  await reformer(); dire(`Taille passée de ${cm(avant)} à ${cm(Math.max(...dim))} : au plus juste pour ce qui est posé.`); tout(); recalculer();
 }
 
 // ---------- branchements
@@ -251,7 +253,7 @@ $('annuler').onclick = () => remettre(passe, futur); $('refaire').onclick = () =
 addEventListener('keydown', e => { if (/^(TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.type === 'number') return; const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); k === 'y' || e.shiftKey ? remettre(futur, passe) : remettre(passe, futur); } if (k === 'escape') { pose = null; aide(''); tout(); } });
 $('vider').onchange = e => { memo(); p.vider.on = e.target.checked; tout(); recalculer(); }; $('dessous').onchange = e => { memo(); p.vider.dessous = e.target.checked; recalculer(); };
 $('ep').oninput = e => { memo('ep'); p.vider.ep = +e.target.value; $('v-ep').textContent = String(p.vider.ep).replace('.', ',') + ' mm'; }; $('ep').onchange = () => recalculer();
-$('taille').onchange = async e => { const t = +e.target.value; if (!pret || !(t >= 10 && t <= 1000)) return tout(); memo(); const k = t / p.taille; p.taille = t; for (const o of p.objets) o.pos = o.pos.map(x => x * k); await reformer(); tout(); recalculer(); };
+$('taille').onchange = async e => { const t = +e.target.value; if (!pret || !(t >= 10 && t <= 1000)) return tout(); memo(); const k = t / Math.max(...dim); p.taille *= k; for (const o of p.objets) o.pos = o.pos.map(x => x * k); await reformer(); tout(); recalculer(); };
 document.querySelectorAll('[data-rot]').forEach(b => b.onclick = async () => { if (!pret) return; memo(); const a = b.dataset.rot, r = new T.Quaternion().setFromAxisAngle(new T.Vector3(+(a === 'x'), 0, +(a === 'z')), Math.PI / 2), h = dim[2] / 2; p.rot += a; await reformer(); for (const o of p.objets) { const v = new T.Vector3(...o.pos); v.z -= h; v.applyQuaternion(r); v.z += dim[2] / 2; o.pos = v.toArray(); const q = r.clone().multiply(new T.Quaternion(...o.q)); o.q = [q.x, q.y, q.z, q.w]; } tout(); recalculer(); });
 $('ouvrir').onclick = () => $('fichier').click(); $('fichier').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) charger(await f.arrayBuffer(), f.name); };
 addEventListener('dragover', e => { e.preventDefault(); $('depot').hidden = false; }); addEventListener('dragleave', e => { if (!e.relatedTarget) $('depot').hidden = true; });

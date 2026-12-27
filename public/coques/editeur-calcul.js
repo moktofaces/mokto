@@ -8,9 +8,9 @@ const unir = l => M.Manifold.union(l), vol = m => m.volume();
 const pt = (m, [x, y, z]) => [0, 1, 2].map(i => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]);
 const inverse = m => [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, ...[0, 1, 2].map(i => -(m[i * 4] * m[12] + m[i * 4 + 1] * m[13] + m[i * 4 + 2] * m[14])), 1];
 
-function faireForme({ rot, taille }) {                          // le modèle tourné, à sa taille, posé à z = 0
-  const c = rot + '|' + taille; if (c === cleF) return forme;
-  const tourner = m => { for (const a of rot) m = m.rotate(AXE[a]); return m; }, t = tourner(brut), b = t.boundingBox(), poser = m => m.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, -b.min[2]]).scale(taille / unite), m = poser(t); m.numTri();
+function faireForme({ rot, taille, k = 1 }) {                   // le modèle tourné, à sa taille, posé à z = 0 ; k : étiré en profondeur
+  const c = rot + '|' + taille + '|' + k; if (c === cleF) return forme;
+  const tourner = m => { if (k !== 1) m = m.scale([1, k, 1]); for (const a of rot) m = m.rotate(AXE[a]); return m; }, t = tourner(brut), b = t.boundingBox(), poser = m => m.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, -b.min[2]]).scale(taille / unite), m = poser(t); m.numTri();
   jeter(forme); forme = garder(m); for (const a of accents) jeter(a.m); accents = extras.map(a => { const m = poser(tourner(a.m)); m.numTri(); return { ...a, m: garder(m) }; }); cleF = c; return forme;
 }
 function faireVide(F, v) {
@@ -19,23 +19,25 @@ function faireVide(F, v) {
 
 // ---------- ce que chaque module enlève et ajoute, dans son propre repère
 // Écran E : image (diamètre visible), verre (diamètre), verreEp, l et h (circuit), ep, prof (place derrière). Le rond est en haut du circuit, la languette descend.
-const cadre = E => { const l = E.l + 9.7, haut = E.l / 2 + 2, bas = Math.max(E.l / 2, E.h - E.l / 2) + 2; return { l, h: haut + bas, z: (haut - bas) / 2, haut, bas, av: 3.2 + E.verreEp }; };
+// L'écran se glisse par derrière dans une poche du devant. Un bloc troué s'emboîte derrière lui, et dépasse de la coupe pour s'emboîter aussi dans l'arrière.
+const LEVRE = 2, PAROI = 1.8, FICHES = 14;                      // devant du verre, tour de la poche, hauteur laissée aux fiches Dupont en bas du circuit
+const cadre = E => { const l = E.l + .6, haut = E.l / 2 + .3, bas = Math.max(E.l / 2, E.h - E.l / 2) + .3, av = LEVRE + E.verreEp, dos = av + E.ep; return { l, h: haut + bas, z: (haut - bas) / 2, haut, bas, av, dos, coupe: dos + 5, fin: dos + 9.5 }; };
 const bloc = (K, marge, r, y0, y1) => prisme(K.l + 2 * marge, K.h + 2 * marge, r, y0, y1).translate([0, 0, K.z]);
+const aretes = (K, h) => unir([K.coupe - 2.2, K.coupe + 2.2].flatMap(y => { const p = [[K.l / 2 - .6, y - 1], [K.l / 2 + h, y - .15], [K.l / 2 + h, y + .15], [K.l / 2 - .6, y + 1]]; return [p, p.map(([a, b]) => [-a, b]).reverse()].map(q => plat([q]).extrude(20).translate([0, 0, -10])); }));
+const poche = (K, y1) => bloc(K, 0, .8, 0, y1).add(aretes(K, .5));
 function socle(E) {
-  const K = cadre(E), rond = (d, y, h, d2 = d) => cyl(d, h, d2).rotate([-90, 0, 0]).translate([0, y, 0]), ex = E.l / 2 + .3, P = [];
-  for (const s of [-1, 1]) for (const z of [-9, 9]) P.push(pave(s * (ex + .9) - .9, K.av - 1, z - 5.2, 1.8, 6, 10.4).subtract(pave(s * (ex + .9) - 1.9, K.av + .2, z - 4.4, 3.8, 2.3, 8.8)));
-  return M.Manifold.union([bloc(K, 0, 6, 0, K.av).subtract(M.Manifold.union([rond(E.image + .8, -1, K.av + 2), rond(E.image + 8.4, -.01, 2.41, E.image + .8), rond(E.verre + .6, 3.2, E.verreEp + 5)])), ...P]);
+  const K = cadre(E), rond = (d, y, h, d2 = d) => cyl(d, h, d2).rotate([-90, 0, 0]).translate([0, y, 0]);
+  return bloc(K, .5, 2, 0, K.av).subtract(unir([rond(E.image + .8, -1, K.av + 2), rond(E.image + 4.4, -.01, 1.5, E.image + .8), rond(E.verre + .6, LEVRE, E.verreEp + 5)]));
 }
-function profilClip(E) {
-  const K = cadre(E), ex = E.l / 2 + .3, bx = ex + 1.95, appui = K.av + E.ep - .2, pont = K.av + E.ep + 10, cz = K.av + 2.4, miroir = p => p.map(([x, y]) => [-x, y]).reverse(), P = [[[-bx - 1.4, pont], [bx + 1.4, pont], [bx + 1.4, pont + 2.6], [-bx - 1.4, pont + 2.6]]];
-  for (const q of [[[13, appui], [ex - .6, appui], [ex - .6, pont + .1], [13, pont + .1]], [[bx, pont + .1], [bx - .0, cz], [bx - .7, cz], [bx - .7, cz - .6], [bx + .5, K.av + .4], [bx + 1.4, K.av + .4], [bx + 1.4, pont + .1]]]) P.push(q, miroir(q));
-  return M.CrossSection.union(P.map(p => plat([p]))).extrude(8);
+function tenon(E) {                                             // le bloc : un cadre, ouvert en bas pour les fiches ; il n'appuie sur le circuit qu'au milieu des côtés
+  const K = cadre(E), o = Math.min(24, E.l - 8), c = bloc(K, -.15, 1.4, K.dos, K.fin).subtract(unir([bloc(K, -2.4, 1, K.dos - 1, K.fin + 1), pave(-o / 2, K.dos - 1, -K.bas - 1, o, 12, FICHES), pave(-99, K.dos - 1, 13, 198, 2.2, 99), pave(-99, K.dos - 1, -112, 198, 2.2, 99)]));
+  return unir([c, pave(-K.l / 2 + 1, K.dos + 3.5, FICHES - K.bas, K.l - 2, K.fin - K.dos - 3.5, 2.2), aretes(K, .35)]);
 }
-const clips = E => M.Manifold.union([-13, 5].map(z => profilClip(E).translate([0, 0, z])));
-const clipsPlats = E => { const c = profilClip(E); return c.add(c.translate([0, 18, 0])); };
+const tenonPlat = E => tenon(E).rotate([90, 0, 0]);
+const essai = E => { const K = cadre(E); return bloc(K, PAROI, 3, 0, K.coupe).subtract(poche(K, K.fin)).add(socle(E)); };
 
-function ecran(o, F, E) {
-  const K = cadre(E), FOND = E.prof, e = { renforts: [], reserves: [bloc(K, -.05, 6, 0, FOND + .01)], supports: [socle(E)], percements: [cyl(E.image + 8.4, o.enf + 15).rotate([90, 0, 0]).translate([0, .01, 0])] };
+function ecran(o, F, E, emb) {                                  // emb : une coupe passe au bon endroit, le bloc réunit les deux moitiés
+  const K = cadre(E), FOND = E.prof, e = { renforts: [], reserves: [emb ? poche(K, K.fin + .3).add(pave(-14, K.dos, -K.bas, 28, FOND - K.dos, FICHES)) : poche(K, FOND + .01)], supports: [socle(E)], percements: [cyl(E.image + 4.4, o.enf + 15, E.image + 4.4 + o.enf + 15).rotate([90, 0, 0]).translate([0, .01, 0])] };
   let fin = 0;
   const sortie = (x, z) => {                                    // l'épaisseur de matière derrière l'écran, là où elle le touche ; jamais un autre mur plus loin
     const s = F.rayCast(pt(o.m, [x, 0, z]), pt(o.m, [x, LOIN, z])).map(r => ({ y: r.distance * LOIN, n: r.normal })).filter(r => r.y > FOND).sort((a, b) => a.y - b.y)[0]; return s && s.n[0] * o.m[4] + s.n[1] * o.m[5] + s.n[2] * o.m[6] > 0 ? s.y : 0;
@@ -43,9 +45,10 @@ function ecran(o, F, E) {
   e.libre = !sortie(0, 0); if (o.trappe) for (const x of [-K.l / 2, 0, K.l / 2]) for (const z of [-K.bas, 0, K.haut]) { const y = sortie(x, z); if (y) fin = Math.max(fin, y + 2); }
   if (fin) {
     const boss = j => unir([-1, 1].map(s => M.Manifold.sphere(2.5, 48).translate([s * (K.l / 2 - .75 + j), FOND + 3.2, 0])));
-    e.reserves.push(bloc(K, 1.5, 7.5, FOND, fin), boss(.1)); e.couvercle = [bloc(K, 1.35, 7.35, FOND + .1, fin), boss(0)];
+    e.reserves.push(bloc(K, 1.5, 3, FOND, fin), boss(.1)); e.couvercle = [bloc(K, 1.35, 2.85, FOND + .1, fin), boss(0)];
   }
-  e.renforts.push(bloc(K, 3.5, 9, 0, fin || 13)); e.corps = bloc(K, 0, 6, .5, K.av + 4.8); e.fil = [0, FOND - 8, 0]; return e;
+  e.renforts.push(bloc(K, 2.4, 3.9, -o.enf - 5, fin || K.fin + .3)); if (emb) e.renforts.push(bloc(K, 60, 3, K.coupe, K.fin + .3));      // une cloison à l'arrière, tenue par toute la paroi
+  e.corps = bloc(K, 1.2, 2.7, K.av - .8, K.fin).add(cyl(E.verre + 3, K.av).rotate([-90, 0, 0]).translate([0, .5, 0])); e.fil = [0, FOND - 8, 7 - K.bas]; return e;
 }
 // Carte B : l (largeur), long, ep. Composants dessous, picots et Dupont dessus.
 const ZB = 7;
@@ -56,7 +59,7 @@ function esp32(o, B) {                                          // plateau, rail
   let rails = unir(R); if (dehors) rails = rails.rotate([0, 0, 180]).translate([0, Y, 0]);
   P.push(rails); const bas = m => m.translate([0, 0, -ZB + 1.6]), dessous = o.pied > 0 ? pave(-l0 / 2, 0, -o.pied, l0, Y, o.pied + .1) : null;
   return { renforts: [bas(pave(-l0 / 2 - 3.5, 0, -2, l0 + 7, 8, 30)), ...(dessous ? [bas(dessous)] : [])], supports: [bas(unir(P))], corps: bas(P[0]), fil: [0, Y * .68, 11],
-    reserves: [bas(pave(-l0 / 2 - 1.8, dehors ? -.01 : 2.4, 0, l0 + 3.6, dehors ? Y + 4 : Y + 1.6, 28))],
+    reserves: [bas(pave(-l0 / 2 - 1.8, dehors ? -.01 : 2.4, 0, l0 + 3.6, dehors ? Y + 4 : Y - .9, 28))],
     percements: [dehors ? bas(pave(-L / 2 - 3, -o.enf - 15, 2.4, L + 6, o.enf + 15.5, 21)) : prisme(13.5, 8.5, 3.6, -o.enf - 15, 2.6)] };
 }
 function trou(o) {
@@ -84,12 +87,13 @@ function tetons(o, F, plein) {
 }
 
 function calculer(p) {
-  const F = faireForme(p), alertes = [], pieces = [], dehors = []; let corps = F, creux = null, petit = false;
+  const F = faireForme(p), KE = cadre(p.mat.ecran), alertes = [], pieces = [], dehors = []; let corps = F, creux = null, petit = false;
   if (p.vider.on) { creux = faireVide(F, p.vider); if (!creux) alertes.push('La pièce est trop fine pour être vidée à cette épaisseur.'); }
   if (creux) {
     let v = creux; if (p.vider.dessous) { const z = F.boundingBox().min[2], s = creux.slice(creux.boundingBox().min[2] + .8); if (!s.isEmpty()) v = v.add(s.extrude(p.vider.ep + 6).translate([0, 0, z - 3])); } corps = F.subtract(v);
   }
-  const L = p.objets.map(o => ({ o, e: o.type === 'ecran' ? ecran(o, F, p.mat.ecran) : o.type === 'esp' ? esp32(o, p.mat.esp) : null })).filter(x => x.e).map(({ o, e }) => {
+  const emboite = o => p.objets.some(c => { if (c.type !== 'coupe' || Math.abs([4, 5, 6].reduce((a, i, k) => a + o.m[i] * c.m[8 + k], 0)) < .98) return false; const y = [0, 1, 2].reduce((a, k) => a + (c.m[12 + k] - o.m[12 + k]) * o.m[4 + k], 0); return Math.abs(y - KE.coupe) < 1.5; });
+  const L = p.objets.map(o => ({ o, e: o.type === 'ecran' ? ecran(o, F, p.mat.ecran, emboite(o)) : o.type === 'esp' ? esp32(o, p.mat.esp) : null })).filter(x => x.e).map(({ o, e }) => {
     const T = m => m.transform(o.m); for (const k of ['renforts', 'reserves', 'supports', 'percements']) e[k] = e[k].map(T); e.corps = T(e.corps); e.sort = vol(e.corps.subtract(F)) / vol(e.corps); if (e.couvercle) e.couvercle = e.couvercle.map(T); return { o, e };
   });
   const trous = p.objets.filter(o => o.type === 'trou').map(o => ({ o, m: trou(o).transform(o.m) })), coupes = p.objets.filter(o => o.type === 'coupe');
@@ -129,7 +133,7 @@ function calculer(p) {
   for (const a of couleurs) if (!a.m.isEmpty()) { poser(a.nom, 'accent', a.m); pieces[pieces.length - 1].coul = a.coul; }
   const LE = L.filter(x => x.o.type === 'ecran');
   for (const { o, e } of LE) if (e.couvercle) { let c = F.intersect(e.couvercle[0]).add(e.couvercle[1].intersect(F)); if (enleve.length) c = M.Manifold.difference([c, ...enleve]); const g = c.decompose().filter(m => vol(m) > 40); if (g.length) { c = unir(g); poser('Trappe' + (LE.length > 1 ? ' ' + o.nom : ''), 'trappe', c, c.transform(inverse(o.m)).rotate([90, 0, 0])); } }
-  for (const { o } of LE) poser('Clips' + (LE.length > 1 ? ' ' + o.nom : ''), 'clips', clips(p.mat.ecran).transform(o.m), clipsPlats(p.mat.ecran));
+  for (const { o } of LE) poser('Bloc' + (LE.length > 1 ? ' ' + o.nom : ''), 'clips', tenon(p.mat.ecran).transform(o.m), tenonPlat(p.mat.ecran));
   chevilles.forEach((c, i) => poser('Tétons' + (chevilles.length > 1 ? ' ' + (i + 1) : ''), 'tetons', c.vue, unir(Array.from({ length: c.n }, (_, k) => c.t.translate([k * 8, 0, 0])))));
   return { pieces, alertes, dehors, petit };
 }
@@ -137,40 +141,53 @@ function calculer(p) {
 // ---------- trouver la place et la taille. « s » : combien le modèle est agrandi par rapport à F ; on rapetisse les modules d'autant pour chercher dans F.
 const reduire = (m, s) => m.map((v, i) => i < 12 && i % 4 < 3 ? v / s : v), avancer = (m, y) => { const r = m.slice(); for (let i = 0; i < 3; i++) r[12 + i] += m[4 + i] * y; return r; };
 const contour = (x, z0, z1, r) => { const l = []; for (const [cx, cz, a0] of [[x - r, z1 - r, 0], [r - x, z1 - r, 90], [r - x, z0 + r, 180], [x - r, z0 + r, 270]]) for (const a of [0, 45, 90]) { const t = (a0 + a) * Math.PI / 180; l.push([cx + r * Math.cos(t), cz + r * Math.sin(t)]); } l.push([0, z0], [0, z1], [x, (z0 + z1) / 2], [-x, (z0 + z1) / 2]); return l; };
-function gabarit(type, mat) {                                   // la place prise par un module : son contour, à plusieurs profondeurs
-  if (type === 'ecran') { const K = cadre(mat.ecran); return { bord: contour(K.l / 2, -K.bas, K.haut, 6), ys: [.6, 5, mat.ecran.prof * .6, mat.ecran.prof], x: K.l / 2 - 1, z0: -K.bas + 1, z1: K.haut - 1, fond: mat.ecran.prof }; }
-  const l = mat.esp.l / 2 + 4.6, z0 = 1.6 - ZB; return { bord: contour(l, z0, z0 + 28, 1), ys: [4, (mat.esp.long + 4) / 2, mat.esp.long + 4], x: mat.esp.l / 2 + 2, z0, z1: 6, fond: mat.esp.long + 4 };
+function gabarit(type, mat, libre) {                            // la place prise par un module, en morceaux : un contour à plusieurs profondeurs, et sa boîte pour les chocs
+  if (type === 'ecran') {
+    const E = mat.ecran, K = cadre(E), r = E.verre / 2 + 2, y0 = K.av - .8, fin = libre ? E.prof : K.fin, rond = Array.from({ length: 16 }, (_, i) => [r * Math.cos(i * Math.PI / 8), r * Math.sin(i * Math.PI / 8)]);
+    const bord = contour(K.l / 2 + PAROI, -K.bas - PAROI, K.haut + PAROI, 3), l = [{ bord: rond, ys: [.6], x: r, z0: -r, z1: r }, { bord, ys: [y0, K.coupe, fin], x: K.l / 2 + 1, z0: -K.bas - 1, z1: K.haut + 1 }];
+    if (!libre) l.push({ bord: contour(15.2, -K.bas - 1.4, FICHES - K.bas, 1), ys: [K.fin, (K.fin + E.prof) / 2, E.prof], x: 14, z0: -K.bas, z1: FICHES - K.bas });
+    return { l, creux: [...rond.map(([x, z]) => [x, z, .3]), [0, 0, .3], ...bord.map(([x, z]) => [x, z, y0 - .3])], fond: libre ? E.prof : K.fin, K };
+  }
+  const x = mat.esp.l / 2 + 2, z0 = 1.6 - ZB, fond = mat.esp.long + 4, creux = []; for (let i = -2; i <= 2; i++) for (let j = 0; j <= 4; j++) creux.push([i * x / 2, z0 + (6 - z0) * j / 4, 0]);
+  return { l: [{ bord: contour(mat.esp.l / 2 + 4.6, z0, z0 + 28, 1), ys: [4, fond / 2, fond], x, z0, z1: 6 }], creux, fond };
 }
 const DIR = [.0731, .9861, .1493];
 const dedans = (F, q) => F.rayCast(q, q.map((x, i) => x + DIR[i] * 5000)).length % 2 === 1;
-function creuxDe(F, m, g, n = 2) {                              // de combien rentrer le module pour que son cadre affleure sans dépasser
-  let y = -1 / 0; for (let i = -n; i <= n; i++) for (let j = 0; j <= 2 * n; j++) { const x = i * g.x / n, z = g.z0 + (g.z1 - g.z0) * j / (2 * n), r = F.rayCast(pt(m, [x, -20, z]), pt(m, [x, 25, z])).map(r => r.distance * 45 - 20); if (r.length) y = Math.max(y, Math.min(...r)); }
-  return Number.isFinite(y) ? Math.max(0, Math.min(20, Math.ceil(y * 2) / 2 + .5)) : 0;
+function creuxDe(F, m, g) {                                     // de combien rentrer le module pour qu'il affleure sans dépasser
+  let y = -1 / 0; for (const [x, z, d] of g.creux) { const r = F.rayCast(pt(m, [x, -20, z]), pt(m, [x, 25, z])).map(r => r.distance * 45 - 20); if (r.length) y = Math.max(y, Math.min(...r) - d); }
+  return Number.isFinite(y) ? Math.max(0, Math.min(20, Math.ceil(y * 2) / 2)) : 0;
 }
-function rentre(F, m, g, enfs) { for (const e of enfs) { const n = avancer(m, e); if (g.ys.every(y => g.bord.every(([x, z]) => dedans(F, pt(n, [x, y, z]))))) return e; } return null; }
-const essais = (F, m, g, max) => { const e = creuxDe(F, m, g); return [0, 1.5, 3, 5].map(x => e + x).filter(x => x <= max); };
-const enfoncer = p => { const F = faireForme(p); return { enf: creuxDe(F, p.m, gabarit(p.type, p.mat), 3) }; };
+function rentre(F, m, g, enfs) { for (const e of enfs) { const n = avancer(m, e); if (g.l.every(q => q.ys.every(y => q.bord.every(([x, z]) => dedans(F, pt(n, [x, y, z])))))) return e; } return null; }
+const essais = (F, m, g, max) => { const e = creuxDe(F, m, g); return [0, .5, 1, 2, 3.5, 5].map(x => e + x).filter(x => x <= max); };
+const enfoncer = p => { const F = faireForme(p); return { enf: creuxDe(F, p.m, gabarit(p.type, p.mat)) }; };
 const DEVANT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], DERRIERE = [-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0];
 
-function equiper(p) {                                           // écran devant, ESP32 derrière, une coupe entre les deux ; agrandit le modèle tant que ça ne rentre pas ; un personnage (p.z) part du plus petit possible
-  const F = faireForme(p), b = F.boundingBox(), D = b.max.map((x, i) => x - b.min[i]), gE = gabarit('ecran', p.mat), gB = gabarit('esp', p.mat), zs = p.z ? [p.z] : Array.from({ length: 15 }, (_, i) => D[2] * (.2 + i * .05)).sort((x, y) => Math.abs(x - D[2] * .62) - Math.abs(y - D[2] * .62));
-  const zb = p.z ? [-.12, -.08, -.16, -.04, 0, .04, .08, -.2].map(d => p.z + d * p.taille) : Array.from({ length: 12 }, (_, i) => D[2] * (.08 + i * .06));
-  const devant = zs.map(z => [z, F.rayCast([0, -5000, z], [0, 5000, z])[0]]).filter(x => x[1]).map(([z, r]) => [z, Math.min(...F.rayCast([0, -5000, z], [0, 5000, z]).map(q => q.position[1]))]);
-  const dos = zb.map(z => [z, F.rayCast([0, -5000, z], [0, 5000, z]).map(q => q.position[1])]).filter(x => x[1].length).map(([z, l]) => [z, Math.max(...l)]);
-  let s = Math.max(p.z ? .3 : 1, (gE.x * 2 + 4) / D[0], (gE.z1 - gE.z0 + 4) / D[2], (gE.fond + gB.fond) / D[1]); 
-  for (; s * p.taille <= Math.max(256, p.taille); s *= p.z ? 1.015 : 1.04) for (const [z, y] of devant) {
+function placer(F, p, gE, gB, s, pas, encore) {                 // la première taille, à partir de s, où tout rentre
+  const b = F.boundingBox(), D = b.max.map((x, i) => x - b.min[i]), K = gE.K, bord = (z, dos) => { const l = F.rayCast([0, -5000, z], [0, 5000, z]).map(q => q.position[1]); return l.length ? dos ? Math.max(...l) : Math.min(...l) : null; };
+  const zs = (p.z ? [0, .015, .03, .045, .06, .08, -.02].map(d => p.z + d * p.taille) : Array.from({ length: 15 }, (_, i) => D[2] * (.2 + i * .05)).sort((x, y) => Math.abs(x - D[2] * .62) - Math.abs(y - D[2] * .62))).map(z => [z, bord(z)]).filter(x => x[1] !== null);
+  const loin = p.z ? [] : Array.from({ length: 12 }, (_, i) => D[2] * (.08 + i * .06));
+  for (s = Math.max(s, (K.l + 3) / D[0], (K.h + 3) / D[2], (gE.fond + gB.fond) / D[1]); encore(s); s *= pas) for (const [z, y] of zs) {
     const mE = reduire([...DEVANT, 0, y, z, 1], s), e = rentre(F, mE, gE, essais(F, mE, gE, 14)); if (e === null) continue;
-    const fin = y + (e + gE.fond + 1.2) / s; for (const [zd, yd] of dos) { if (yd - (gB.fond + 1) / s < fin) continue; const mB = reduire([...DERRIERE, 0, yd, zd, 1], s), f = rentre(F, mB, gB, essais(F, mB, gB, 9)); if (f === null || yd - (f + gB.fond + .5) / s < fin) continue;
-      return { s, ecran: { pos: [0, y * s, z * s], enf: e }, esp: { pos: [0, yd * s, zd * s], enf: f }, coupe: fin * s - .6 }; }
+    for (const zd of [...[-2, -4, 1, -5, 3, -9, -13, -18].map(d => z + d / s), ...loin]) {       // l'ESP32 au-dessus des fiches de l'écran touche presque le bloc ; sinon il passe derrière elles
+      const yd = bord(zd, 1), dessus = (zd - z) * s - ZB - .4 >= FICHES - K.bas, fin = y + (e + (dessus ? K.fin + 1 : p.mat.ecran.prof + 1.2)) / s; if (yd === null || yd - (gB.fond + 1) / s < fin) continue;
+      const mB = reduire([...DERRIERE, 0, yd, zd, 1], s), f = rentre(F, mB, gB, essais(F, mB, gB, 9)); if (f === null || yd - (f + gB.fond + .5) / s < fin) continue;
+      return { s, ecran: { pos: [0, y * s, z * s], enf: e }, esp: { pos: [0, yd * s, zd * s], enf: f } };
+    }
   }
   return { mini: s * p.taille };                                // trop grand pour une imprimante courante
 }
+function equiper(p) {                                           // écran devant, ESP32 derrière. Un fichier est agrandi au besoin ; un personnage (p.z) prend la plus petite taille, quitte à être plus profond
+  const gE = gabarit('ecran', p.mat), gB = gabarit('esp', p.mat), max = Math.max(256, p.taille); if (!p.z) return { ...placer(faireForme(p), p, gE, gB, 1, 1.04, s => s * p.taille <= max), k: p.k };
+  const F = faireForme({ ...p, k: 1 }); let r = { mini: max }, note = 1 / 0;
+  for (const k of [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]) { const c = k ** .35, q = placer(k === 1 ? F : F.scale([1, k, 1]), p, gE, gB, .3, 1.015, s => s * p.taille <= max && s * c < note); if (q.s) { r = { ...q, k }; note = q.s * c; } }
+  return r;
+}
 function justeTaille(p) {                                       // la plus petite taille où tous les modules posés rentrent
-  const F = faireForme(p), L = p.objets.filter(o => o.type === 'ecran' || o.type === 'esp').map(o => ({ o, g: gabarit(o.type, p.mat) })); if (!L.length) return {};
+  const F = faireForme(p), L = p.objets.filter(o => o.type === 'ecran' || o.type === 'esp').map(o => ({ o, g: gabarit(o.type, p.mat, !p.emb) })); if (!L.length) return {};
   const D = F.boundingBox(), mini = Math.max(...L.map(({ g }) => g.fond)) / Math.max(...D.max.map((x, i) => x - D.min[i]));
   for (let s = Math.max(.15, mini * .8); s < 12 && s * p.taille < 1500; s *= 1.03) {
     const r = []; for (const { o, g } of L) { const m = reduire(o.m, s), e = rentre(F, m, g, essais(F, m, g, 14)); if (e === null) break; r.push({ id: o.id, enf: e, m: avancer(m, e), g }); } if (r.length < L.length) continue;
-    const choc = r.some((a, i) => r.some((b, j) => i !== j && [0, .5, 1].some(k => a.g.bord.some(([x, z]) => { const q = pt(a.m, [x, a.g.fond * k, z]), d = [0, 1, 2].map(i => q[i] - b.m[12 + i]), l = [0, 4, 8].map(c => (d[0] * b.m[c] + d[1] * b.m[c + 1] + d[2] * b.m[c + 2]) * s * s); return Math.abs(l[0]) < b.g.x && l[1] > 0 && l[1] < b.g.fond && l[2] > b.g.z0 && l[2] < b.g.z1; })))); if (choc) continue;
+    const choc = r.some((a, i) => r.some((b, j) => i !== j && a.g.l.some(u => b.g.l.some(v => [0, .5, 1].some(t => u.bord.some(([x, z]) => { const q = pt(a.m, [x, u.ys[0] + (u.ys.at(-1) - u.ys[0]) * t, z]), d = [0, 1, 2].map(i => q[i] - b.m[12 + i]), l = [0, 4, 8].map(c => (d[0] * b.m[c] + d[1] * b.m[c + 1] + d[2] * b.m[c + 2]) * s * s); return Math.abs(l[0]) < v.x && l[1] > 0 && l[1] < v.ys.at(-1) && l[2] > v.z0 && l[2] < v.z1; })))))); if (choc) continue;
     return { s, enfs: r.map(({ id, enf }) => ({ id, enf })) };
   }
   return {};
@@ -186,7 +203,7 @@ onmessage = ({ data: d }) => { file = file.then(async () => {
       if (d.quoi === 'personnage') { const q = personnage(d.nom), b = q.corps.boundingBox(); q.corps.numTri(); oublier(); brut = garder(q.corps); unite = Math.max(...b.max.map((x, i) => x - b.min[i])); extras = q.accents.map(a => { a.m.numTri(); return { ...a, m: garder(a.m) }; }); r = { taille: unite, z: q.z }; }
       if (d.quoi === 'equiper') r = equiper(d.p);
       if (d.quoi === 'juste') r = justeTaille(d.p);
-      if (d.quoi === 'essai') r = maillage(socle(d.mat.ecran).rotate([-90, 0, 0]).translate([0, 0, 0]));
+      if (d.quoi === 'essai') r = maillage(essai(d.mat.ecran).rotate([90, 0, 0]).rotate([180, 0, 0]));
       if (d.quoi === 'forme') { const F = faireForme(d.p), b = F.boundingBox(); r = { modele: maillage(F), dim: b.max.map((x, i) => x - b.min[i]) }; }
       if (d.quoi === 'enfoncer') r = enfoncer(d.p);
       if (d.quoi === 'calculer') r = calculer(d.p);

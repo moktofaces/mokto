@@ -2,7 +2,9 @@
 
 **Première version programmée le 26 décembre 2026** : étapes 0 (sauf la mesure d'un vrai écran) à 5, et la copie en miroir pour deux écrans. Essayée dans Chrome avec Spore, un anneau de 300 mm et un fichier de 1,1 million de triangles. **Rien n'a encore été imprimé.**
 
-Deuxième version le même jour : placement et taille automatiques, 11 formes de personnages (`personnages.js`), choix du matériel. Le montage automatique d'avant et Spore sont retirés. Ensuite : les personnages partent de la plus petite taille où tout rentre, et leurs formes sont étirées de 10 à 20 % en profondeur (`PROFOND`), car écran, fils et carte se suivent dans ce sens.
+Deuxième version le même jour : placement et taille automatiques, 11 formes de personnages (`personnages.js`), choix du matériel. Le montage automatique d'avant et Spore sont retirés.
+
+Troisième version : plus de clips. L'écran entre par derrière dans une poche du devant, un bloc troué (`tenon`) s'emboîte derrière lui et dépasse de la coupe de 4,5 mm pour s'emboîter dans l'arrière : il tient l'écran et réunit les deux moitiés (jeu de 0,15 mm par côté, arêtes de 0,35 mm qui claquent dans des rainures). La coupe suit l'écran (`suit`) tant qu'on ne la déplace pas. L'ESP32 se loge juste derrière l'écran, au-dessus des fiches. Les personnages partent de la plus petite taille où tout rentre ; avec une grande carte ils deviennent plus profonds (`k`) au lieu de grossir. À vérifier à l'impression : la tenue et le jeu du bloc, la forme réelle du circuit (compté comme un rectangle).
 
 Tailles relevées en ligne, à confirmer avec de vraies pièces : écran courant 38 × 45,5 mm (fiche d'un module à 7 broches), Waveshare 37,5 × 40,4, Waveshare tactile 38,5 × 39,9 (une autre page dit 37 × 39,15), Adafruit 36,2 × 42,4, C3 SuperMini 18 × 22,5, S3 Zero 18 × 23,5, XIAO 17,5 × 21, S3 DevKitC-1 28 × 70. Pas de source trouvée pour le DevKit 30 broches (28,5 × 51,5), l'épaisseur du verre et des circuits. Les C6 SuperMini changent trop d'un vendeur à l'autre (23 à 30 mm) : mesures à donner à la main.
 

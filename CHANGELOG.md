@@ -3,7 +3,7 @@
 ## À venir
 
 - L'atelier 3D devient un éditeur. On choisit un personnage ou on ouvre un STL ou un OBJ : l'écran et l'ESP32 se placent tout seuls, l'intérieur se vide, la pièce se coupe en deux pour le montage. On peut ensuite tout faire glisser, percer, couper, copier en miroir, annuler.
-- Une coque pour chaque personnage de la galerie, plus un chevalier : 11 formes, avec les cornes, bonnets, oreilles et barbes à imprimer dans leur couleur. Chacune prend la plus petite taille où ton matériel rentre. Spore est retiré.
+- Une coque pour chaque personnage de la galerie, plus un chevalier : 11 formes, avec les cornes, bonnets, oreilles et barbes à imprimer dans leur couleur. Chacune prend la plus petite taille où ton matériel rentre. L'écran est tenu par un bloc troué qui s'emboîte derrière lui et réunit aussi les deux moitiés, à la place des clips et des tétons : Mokto passe de 90 à 58 mm de large. Spore est retiré.
 - Le modèle est agrandi tout seul quand l'écran et la carte ne rentrent pas, jusqu'à 256 mm. « Taille au plus juste » cherche la plus petite taille possible.
 - On choisit son écran et sa carte dans une liste, ou on donne ses mesures. Le cadre, les clips et les rails sont calculés d'après ces tailles.
 - Les gros modèles s'ouvrent, jusqu'à 6 millions de triangles, et sont allégés tout seuls. Un anneau abîmé garde son trou quand on le répare.

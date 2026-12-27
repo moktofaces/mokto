@@ -51,11 +51,8 @@ const FORMES = {
     const plume = hull([boule(6, 0, 0, C + 46, 32), boule(5, 0, 14, C + 46, 32)]).add(chaine([[0, 4, C + 50, 7], [0, 6, C + 66, 10], [0, 18, C + 77, 12], [0, 36, C + 76, 11], [0, 51, C + 64, 8.5], [0, 60, C + 48, 5], [0, 63, C + 36, 2]]));
     return { corps: corps.subtract(unir(fentes)), accents: [{ nom: 'Plume', coul: 'accent', m: plume }, { nom: 'Visière', coul: 'accent', m: visiere }, ...pivots] }; },
 };
-// Plus profond, donc moins large à matériel égal : l'écran et la carte se suivent dans la profondeur, et ça ne se voit pas de face.
-const PROFOND = { ronde: 1.2, momie: 1.2, monstre: 1.2, chat: 1.2, robot: 1.2, ferraille: 1.2, bonnet: 1.2, noel: 1.2, rocher: 1.2, chevalier: 1.1 };
 export function personnage(nom) {
   const p = (FORMES[nom] ?? FORMES.ronde)(), accents = []; for (const a of p.accents ?? []) { let m = a.m; for (const b of accents) if (m.intersect(b.m).volume() > .5) m = m.subtract(b.m); accents.push({ ...a, m }); }
-  const k = PROFOND[nom] ?? 1, etirer = m => k === 1 ? m : m.scale([1, k, 1]);
-  return { corps: etirer(p.corps.simplify(.025)), accents: accents.map(a => ({ ...a, m: etirer(a.m) })), z: p.c ?? C };
+  return { corps: p.corps.simplify(.025), accents, z: p.c ?? C };
 }
 export const NOMS = Object.keys(FORMES);
