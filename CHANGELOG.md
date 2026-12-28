@@ -17,8 +17,9 @@ Le détail :
 - Place pour les visages : 960 Ko au lieu de 1 984, dont 480 par le wifi. 24 visages de la galerie en prennent moins de 400.
 - Le site lit la table de mémoire de la carte avant d'écrire : l'envoi rapide et « Les récupérer » marchent avec l'ancienne organisation et la nouvelle. « Les récupérer » reprend aussi les broches, la rotation et le deuxième écran.
 - « Monter ton Mokto » explique comment autoriser son téléphone, changer les visages sans câble et mettre à jour, avec les pannes courantes. Nouvelle doc : `docs/acces.md`.
-- La galerie montre les votes des visages de la communauté : un pouce levé, un pouce baissé et leur nombre, sur la carte et la fiche.
-- Un visage retiré par la modération dit à son auteur comment le proposer à nouveau : le modifier nettement.
+- La galerie montre les votes des visages et des humeurs de la communauté : un pouce levé, un pouce baissé et leur nombre, sur la carte et la fiche.
+- Quand la modération retire un visage ou une humeur, son auteur lit comment proposer à nouveau sa création : la modifier nettement.
+- « Modifier » une humeur depuis « Ma collection » ouvre bien l'éditeur.
 - `npm run verifier` contrôle le découpage de la mémoire et la taille des programmes, et essaie sans carte les règles d'accès.
 
 ## 0.7.1, 27 décembre 2026
