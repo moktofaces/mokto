@@ -172,7 +172,7 @@ function carteG(nom, sous, ouvrir, dedans, basculerSel, cle, bas) {
 let yeuxG = lire('yeuxG', false); const vu = d => yeuxG ? yeuxSeuls(d) : d;
 const versionYeux = d => F.verifier(F.fermer({ ...yeuxSeuls(d), id: undefined, source: undefined, nom: (d.nom + ' · yeux').slice(0, 24), auteur: d.auteur }));
 function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), cleV(d), votes(d.info)); perso(c, d); animer(c, vu(d)); if (d.cache) k.classList.add('cache'); return k; })); }
-function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, 'humeur:' + x.f.code, votes(x)); perso(c, d); jouerH(c, x.f, d); return k; })); }
+function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, 'humeur:' + x.f.code, votes(x)); k.classList.add('hum'); perso(c, d); jouerH(c, x.f, d); return k; })); }
 // ma collection : les coeurs (genre:ref) et ce qu'ils designent, charges a la connexion
 let coeurs = new Set(), gardes = { base: [], visages: [], humeurs: [] }, packs = [];
 const cleV = d => d.id ? 'visage:' + d.id : base.includes(d) ? 'base:' + (d.ref ?? d.nom) : null;
@@ -977,7 +977,7 @@ async function chargerMesH() {
 let hvote = [];
 function listeH(id, l, boutons, texte) {
   oublier($(id)); const d = base[0];
-  $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, x.f.nom, el('small', {}, ...[texte(x)].flat())), el('div', { className: 'l actions' }, ...boutons(x).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
+  $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte hum' }, c, el('span', {}, x.f.nom, el('small', {}, ...[texte(x)].flat())), el('div', { className: 'l actions' }, ...boutons(x).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
 }
 const confirmer = (t, f) => e => { if (e.currentTarget.dataset.sur) return f(); demander(e.currentTarget, t); };
 function majListesH() {
