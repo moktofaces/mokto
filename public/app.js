@@ -37,8 +37,7 @@ let der = 0; const boucle = t => { if (t - der > 40) { der = t; acteurs.forEach(
 if (!calme) requestAnimationFrame(boucle);
 
 // remix : un visage parti d'un autre garde le nom et l'auteur de celui-ci (site seulement, la carte l'ignore ; meme regle dans serveur/index.js)
-// categories d'un visage : celles choisies par l'auteur (meme liste dans serveur/index.js), plus celles qui se deduisent du visage
-F.TAGS = ['Monstres', 'Animaux', 'Robots', 'Héros', 'Pop culture', 'Fêtes', 'Mignons', 'Pixel art'];
+// categories d'un visage : celles choisies par l'auteur (meme liste dans serveur/index.js), plus celles qui se deduisent du visage. La liste F.TAGS est dans recette.js
 const lireTags = l => Array.isArray(l) ? [...new Set(l.filter(t => F.TAGS.includes(t)))].slice(0, 4) : [];
 function tagsDe(d) {
   const t = new Set(d.tags ?? []), k = d.coque?.type, m = (d.yeux ?? []).map(o => o.modele?.tpl);
@@ -1305,7 +1304,9 @@ function lireRecette() {
   $('r-sel').disabled = $('r-ed').disabled = !recetteV;
 }
 $('r-texte').oninput = () => { clearTimeout(rt); rt = setTimeout(lireRecette, 300); };
-$('r-consignes').onclick = async () => { try { await navigator.clipboard.writeText(Recette.consignes()); dire('Consignes copiées. Colle-les dans ton IA, décris le visage que tu veux, puis colle sa réponse ici.'); } catch { dire('La copie n\'a pas marché. Autorise le presse-papier pour ce site.'); } };
+const copierIA = (id, texte, ok) => { $(id).onclick = async () => { try { await navigator.clipboard.writeText(texte()); dire(ok); } catch { dire('La copie n\'a pas marché. Autorise le presse-papier pour ce site.'); } }; };
+copierIA('r-consignes', Recette.message, 'Message copié. Colle-le dans ton IA et décris ton visage à la fin.');
+copierIA('r-guide', Recette.consignes, 'Guide complet copié. Colle-le dans ton IA, puis décris ton visage.');
 $('r-exemple').onclick = () => { $('r-texte').value = JSON.stringify(Recette.ecrire(base[3] ?? F.verifier(vierge())), null, 2); lireRecette(); };
 $('r-sel').onclick = () => { if (!recetteV) return; if (dansCarte(recetteV) < 0) basculer(recetteV); dire('« ' + recetteV.nom + ' » est dans ta sélection.'); };
 $('r-ed').onclick = () => { if (recetteV) { editer({ ...recetteV }, null); location.hash = 'editeur'; } };

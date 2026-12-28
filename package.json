@@ -8,6 +8,7 @@
     "start": "node demarrer.mjs",
     "firmware": "node outils/firmware.mjs",
     "base": "wrangler d1 execute mokto --remote --file=schema.sql",
+    "ia": "node outils/ia.mjs",
     "verifier": "node outils/verifier.mjs",
     "publier": "wrangler deploy"
   },

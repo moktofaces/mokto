@@ -13,6 +13,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | `sources-firmware/` | Le firmware Mokto (Arduino, bibliothèque LovyanGFX) |
 | `coques/` | Les coques à imprimer, en OpenSCAD, et une [boîte de dev](coques/boite-dev/) pour deux écrans |
 | `outils/visages.js` | Redessine les personnages de départ : `node outils/visages.js` |
+| `docs/recette-ia.md` | Le guide à donner à une IA (ChatGPT, Claude, Gemini…) pour qu'elle crée un visage. Écrit par `npm run ia`, à relancer quand la recette ou les modèles d'yeux changent |
 | `serveur/` | Comptes, votes, modération et liens de partage (Cloudflare Workers et base D1) |
 
 ## Cartes

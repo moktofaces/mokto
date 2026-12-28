@@ -1,5 +1,9 @@
 # Ce qui change
 
+## Prochaine version
+
+- Créer un visage avec une IA : « Copier le message pour une IA » donne un court message qui renvoie vers un guide détaillé, `docs/recette-ia.md`. Si l'IA n'ouvre pas les liens, « Copier le guide complet » reste là. On peut aussi coller la réponse de l'IA en entier, avec son texte autour.
+
 ## 0.7.1, 27 décembre 2026
 
 - « Monter ton Mokto » explique comment ajouter un deuxième écran : pièces, schéma, réglages et pannes courantes.
