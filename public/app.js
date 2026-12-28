@@ -72,7 +72,7 @@ const ouvrirLien = () => tenter(async () => {
 });
 function montrer(d, ouvrir) {
   vueH = null; $('z-hum').hidden = false; $('modif').textContent = 'Partir de ce visage'; $('aut').hidden = false;
-  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur + (votes(d, 1) && ' · ' + votes(d, 1));
+  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur; $('aut').append(...votes(d));
   const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
   $('partage').hidden = !adresseDe(d); finPartage(); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
 }
@@ -156,12 +156,17 @@ function boutonCoeur(cle, nom) {                       // garder dans ma collect
   if (!cle || heberge) return []; const b = el('button', { className: 'coeur', onclick: () => aimer(cle, nom) }); b.innerHTML = SVG_COEUR;
   b.maj = () => { const o = coeurs.has(cle); b.setAttribute('aria-pressed', o); b.ariaLabel = o ? 'Retirer ' + nom + ' de tes favoris' : 'Mettre ' + nom + ' dans tes favoris'; }; b.maj(); boutonsSel.add(b); return [b];
 }
-// votes d'un visage publie ; vide s'il n'en a pas (visage de base, ou publie directement par la moderation)
-const votes = (d, contre) => { const i = d.info; return i?.statut !== 'public' || !(i.pour || contre && i.contre) ? '' : i.pour + (i.pour > 1 ? ' votes' : ' vote') + ' pour' + (contre ? ', ' + i.contre + ' contre' : ''); };
+// votes d'un visage publie : pouces et nombres ; rien s'il n'en a pas (visage de base, ou publie directement par la moderation)
+const SVG_POUCE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5v10H3.5v-10zM7 10.5l4-7.5c1.7 0 2.8 1.2 2.5 2.9L12.9 9.5h5.6a2 2 0 0 1 2 2.4l-1.3 7a2 2 0 0 1-2 1.6H7"/></svg>';
+function votes(d) {
+  const i = d.info; if (i?.statut !== 'public' || !(i.pour || i.contre)) return [];
+  const p = (n, k) => { const e = el('span', { className: 'pouce ' + k, ariaHidden: 'true' }); e.innerHTML = SVG_POUCE; e.append(n); return e; };
+  return [el('span', { className: 'votes', role: 'img', ariaLabel: i.pour + ' pour, ' + i.contre + ' contre', title: i.pour + ' pour, ' + i.contre + ' contre' }, p(i.pour, 'haut'), p(i.contre, 'bas'))];
+}
 function carteG(nom, sous, ouvrir, dedans, basculerSel, cle, bas) {
   const c = el('canvas', { className: 'rond' }), b = el('button', { className: 'sel', onclick: basculerSel });
   b.maj = () => { const o = dedans(); b.textContent = o ? '✓ Sélection' : '+ Sélection'; b.setAttribute('aria-pressed', o); b.ariaLabel = o ? 'Retirer ' + nom + ' de ta sélection' : 'Ajouter ' + nom + ' à ta sélection'; };
-  b.maj(); boutonsSel.add(b); return [el('div', { className: 'carte g' }, ...boutonCoeur(cle, nom), el('button', { className: 'voir', onclick: ouvrir }, c, el('span', {}, nom, el('small', { textContent: sous }), ...(bas ? [el('small', { textContent: bas })] : []))), b), c];
+  b.maj(); boutonsSel.add(b); return [el('div', { className: 'carte g' }, ...boutonCoeur(cle, nom), el('button', { className: 'voir', onclick: ouvrir }, c, el('span', {}, nom, el('small', { textContent: sous }), ...(bas ?? []))), b), c];
 }
 // « yeux seuls » : le fond de couleur et la bouche disparaissent, les yeux agrandis sur fond noir (yeuxSeuls, plus bas)
 let yeuxG = lire('yeuxG', false); const vu = d => yeuxG ? yeuxSeuls(d) : d;
