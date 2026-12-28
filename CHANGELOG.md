@@ -1,5 +1,11 @@
 # Ce qui change
 
+## 0.8.2, 28 décembre 2026
+
+- L'administrateur et les modérateurs peuvent publier un visage, des yeux ou une humeur sans attendre les votes, avec un motif obligatoire. L'auteur voit ce motif dans « Ma collection », et l'administrateur retrouve ces publications, avec qui les a faites, dans la page Compte. Un modérateur ne peut pas publier ses propres créations.
+- Un visage signalé mais correct se garde avec « Garder en ligne », à la place de « Publier ».
+- Le programme de la carte ne change pas, à part son numéro.
+
 ## 0.8.1, 28 décembre 2026
 
 - « Ma sélection » rappelle les trois étapes en haut de la page : choisir un visage, l'ajouter, l'envoyer. Le rappel disparaît après un premier envoi réussi, ou avec sa croix.

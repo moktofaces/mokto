@@ -3,7 +3,7 @@ import { partage } from './partage.js';
 import { MAJEUR, changeVisage, changeHumeur } from './ressemblance.js';
 const SEUIL = 3;          // ecart de votes pour publier ou refuser un visage
 const SIGNALEMENTS = 3;   // signalements avant retrait automatique
-const MOTIFS = ['copie', 'choquant', 'casse', 'autre'], SIGNALER = [...MOTIFS, 'pseudo'];
+const MOTIFS = ['copie', 'choquant', 'casse', 'autre'], SIGNALER = [...MOTIFS, 'pseudo'], PUBLIER = ['lancement', 'qualite', 'verifie', 'autre'];      // PUBLIER : pourquoi la moderation publie sans attendre les votes
 const plat = s => s.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();      // pour comparer deux pseudos
 const JOUR = 86400, maintenant = () => Math.floor(Date.now() / 1000);
 
@@ -75,6 +75,9 @@ function codeCustom() {                     // une lettre, cinq caracteres, au m
 // Dernier retrait par la moderation : son motif (montre a l'auteur) et qui l'a fait (montre a l'admin seulement).
 const retrait = (col, ref) => `(SELECT motif FROM moderations WHERE ${col}=${ref} AND faire='retire' ORDER BY id DESC LIMIT 1)`;
 const retirePar = (col, ref) => `(SELECT p.pseudo FROM moderations m LEFT JOIN comptes p ON p.id=m.compte WHERE m.${col}=${ref} AND m.faire='retire' ORDER BY m.id DESC LIMIT 1) par`;
+// Publie a la main, sans attendre les votes : meme principe. La decision date de la derniere mise a jour, sinon elle parle d'une version d'avant.
+const publie = (col, x) => `(SELECT motif FROM moderations WHERE ${col}=${x}.id AND faire='public' AND motif IS NOT NULL AND cree>=${x}.maj ORDER BY id DESC LIMIT 1)`;
+const publiePar = (col, x) => `(SELECT p.pseudo FROM moderations m LEFT JOIN comptes p ON p.id=m.compte WHERE m.${col}=${x}.id AND m.faire='public' AND m.motif IS NOT NULL ORDER BY m.id DESC LIMIT 1) par`;
 function codeLien() {                       // adresse de partage d'un visage : 8 caracteres au hasard, sans ceux qui se confondent (0 o, 1 l i)
   const T = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = '';
   while (s.length < 8) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 248 && s.length < 8) s += T[b % 31];
@@ -148,9 +151,10 @@ async function api(rq, env, a) {
   const uid = moi.id, admin = !!env.ADMIN && env.ADMIN.toLowerCase() === moi.email, role = admin ? 'admin' : moi.role === 'moderateur' ? 'moderateur' : 'membre', modo = role !== 'membre', id = Number.isInteger(d.id) ? d.id : 0;
   if (!poste) {
     if (a === 'moi') return rendre({ connecte: true, pseudoRefuse: await val('SELECT pseudo FROM pseudos_refuses WHERE compte=? AND nouveau=? LIMIT 1', uid, moi.pseudo) ?? null, pseudo: moi.pseudo, email: moi.email, admin, role, prefs: JSON.parse(moi.prefs ?? 'null') });
-    if (a === 'mes') return liste(await tout(`SELECT ${CHAMPS}, CASE WHEN statut='retire' THEN ${retrait('visage', 'v.id')} END retrait${DE}WHERE v.compte=? ORDER BY maj DESC`, uid));
+    if (a === 'mes') return liste(await tout(`SELECT ${CHAMPS}, CASE WHEN statut='retire' THEN ${retrait('visage', 'v.id')} END retrait, CASE WHEN statut='public' THEN ${publie('visage', 'v')} END publie${DE}WHERE v.compte=? ORDER BY maj DESC`, uid));
     if (a === 'attente') return liste(await tout(`SELECT ${CHAMPS}, COALESCE((SELECT v FROM votes WHERE visage=v.id AND compte=?),0) monvote${DE}WHERE statut='attente' AND v.compte<>? ORDER BY maj LIMIT 30`, uid, uid));
     if (a === 'signales' && modo) return liste(await tout(`SELECT ${CHAMPS}, (SELECT GROUP_CONCAT(motif || CASE WHEN texte<>'' THEN ' : ' || texte ELSE '' END, ' / ') FROM signalements WHERE visage=v.id) motifs${DE}WHERE (statut='attente' OR (statut='public' AND v.id IN (SELECT visage FROM signalements))) AND (? OR v.compte<>?) ORDER BY motifs IS NULL, maj LIMIT 40`, +admin, uid));      // les signales d'abord ; jamais un visage prive
+    if (a === 'publies' && admin) return liste(await tout(`SELECT ${CHAMPS}, ${publie('visage', 'v')} publie, ${publiePar('visage', 'v')}${DE}WHERE statut='public' AND ${publie('visage', 'v')} IS NOT NULL ORDER BY maj DESC LIMIT 30`));
     if (a === 'retires' && admin) return liste(await tout(`SELECT ${CHAMPS}, ${retrait('visage', 'v.id')} retrait, ${retirePar('visage', 'v.id')}${DE}WHERE statut='retire' ORDER BY maj DESC LIMIT 60`));
     if (a === 'equipe' && admin) return rendre(await tout('SELECT c.pseudo, c.email, r.role FROM roles r JOIN comptes c ON c.id=r.compte ORDER BY r.cree'));
     if (a === 'collection') {                // ce qui a un coeur : les personnages Mokto par leur nom, le reste tel qu'il est maintenant
@@ -161,9 +165,10 @@ async function api(rq, env, a) {
       return rendre({ base: de('base'), visages: v, humeurs: h });
     }
     if (a === 'packs') return rendre((await tout('SELECT id, nom, json, maj FROM packs WHERE compte=? ORDER BY maj DESC', uid)).map(({ json, ...r }) => ({ ...r, ...JSON.parse(json) })));
-    if (a === 'h-mes') return rendre(sortirH(await tout(`SELECT CASE WHEN statut='retire' THEN ${retrait('humeur', 'h.id')} END retrait, ${HUMEUR}WHERE h.compte=? ORDER BY maj DESC`, uid)));
+    if (a === 'h-mes') return rendre(sortirH(await tout(`SELECT CASE WHEN statut='retire' THEN ${retrait('humeur', 'h.id')} END retrait, CASE WHEN statut='public' THEN ${publie('humeur', 'h')} END publie, ${HUMEUR}WHERE h.compte=? ORDER BY maj DESC`, uid)));
     if (a === 'h-attente') return rendre(sortirH(await tout(`SELECT ${HUMEUR}WHERE statut='attente' AND h.compte<>? ORDER BY maj LIMIT 30`, uid)));
     if (a === 'h-merge' && modo) return rendre(sortirH(await tout(`SELECT (SELECT GROUP_CONCAT(motif || CASE WHEN texte<>'' THEN ' : ' || texte ELSE '' END, ' / ') FROM h_signalements WHERE humeur=h.id) motifs, ${HUMEUR}WHERE statut IN ('attente','public') AND (? OR h.compte<>?) ORDER BY motifs IS NULL, pour-contre DESC, maj LIMIT 60`, +admin, uid)));
+    if (a === 'h-publies' && admin) return rendre(sortirH(await tout(`SELECT ${publie('humeur', 'h')} publie, ${publiePar('humeur', 'h')}, ${HUMEUR}WHERE statut='public' AND ${publie('humeur', 'h')} IS NOT NULL ORDER BY maj DESC LIMIT 30`)));
     if (a === 'h-retires' && admin) return rendre(sortirH(await tout(`SELECT ${retrait('humeur', 'h.id')} retrait, ${retirePar('humeur', 'h.id')}, ${HUMEUR}WHERE statut='retire' ORDER BY maj DESC LIMIT 60`)));
     refus('inconnu', 404);
   }
@@ -192,7 +197,9 @@ async function api(rq, env, a) {
     if (!modo) refus('réservé aux modérateurs', 403);
     const de = { public: admin ? "'attente','public','retire'" : "'attente','public'", refuse: "'attente','public'", retire: "'attente','public'" }, faire = Object.hasOwn(de, d.faire) ? d.faire : refus('action inconnue');
     if (faire === 'retire' && !MOTIFS.includes(d.motif)) refus('choisis un motif');
-    const x = propre(d.texte, 300), motif = faire === 'retire' ? d.motif + (x ? ' : ' + x : '') : null, si = `id=? AND statut IN (${de[faire]}) AND (? OR compte<>?)`, p = [id, +admin, uid];
+    const x = propre(d.texte, 300), sansVotes = faire === 'public' && await val(`SELECT statut FROM ${table} WHERE id=?`, id) === 'attente';      // publier avant la fin du vote demande un motif, garder ou remettre en ligne non
+    if (sansVotes && !PUBLIER.includes(d.motif)) refus('choisis un motif'); if (sansVotes && d.motif === 'autre' && !x) refus('écris le motif');
+    const motif = faire === 'retire' || sansVotes ? d.motif + (x ? ' : ' + x : '') : null, si = `id=? AND statut IN (${de[faire]}) AND (? OR compte<>?)`, p = [id, +admin, uid];
     const r = await env.DB.batch([
       q(`INSERT INTO moderations(${col},compte,faire,motif,cree) SELECT id,?,?,?,? FROM ${table} WHERE ${si}`, uid, faire, motif, t, ...p),
       q(`DELETE FROM ${SIGN[col]} WHERE ${col} IN (SELECT id FROM ${table} WHERE ${si})`, ...p),
