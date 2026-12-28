@@ -1373,6 +1373,32 @@ function ronde() {                                    // les derniers de la comm
   $('ap-t').textContent = c.length ? 'Nos personnages, et ceux que la communauté dessine.' : 'Nos personnages, et bientôt les tiens.'; $('ap-b').textContent = c.length ? 'Voir la communauté' : 'Voir la galerie'; $('ap-b').href = c.length ? '#communaute' : '#visages';
 }
 
+// ---------- le guide de montage : ce que montrent l'ecran, le telephone et le site, redessine d'apres le programme de la carte ----------
+function vuesMontage() {
+  if (!base.length || $('montage').hidden || $('montage').dataset.vues) return; $('montage').dataset.vues = 1;
+  const f = n => base.find(d => d.ref === n) ?? base[0], bloc = (c, h) => { const e = el('div', { className: c }); e.innerHTML = h; return e; }, visage = d => { const c = el('canvas', { className: 'rond' }); animer(c, d); return c; };
+  const b = (t, c = '') => '<span class="v-b ' + c + '">' + t + '</span>', l = (...x) => '<div class="v-l">' + x.join('') + '</div>';
+  const rond = (fond, dedans) => bloc('v-rond', '<svg viewBox="0 0 240 240" font-family="DM Sans,sans-serif" font-weight="600" text-anchor="middle"><rect width="240" height="240" fill="' + fond + '"/>' + dedans + '</svg>'), texte = (t, y, taille, c = '#21123a') => '<text x="120" y="' + y + '" font-size="' + taille + '" fill="' + c + '">' + t + '</text>';
+  // un faux QR code : les trois reperes et des cases au hasard, aucun lecteur n'y trouve rien
+  const qr = (n, vif) => { let h = 7, s = ''; const coin = (x, y) => '<path fill="#21123a" d="M' + x + ' ' + y + 'h7v7h-7z"/><path fill="#fff6dc" d="M' + (x + 1) + ' ' + (y + 1) + 'h5v5h-5z"/><path fill="' + vif + '" d="M' + (x + 2) + ' ' + (y + 2) + 'h3v3h-3z"/>';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { h = h * 1103515245 + 12345 & 0x7fffffff; if (!((x < 8 || x > n - 9) && y < 8 || x < 8 && y > n - 9) && h >> 16 & 1) s += 'M' + x + ' ' + y + 'h1v1h-1z'; } return '<path fill="#21123a" d="' + s + '"/>' + coin(0, 0) + coin(n - 7, 0) + coin(0, n - 7); };
+  const ecranQr = (titre, gros, vif) => rond('#fff6dc', '<g transform="translate(57.5 39.5) scale(5)">' + qr(25, vif) + '</g>' + texte(titre, 32, 18, vif) + texte(gros, 189, 18) + texte('salon', 212, 14) + '<circle cx="120" cy="120" r="117.5" fill="none" stroke="' + vif + '" stroke-width="4"/>');
+  const LOGO = [[0, 0, 4, 22, 0], [20, 0, 4, 22, 0], [4, 2, 2, 16, 0], [18, 2, 2, 16, 0], [6, 4, 2, 14, 0], [16, 4, 2, 14, 0], [8, 6, 2, 12, 0], [14, 6, 2, 12, 0], [10, 8, 4, 10, 0], [4, 8, 2, 6, 1], [6, 10, 4, 4, 1], [18, 8, 2, 6, 1], [14, 10, 4, 4, 1], [7, 11, 2, 2, 0], [15, 11, 2, 2, 0], [8, 18, 2, 2, 2], [14, 18, 2, 2, 2]].map(q => '<path fill="' + ['#21123a', '#ffcb2e', '#fff6dc'][q[4]] + '" d="M' + (48 + q[0] * 6) + ' ' + (56 + q[1] * 6) + 'h' + q[2] * 6 + 'v' + q[3] * 6 + 'h-' + q[2] * 6 + 'z"/>').join('');
+  const anime = d => { const z = el('div', { className: 'v-rond' }); z.append(visage(d)); return z; }, deux = (...x) => { const z = el('div', { className: 'v-deux' }); z.append(...x.map(anime)); return z; }, tel = h => bloc('v-tel', '<b>mokto-salon</b>' + h);
+  const mokto = f('Mokto'), v = F.ouvrir(mokto), carte1 = bloc('v-carte', l('Mokto', b('+', 'vise'))), page1 = tel(l(b('↻ Tourner l\'image'), b('Cerclage')) + l(b('Content'), b('Fâché'), b('Auto', 'on')));
+  carte1.prepend(tete(mokto)); page1.querySelector('b').after(visage(mokto));
+  const VUES_MT = {
+    envoi: [[carte1, 'Dans la galerie, touche le +.'], [bloc('v-site', '<b>Ma sélection</b><span>Son nom</span><div class="v-champ">salon</div><span>Ton wifi</span><div class="v-champ">facultatif, en 2,4 GHz</div>' + l(b('Envoyer sur ma carte', 'on'))), 'Le nom, le wifi si tu veux, puis l\'envoi.'], [bloc('v-site', '<b>Le site veut se connecter à un port série</b><div class="v-champ" style="background:#cfe6ff">USB JTAG/serial debug unit</div>' + l(b('Connexion', 'on'), b('Annuler'))), 'Le navigateur demande quelle carte : choisis-la, puis « Connexion ».']],
+    demarrage: [[rond('#ffcb2e', LOGO + texte('salon', 213, 17)), 'Au démarrage : le logo et son nom.'], [ecranQr('1. Wifi', 'exemple2', '#ee4438'), 'Vise-le pour rejoindre son wifi. Le mot de passe est dessous.'], [ecranQr('2. Ouvrir', '192.168.4.1', '#044248'), 'Vise-le pour ouvrir sa page.'], [anime(mokto), 'Et le visage s\'anime.']],
+    ecrans: [[deux(F.vue(v, -1), F.vue(v, 1)), '« Un œil par écran »'], [deux(mokto, mokto), '« Un seul visage »']],
+    code: [[tel('<p>Pour commander ce Mokto, autorise cet appareil une fois.</p>' + l(b('Afficher le code', 'on vise'))), 'Sur la page du Mokto.'], [rond('#fff6dc', texte('Code d\'accès', 80, 17) + texte('482 913', 138, 44, '#ee4438') + texte('salon', 178, 17) + '<path d="M222 61a117.5 117.5 0 1 1-102-58.5" fill="none" stroke="#ee4438" stroke-width="4"/>'), 'Son écran montre le code. L\'anneau est le temps qui reste.'], [tel('<p>Pour commander ce Mokto, autorise cet appareil une fois.</p>' + l('<span class="v-b" style="flex:1">482 913</span>', b('Valider', 'vise'))), 'Tape le code, puis « Valider ».'], [page1, 'C\'est ouvert : tu choisis visage et humeur.']],
+    ajouter: [[tel(l(b('Ajouter un appareil', 'vise')) + '<div class="v-qr"><svg viewBox="0 0 29 29">' + qr(29, '#21123a').replaceAll('#fff6dc', '#fff') + '</svg></div><p>Sinon, ouvre http://192.168.1.20 et tape ce code :</p><b class="v-code">730 264</b>'), 'Sur le téléphone déjà autorisé.'], [tel('<p><strong>Cet appareil est autorisé.</strong></p>'), 'Sur l\'autre, après avoir visé le QR code.']],
+    maj: [[bloc('v-site', '<b>Par le wifi</b><span>Adresse</span><div class="v-champ">mokto-salon.local</div>' + l(b('Vérifier ma carte'), b('Mettre à jour', 'on'))), 'Sur le site : vérifie, puis mets à jour.'], [tel('<p>Installer la version ' + ($('version').textContent.match(/\d+\.\d+\.\d+/)?.[0] ?? 'plus récente') + ' ? Il garde ses visages et ses réglages. Ne le débranche pas.</p>' + l(b('Installer', 'on vise'), b('Annuler'))), 'Sur la page du Mokto : confirme.']],
+  };
+  VUES_MT.ajouter[1][0].append(visage(mokto));
+  document.querySelectorAll('#montage .vues').forEach(z => z.append(...VUES_MT[z.dataset.vue].map(([image, t]) => { image.ariaHidden = 'true'; return el('figure', {}, image, el('figcaption', { textContent: t.replace(/ (?=[:»])|(?<=«) /g, '\u00a0') })); })));
+}
+
 // ---------- depuis du code : une recette (recette.js), ecrite a la main ou par une IA ----------
 let recetteV = null, rt = 0;
 function lireRecette() {
@@ -1395,12 +1421,12 @@ const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'sel
 function page() {
   const h = location.hash.slice(1); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
   const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
-  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport();
+  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage();
   if (p === 'galerie') { filtreG = VUES[h]; $('z-visages').append(...(h === 'communaute' ? [$('z-com'), $('z-base')] : [$('z-base'), $('z-com')])); filtrer(); }
 }
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = true; else $('publier').textContent = 'Proposer à la communauté';
 fetch('galerie/base.json').then(r => r.json()).then(l => {
-  base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); demarrerH(); lireRecette();
+  base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); vuesMontage(); demarrerH(); lireRecette();
   if (!lire('carte3', null)) { carte = base.slice(0, 4); } majCarte(); editer(F.verifier(lire('brouillon', null) || {}) || vierge(), lire('ident', null));
 }).catch(() => dire("Les visages de départ n'ont pas pu être chargés. Recharge la page."));
 connecter().then(d => { depot = d; }).catch(() => recevoir(null));
