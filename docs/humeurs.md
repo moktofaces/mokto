@@ -38,7 +38,7 @@ Une humeur peut avoir de 2 à 6 `etapes`, jouées en boucle. Chaque étape a sa 
 | `bx`, `coin` | bouche déplacée de côté, puis tordue en coin (-100 à 100, négatif à gauche) |
 | `tire` | langue tirée, de 0 à 100 ; sans effet sur les charbons et les barres LED |
 
-La première étape est toujours la même que la pose de la fiche : un firmware d'avant les animations montre donc une pose fixe. Dans la carte, les étapes sont rangées après les alias (`Etape`, 16 octets, 250 au maximum pour toutes les humeurs). Le calcul est dans `jouer`, identique dans `moteur.js` et `moteur.h`. La carte donne ses fiches et leurs étapes à l'adresse `/humeurs`.
+La première étape est toujours la même que la pose de la fiche : un firmware d'avant les animations montre donc une pose fixe. Dans la carte, les étapes sont rangées après les alias (`Etape`, 16 octets, 250 au maximum pour toutes les humeurs). Le calcul est dans `jouer`, identique dans `moteur.js` et `moteur.h`. La carte donne ses fiches et leurs étapes à l'adresse `/humeurs`, aux appareils autorisés ([acces.md](acces.md)).
 
 ## Dans le site
 
@@ -52,4 +52,4 @@ La page « Créer une humeur » (`#humeurs`, ouverte depuis l'éditeur) règle u
 
 Une custom en double peut aussi être redirigée vers une officielle qui existe déjà. Son auteur garde alors sa version en privé, sous un nouveau code. Une officielle ne se supprime pas, même si le compte de son auteur disparaît.
 
-Les nouvelles officielles arrivent sur les cartes au prochain flash, sans nouveau firmware.
+Les nouvelles officielles arrivent sur les cartes au prochain envoi des visages, par USB ou par wifi, sans nouveau programme.

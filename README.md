@@ -8,12 +8,22 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | Dossier | Contenu |
 |---|---|
 | `public/` | Le site : galerie, éditeur, flash USB. Sans compilation, installable, utilisable hors ligne |
+| `docs/` | Les docs ci-dessous |
 | `public/coques/` | L'atelier 3D : la coque de chaque personnage, ou un STL à soi. L'écran et l'ESP32 y sont placés tout seuls, à la taille du matériel choisi, puis on ajuste à la main et on télécharge les pièces |
 | `moteur/` | **MoktoFaces**, le moteur de visages en bibliothèque Arduino, réutilisable seul |
 | `sources-firmware/` | Le firmware Mokto (Arduino, bibliothèque LovyanGFX) |
 | `coques/` | Les coques à imprimer, en OpenSCAD, et une [boîte de dev](coques/boite-dev/) pour deux écrans |
 | `outils/visages.js` | Redessine les personnages de départ : `node outils/visages.js` |
 | `serveur/` | Comptes, votes, modération et liens de partage (Cloudflare Workers et base D1) |
+
+## Docs
+
+- Monter un Mokto pas à pas, le commander, le mettre à jour, dépanner : [le guide du site](https://moktofaces.com/#montage)
+- [Commander un Mokto par le wifi](docs/acces.md) : autorisations, clé d'API, adresses, domotique
+- [Parler à la carte par USB](docs/usb.md)
+- [Deux écrans, un œil sur chacun](docs/mode-eyes.md)
+- [Les humeurs](docs/humeurs.md), [les yeux en calques](docs/yeux-calques.md), [l'atelier des coques](docs/atelier-coques.md)
+- [Ce qui change à chaque version](CHANGELOG.md)
 
 ## Cartes
 
@@ -49,9 +59,10 @@ Sur Cloudflare, avec les comptes :
 2. Dans `wrangler.jsonc`, mets l'identifiant de ta base, ton domaine et `EXPEDITEUR`
 3. `npm run base`
 4. Crée une clé sur resend.com, valide ton domaine, puis `npx wrangler secret put RESEND_KEY`. Même commande pour `ADMIN`, l'e-mail du compte administrateur
-5. `npm run publier`
+5. Dans `sources-firmware/mokto.ino`, ajoute l'adresse de ton site à `SITES`, puis `npm run firmware -- tout`. Sans ça, les cartes refusent ses envois par wifi
+6. `npm run publier`
 
-Ensuite, une version se publie toute seule : mets le numéro dans `VERSION` et `package.json`, complète `CHANGELOG.md`, lance `npm run firmware -- tout` puis `npm run verifier`, et pose l'étiquette `vX.Y.Z` sur `main`. GitHub contrôle, met à jour les tables et publie (`.github/workflows/publier.yml`). Il lui faut deux secrets : `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
+Ensuite, une version se publie toute seule : mets le numéro dans `VERSION`, `package.json` et `package-lock.json`, complète `CHANGELOG.md`, lance `npm run firmware -- tout` puis `npm run verifier`, et pose l'étiquette `vX.Y.Z` sur `main`. GitHub contrôle, met à jour les tables et publie (`.github/workflows/publier.yml`). Il lui faut deux secrets : `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
 
 ## Compiler le firmware
 
@@ -59,6 +70,13 @@ Ensuite, une version se publie toute seule : mets le numéro dans `VERSION` et `
     npm run firmware -- tout    pour les quatre puces, avant de publier
 
 La première fois, les outils s'installent dans le dossier `.mokto` de ton compte : environ 1,7 Go à télécharger et 7 Go sur le disque. L'IDE Arduino n'est pas touché. Pour les mettre ailleurs, définis la variable `MOKTO_OUTILS`.
+
+`npm run verifier` contrôle les versions, le découpage de la mémoire et la taille des programmes. Avec un compilateur C++ (`g++` ou `clang++`), il essaie aussi les règles d'accès de la carte (`sources-firmware/controles.h`).
+
+## Changer les visages
+
+- **Par USB** : « Envoi rapide » change les visages et les humeurs, et garde tout le reste.
+- **Par le wifi** : choisis un code wifi (onglet « Par le wifi ») avant un envoi complet par USB. Ensuite, ce code et l'adresse de la carte suffisent. Il n'a rien à voir avec le code à six chiffres montré par l'écran. Un envoi par wifi tient dans 480 Ko ; 24 visages de la galerie en prennent moins de 400.
 
 ## Mettre à jour sa carte
 
@@ -102,17 +120,12 @@ La carte ne répond qu'à `mokto-salon.local`, `mokto-salon` et son adresse IP, 
 Ce qui change quelque chose passe en POST. **Depuis la 0.8, `/set` en GET ne marche plus** : il répond 401 sans autorisation, 405 avec.
 
     CLE=la-cle-lue-par-usb
-    curl -H "X-Mokto-Cle: $CLE" -d v=2 http://mokto-salon.local/set                          visage numéro 2 (le premier est 0)
-    curl -H "X-Mokto-Cle: $CLE" -d h=content http://mokto-salon.local/set                    humeur, par son nom, son numéro ou son code ; auto pour qu'elle change seule
-    curl -H "X-Mokto-Cle: $CLE" -d h=k7x2p9 -d sinon=content http://mokto-salon.local/set    humeur de secours si la carte ne connaît pas le code
-    curl -H "X-Mokto-Cle: $CLE" -d r=1 http://mokto-salon.local/set                          tourne l'image, en quarts de tour (0 à 3)
-    curl -H "X-Mokto-Cle: $CLE" -d nom=bureau http://mokto-salon.local/set                   changer de nom, la carte redémarre
-    curl -H "X-Mokto-Cle: $CLE" http://mokto-salon.local/etat                                état en JSON
-    curl -H "X-Mokto-Cle: $CLE" http://mokto-salon.local/voisins                             les autres Mokto du réseau
+    curl -H "X-Mokto-Cle: $CLE" -d v=2 http://mokto-salon.local/set          visage numéro 2 (le premier est 0)
+    curl -H "X-Mokto-Cle: $CLE" -d h=content http://mokto-salon.local/set    humeur, ou auto pour qu'elle change seule
+    curl -H "X-Mokto-Cle: $CLE" -d nom=bureau http://mokto-salon.local/set   changer de nom, la carte redémarre
+    curl -H "X-Mokto-Cle: $CLE" http://mokto-salon.local/etat                état en JSON
 
-Dans `/etat` : `ips` (images par seconde), `demarrages` (nombre d'allumages), `memoireReglages` (0 si tout va bien), `majWifi` (la carte accepte la mise à jour par wifi), `programme` (`app0` ou `app1`), `majRatee` (une mise à jour a été annulée au démarrage). Sans autorisation, il donne seulement le nom, la version, la puce, `majWifi` et la place pour les visages.
-
-Un site hébergé ailleurs que sur moktofaces.com ou `localhost:8787` doit ajouter son adresse à `SITES`, en tête de `sources-firmware/mokto.ino`, puis recompiler : la carte refuse les visages et les programmes des autres sites.
+Tous les réglages, les adresses, les refus et un exemple pour Home Assistant : [docs/acces.md](docs/acces.md).
 
 Le format des humeurs est décrit dans `docs/humeurs.md`.
 

@@ -13,7 +13,7 @@ Une commande par ligne, une réponse JSON par ligne, à 115200 bauds. Le wifi n'
 | `ecrans 2` | un œil par écran, ou `ecrans 1` pour un seul visage. La carte redémarre et garde ce choix. Par le wifi : POST `/set`, `e=2` (`docs/mode-eyes.md`) |
 | `visage 2` | change de visage, gardé au redémarrage |
 | `humeur content` | code ou numéro d'humeur, ou `auto`, gardé au redémarrage |
-| `cle` | la clé d'API de la carte, pour les scripts et la domotique : `{"type":"cle","cle":"…"}`. Créée à la première demande. Seulement par le câble : ni la page, ni `/etat` ne la donnent |
+| `cle` | la clé d'API de la carte, pour les scripts et la domotique : `{"type":"cle","cle":"…"}`. Créée à la première demande ([acces.md](acces.md)). Seulement par le câble : ni la page, ni `/etat` ne la donnent |
 | `cle nouvelle` | en tire une autre ; l'ancienne ne marche plus |
 | `oublier` | oublie tous les appareils autorisés : chacun devra redemander un code. La clé d'API ne change pas |
 
@@ -34,9 +34,9 @@ Dans `etat` : `programme` (`app0` ou `app1`), `majWifi` (deux emplacements de pr
 - Le nouveau programme est validé 3 secondes après le démarrage du serveur web, une fois les visages lus et un visage dessiné. S'il plante avant, ou s'il n'y arrive pas en 60 secondes, la carte redémarre et le bootloader remet l'ancien. La carte ne peut pas savoir si l'écran montre vraiment l'image : elle n'a pas de fil pour le relire.
 - Un envoi complet par USB remet `otadata` à neuf : la carte repart sur `app0`.
 
-## Vitesse mesurée
+## Vitesse mesurée, avant la 0.7
 
-ESP32-C3 SuperMini avec écran, 24 décembre 2026, environ 11 s par visage, humeur automatique (les humeurs tirées diffèrent d'un visage à l'autre).
+ESP32-C3 SuperMini avec un écran, 24 décembre 2026, donc avant le rendu plus rapide de la 0.7.0 (mesures plus récentes, avec deux écrans : [mode-eyes.md](mode-eyes.md)). Conditions : environ 11 s par visage, humeur automatique (les humeurs tirées diffèrent d'un visage à l'autre).
 
 | Visage | Images/s | ms par image | La plus lente |
 |---|---|---|---|

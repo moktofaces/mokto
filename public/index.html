@@ -181,7 +181,7 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
     </div></details>
    </div>
    <div id="p-wifi" class="plie" hidden>
-    <p class="note">Sans câble. Une seule fois : choisis un code, puis fais un envoi par câble USB. Ensuite, envoie d'ici, même depuis ton téléphone.</p>
+    <p class="note">Sans câble. Une seule fois : choisis un code, puis fais un envoi complet par câble USB. Ensuite, envoie d'ici, même depuis ton téléphone. <a href="#montage">Le guide, étape 8</a></p>
     <div class="champ"><label for="f-code">Code wifi</label><input id="f-code" maxlength="15" autocomplete="off" spellcheck="false" placeholder="4 lettres ou chiffres au moins"></div>
     <div class="champ"><label for="w-adr">Adresse</label><input id="w-adr" autocomplete="off" spellcheck="false" placeholder="mokto-salon.local ou 192.168.1.20"></div><p class="note" id="w-info"></p>
     <button class="go" id="w-envoi">Envoyer par le wifi</button><progress id="w-prog" max="1" value="0" hidden></progress>
@@ -206,8 +206,9 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
  <h3>3. Vérifie avant de brancher</h3>
  <ul><li>VCC va sur 3V3 et GND sur GND. C'est l'erreur qui peut abîmer l'écran.</li><li>Chaque fil est enfoncé jusqu'au bout.</li><li>Aucune soudure ne touche sa voisine, et rien en métal ne traîne sous la carte.</li></ul>
  <h3>4. Envoie ton premier visage</h3>
- <ol><li>Dans la <a href="#galerie">Galerie</a>, ajoute un ou plusieurs visages à ta sélection.</li><li>Branche la carte à l'ordinateur.</li><li>Dans <a href="#selection">Ma sélection</a>, donne-lui un nom. Tu peux aussi remplir ton wifi, en 2,4 GHz.</li><li>Clique sur « Envoyer sur ma carte » et choisis le port qui apparaît, souvent « USB JTAG/serial ».</li><li>Attends le message de fin sans débrancher. Le visage s'anime. Sinon, appuie une fois sur RESET.</li></ol>
- <p>Sans wifi enregistré, ton Mokto crée le sien, avec son propre mot de passe. Au démarrage, son écran montre « 1. Wifi », un QR code rouge : <b>vise-le avec l'appareil photo de ton téléphone</b> pour rejoindre le wifi « Mokto-… ». Une fois connecté, l'écran passe à « 2. Ouvrir », un code bleu-vert : vise-le aussi pour ouvrir la page du Mokto, http://192.168.4.1, et changer de visage. Le mot de passe est aussi écrit sous le premier code. Trop tard ? Appuie sur RESET pour le revoir.</p>
+ <ol><li>Dans la <a href="#galerie">Galerie</a>, ajoute un ou plusieurs visages à ta sélection.</li><li>Branche la carte à l'ordinateur.</li><li>Dans <a href="#selection">Ma sélection</a>, donne-lui un nom. Tu peux aussi remplir ton wifi, en 2,4 GHz.</li><li>Pour changer ses visages sans câble plus tard, choisis aussi un <b>code wifi</b> dans l'onglet « Par le wifi », puis reviens sur « Par câble USB ».</li><li>Clique sur « Envoyer sur ma carte » et choisis le port qui apparaît, souvent « USB JTAG/serial ».</li><li>Attends le message de fin sans débrancher. Le visage s'anime. Sinon, appuie une fois sur RESET.</li></ol>
+ <p class="note">Ta carte a déjà servi avec Mokto ? Cet envoi complet efface ses visages et ses réglages : touche d'abord « Les récupérer ».</p>
+ <p>Sans wifi enregistré, ton Mokto crée le sien, avec son propre mot de passe. Au démarrage, son écran montre « 1. Wifi », un QR code rouge : <b>vise-le avec l'appareil photo de ton téléphone</b> pour rejoindre le wifi « Mokto-… ». Une fois connecté, l'écran passe à « 2. Ouvrir », un code vert très foncé : vise-le aussi pour ouvrir la page du Mokto, http://192.168.4.1, et changer de visage. Le mot de passe est aussi écrit sous le premier code. Trop tard ? Appuie sur RESET pour le revoir.</p>
  <h3>5. Ajoute un deuxième écran, si tu veux</h3>
   <p>Avec deux écrans, ton Mokto affiche <b>un œil sur chacun</b>. Fais d'abord marcher un seul écran : tu sauras que le reste est bon.</p>
   <p><b>Débranche le câble USB.</b> Les deux écrans partagent les mêmes broches de la carte, grâce aux fils doubles. Tous, sauf un : <b>chaque écran a son propre fil CS</b>.</p>
@@ -218,11 +219,28 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
   <h3>6. Mets-le dans sa coque</h3>
  <p>Fais-le seulement quand tout marche. Les coques à imprimer sont dans l'<a href="coques/">atelier 3D</a>.</p>
  <ul><li>Imprime d'abord le <b>cadre d'essai</b> et le <b>bloc</b> pour vérifier la taille de ton écran : elle varie selon les vendeurs. Ils sont dans « Pièce par pièce ».</li><li>Fixe l'écran, puis glisse la carte dans ses rails. Plie les fils sans forcer.</li><li>Rebranche et vérifie l'image avant de fermer.</li></ul>
+ <h3>7. Commande-le depuis ton téléphone</h3>
+ <p>Sa page change le visage, l'humeur, le cerclage, le sens de l'image et le nom.</p>
+ <ul><li><b>Sur le wifi que ton Mokto crée</b> : ouvre http://192.168.4.1. Le mot de passe de ce wifi suffit.</li><li><b>Sur ton wifi</b> : ouvre http://mokto-salon.local, avec le nom de ton Mokto, ou l'adresse affichée sur son écran au démarrage.</li></ul>
+ <p>Sur ton wifi, chaque téléphone ou ordinateur s'autorise une fois :</p>
+ <ol><li>Touche « Afficher le code » : six chiffres apparaissent sur l'écran du Mokto, pendant 90 secondes.</li><li>Tape-les sur la page. L'appareil est autorisé pour un an.</li></ol>
+ <p class="note">Tu veux le commander depuis un script ou ta domotique ? Il faut la clé de ta carte : c'est expliqué <a href="https://github.com/moktofaces/mokto/blob/main/docs/acces.md" target="_blank" rel="noopener">sur GitHub</a>.</p>
+ <h3>8. Change ses visages et mets-le à jour</h3>
+ <p><b>Changer ses visages.</b> Par câble, « Envoi rapide » garde tous ses réglages. Sans câble, onglet « Par le wifi » : donne le code wifi choisi à l'étape 4 et l'adresse du Mokto, puis « Envoyer par le wifi ».</p>
+ <p style="margin-top:14px"><b>Mettre à jour son programme</b>, sans câble :</p>
+ <ol><li>Mets ton ordinateur ou ton téléphone sur le même wifi que le Mokto.</li><li>Dans <a href="#selection">Ma sélection</a>, « Par le wifi », écris son adresse et touche « Vérifier ma carte ».</li><li>Une version plus récente existe ? Touche « Mettre à jour ». Une fenêtre s'ouvre sur la page du Mokto : tape le code de son écran s'il est demandé, puis confirme avec « Installer ».</li><li>Ne débranche pas pendant l'envoi. Il redémarre tout seul et garde ses visages, son nom, son wifi et ses réglages.</li></ol>
+ <div class="bloc"><p><b>Ta carte a une version d'avant la 0.8 ?</b> Il faut un dernier envoi complet par câble :</p><ol><li>Branche-la et touche « Les récupérer » : ses visages remplacent ta sélection.</li><li>Retape le mot de passe de ton wifi. Il n'est pas relu.</li><li>Clique sur « Envoyer sur ma carte ». Si le site prévient que ta carte a l'ancien découpage, choisis « Envoyer quand même » : tes visages sont déjà récupérés.</li></ol><p class="note">Les cerclages, et le nom ou le sens de l'image choisis sur sa page, sont à refaire. Le mot de passe du wifi qu'elle crée change aussi.</p></div>
  <h3>Ça ne marche pas ?</h3>
  <div class="bloc">
   <details><summary>La carte n'apparaît pas dans la liste</summary><p>Essaie un autre câble, puis un autre port USB. Sinon, maintiens le bouton BOOT pendant que tu branches la carte. Ferme aussi les autres programmes qui l'utilisent, comme l'IDE Arduino.</p></details>
   <details><summary>L'envoi réussit, mais l'écran reste noir</summary><p>Débranche, puis revérifie les fils un par un, surtout SCL, SDA, DC et CS. Si ton écran a une broche BL, relie-la au 3V3. Vérifie aussi le modèle choisi dans « Réglages de la carte ».</p></details>
   <details><summary>Mon téléphone refuse le mot de passe du Mokto</summary><p>Un envoi complet lui donne un nouveau mot de passe. Dans les réglages wifi du téléphone, oublie le réseau « Mokto-… », puis vise de nouveau le code au démarrage.</p></details>
+  <details><summary>La page de mon Mokto ne s'ouvre pas</summary><p>Vérifie que tu es sur le même wifi que lui. Essaie son adresse en chiffres, affichée sur son écran au démarrage : certains téléphones ne trouvent pas les noms en « .local ». Un nom donné par ta box, comme mokto-salon.lan, ne marche pas.</p></details>
+  <details><summary>Sa page redemande un code</summary><p>Le nom en « .local » et l'adresse en chiffres demandent chacun leur code, une fois. C'est aussi normal dans un autre navigateur, en navigation privée, après avoir effacé tes cookies, ou après un envoi complet.</p></details>
+  <details><summary>« Trop d'essais » quand je tape le code</summary><p>Après cinq mauvais codes, attends 5 minutes, puis affiche un nouveau code. Ne confonds pas avec le « code wifi » du site, que tu as choisi toi-même.</p></details>
+  <details><summary>« Mettre à jour » n'apparaît pas</summary><p>Touche d'abord « Vérifier ma carte » et autorise les fenêtres pour ce site. Le bouton n'apparaît que si une version plus récente existe. Une carte d'avant la 0.8 demande un dernier envoi par câble : c'est l'étape 8.</p></details>
+  <details><summary>La mise à jour a raté</summary><p>Ton Mokto garde son ancien programme, avec ses visages. Rapproche-le de la box et recommence. S'il ne démarre plus du tout, fais un envoi complet par câble.</p></details>
+  <details><summary>Mes raccourcis ou ma domotique ne marchent plus</summary><p>Depuis la 0.8, les adresses en « /set?… » sont refusées. Il faut la clé de ta carte et un appel en POST : voir <a href="https://github.com/moktofaces/mokto/blob/main/docs/acces.md" target="_blank" rel="noopener">les exemples sur GitHub</a>.</p></details>
   <details><summary>Mes deux écrans montrent la même image</summary><p>Vérifie que chaque écran a son propre fil CS : 7 à gauche, 5 à droite sur le C3 SuperMini. Vérifie aussi que « Deux écrans, un œil sur chacun » est coché dans « Réglages de la carte », puis refais un envoi complet.</p></details>
   <details><summary>Les deux yeux sont inversés</summary><p>Débranche la carte et échange les deux fils CS.</p></details>
   <details><summary>Un seul des deux écrans marche</summary><p>Débranche, puis vérifie les fils de l'écran noir, un par un, en commençant par CS. Un fil double peut aussi être mauvais : échange-le avec un autre.</p></details>
@@ -274,7 +292,7 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
  <h3>2. Tes données personnelles</h3>
  <p>Mokto collecte le moins possible. Il n'y a ni publicité, ni mesure d'audience, ni traceur.</p>
  <h4>Sans compte</h4>
- <p>Ce que tu fais (brouillons, sélection, réglages de ta carte) reste dans ton navigateur, sur ton appareil. Le nom et le mot de passe de ton wifi vont seulement dans ta carte, par le câble USB : ils ne passent jamais par nos serveurs.</p>
+ <p>Ce que tu fais (brouillons, sélection, réglages de ta carte, adresse, nom et version de tes Mokto) reste dans ton navigateur, sur ton appareil. Le nom et le mot de passe de ton wifi vont seulement dans ta carte, par le câble USB : ils ne passent jamais par nos serveurs.</p>
  <h4>Avec un compte</h4>
  <ul>
   <li><b>Ton adresse e-mail</b>, pour te connecter avec un code reçu par e-mail. Pas de mot de passe. Elle n'est jamais affichée ni vendue.</li>
@@ -299,6 +317,7 @@ dialog#fiche{border:0;border-radius:28px;background:var(--bg);color:var(--ink);p
 
  <h3>3. Cookies</h3>
  <p>Un seul cookie, nommé « mokto », quand tu te connectes : il garde ta session ouverte 90 jours au plus. Il est indispensable au service, il ne sert à rien d'autre, donc il ne demande pas de consentement. Le site garde aussi tes brouillons et ta sélection dans le stockage de ton navigateur.</p>
+ <p>La page de ton Mokto, qui vient de ta carte et pas de ce site, pose son propre cookie quand tu tapes le code affiché par son écran. Il garde ton appareil autorisé pendant un an et n'est envoyé qu'à ta carte.</p>
 
  <h3>4. Conditions d'utilisation</h3>
  <h4>Ce que tu publies</h4>
