@@ -1055,6 +1055,9 @@ function suivreGalerie() {
   });
   if (change) ecrire('carte3', carte);
 }
+// les trois etapes en haut de la page : jusqu'au premier envoi reussi, ou jusqu'a la croix
+const finEtapes = () => { ecrire('etapesVues', true); $('e3').hidden = true; };
+$('e3').hidden = lire('etapesVues', false) || Object.keys(lire('noms', {})).length > 0 || Object.keys(lire('cartesWifi', {})).length > 0; $('e3-x').onclick = finEtapes;
 function majCarte() { suivreGalerie(); grille('sel', carte, d => basculer(d), 'Retirer'); $('vide').hidden = carte.length > 0; majAjout(); majFlash(); majApercu(); }
 // apercu : la selection jouee comme sur la carte. Les humeurs sont tirees au sort selon leur poids, pour leur duree (meme regle que loop() dans mokto.ino).
 let asI = 0, asF = null, asTm = 0;
@@ -1122,7 +1125,7 @@ async function flasher(port, rapide = dernierRapide) {      // rapide : les visa
     const total = fichiers.reduce((s, f) => s + f.data.length, 0); $('prog').hidden = false;
     await ch.writeFlash({ fileArray: fichiers, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true, reportProgress: (i, w, t) => { $('prog').value = ((i ? fichiers[0].data.length : 0) + w / t * fichiers[i].data.length) / total; } });
     await ch.after('hard_reset'); if (choisi) { noms[mac] = choisi; ecrire('noms', noms); }
-    if (!rapide) ecrire('codeWifi', code); if (code && !serie() && !rapide) { $('w-adr').value = ($('f-ssid').value ? nom + '.local' : '192.168.4.1'); ecrire('adresseWifi', $('w-adr').value); } log('Terminé : ' + nom + '. Si rien ne s\'affiche, appuie sur RESET.'); faits++;
+    if (!rapide) ecrire('codeWifi', code); if (code && !serie() && !rapide) { $('w-adr').value = ($('f-ssid').value ? nom + '.local' : '192.168.4.1'); ecrire('adresseWifi', $('w-adr').value); } log('Terminé : ' + nom + '. Si rien ne s\'affiche, appuie sur RESET.'); faits++; finEtapes();
     dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : rapide ? 'C\'est envoyé. Ton Mokto redémarre avec ses nouveaux visages.' + (ici.majWifi ? '' : ' Son programme date d\'avant la 0.8 : récupère ses visages, puis fais un envoi complet pour les mises à jour par le wifi.') : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Je demande son mot de passe wifi à la carte…'); if (!serie() && !rapide && !$('f-ssid').value) sonWifi = nom.replace('m', 'M');
   } catch (x) { if (x?.annule) dire('Rien n\'a été envoyé.'); else if (x?.name !== 'NotFoundError') { rates++; log('Erreur : ' + (x?.message || x)); dire(x?.vierge ? 'Cette carte n\'a pas encore de visages. La première fois, utilise « Envoyer sur ma carte ».' : x?.nom ? 'Ce nom est déjà pris par une autre de tes cartes.' : 'L\'envoi a échoué, détail sous le bouton. Essaie en maintenant BOOT pendant le branchement.'); } }
   try { await tr?.disconnect(); } catch {}
@@ -1327,7 +1330,7 @@ async function envoyerWifi() {
     const place = d.place > 0 ? d.place : (await import('./carte-memoire.js')).ANCIENNE_MOITIE;      // la carte garde l'ancien paquet dans l'autre moitie de sa memoire
     if (a.length > place) return { erreur: 'trop de personnages pour le wifi, ' + Math.ceil(a.length / 1024) + ' Ko sur ' + place / 1024 + '. Retires-en ou passe par l\'USB' };
     a = await avecAnnexe(a, place); return { type: 'mokto-paquet', paquet: a.buffer, code, crc: crc32(a) };
-  })) dire('C\'est envoyé. Ta carte redémarre avec ses nouveaux visages.');
+  })) { finEtapes(); dire('C\'est envoyé. Ta carte redémarre avec ses nouveaux visages.'); }
 }
 async function verifierCarte() {                      // la fenetre dit la version de la carte, rien n'est envoye
   if (occupe) return; const v = ouvrirCarte(); if (v && await parlerCarte(v, $('w-maj-prog'), $('w-prog-info'), () => null)) { try { v.w.close(); } catch {} }
