@@ -35,7 +35,7 @@ static inline bool jetonDans(const char *cookie, const char *jeton) {      // co
 }
 // Toute route demande une autorisation. Seules celles-ci font exception : une route ajoutee plus tard est protegee d'office.
 enum Acces { PROTEGE, PUBLIC, AVEC_CODE, APPAREIL };      // AVEC_CODE : la route verifie elle-meme X-Mokto-Code ; APPAREIL : la cle d'API ne suffit pas
-static const struct { const char *chemin; Acces acces; } EXCEPTIONS[] = { { "/", PUBLIC }, { "/moteur.js", PUBLIC }, { "/etat", PUBLIC }, { "/code", PUBLIC }, { "/envoi", AVEC_CODE }, { "/firmware", APPAREIL } };
+static const struct { const char *chemin; Acces acces; } EXCEPTIONS[] = { { "/", PUBLIC }, { "/moteur.js", PUBLIC }, { "/etat", PUBLIC }, { "/code", PUBLIC }, { "/envoi", AVEC_CODE }, { "/firmware", APPAREIL }, { "/inviter", APPAREIL } };
 static inline Acces accesDe(const char *chemin) { for (auto &e : EXCEPTIONS) if (!strcmp(e.chemin, chemin)) return e.acces; return PROTEGE; }
 
 struct Demande { const char *chemin, *hote, *origine, *cookie, *cle; bool lecture; };      // lecture : GET, tout le reste change quelque chose
@@ -67,6 +67,7 @@ struct CodeAcces {
   bool demander(uint32_t t, uint32_t hasard) {      // un code deja a l'ecran reste le meme ; false : il faut attendre
     passer(t); if (bloque) return false; if (!chiffres[0]) { snprintf(chiffres, sizeof chiffres, "%06u", (unsigned)(hasard % 1000000)); debut = t; } return true;
   }
+  void debloquer() { if (bloque) { bloque = false; essais = 0; } }      // un appareil deja autorise n'attend pas
   enum Avis { BON, MAUVAIS, PERIME, ATTENDRE };
   Avis essayer(uint32_t t, const char *recu) {
     passer(t); if (bloque) return ATTENDRE; if (!chiffres[0]) return PERIME;

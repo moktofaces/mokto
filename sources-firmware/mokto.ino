@@ -116,7 +116,7 @@ void json(int code, const String &s) { web.sendHeader("Cache-Control", "no-store
 
 // Qui a le droit : les regles sont dans controles.h, essayees sur ordinateur. Sur le wifi de la maison, un appareil s'autorise avec le code
 // montre par l'ecran, puis garde un jeton en cookie. Les scripts envoient la cle d'API, donnee seulement par le cable.
-char jeton[SECRET + 1] = "", cleApi[SECRET + 1] = "", motWifi[9] = ""; CodeAcces codeAcces;      // motWifi : vide si elle est sur le wifi de la maison
+char jeton[SECRET + 1] = "", cleApi[SECRET + 1] = "", motWifi[9] = ""; CodeAcces codeAcces; bool codeEcran = false;      // motWifi : vide si elle est sur le wifi de la maison ; codeEcran : un code demande par un appareil autorise ne prend pas l'ecran
 void lireSecret(const char *k, char *v) { const String s = prefs.isKey(k) ? prefs.getString(k, "") : ""; if (s.length() == SECRET) strcpy(v, s.c_str()); else v[0] = 0; }
 bool nouveauSecret(const char *k, char *v) {      // wifi allume : esp_fill_random est alors vraiment imprevisible
   uint8_t h[SECRET / 2]; char t[SECRET + 1]; esp_fill_random(h, sizeof h); for (int i = 0; i < SECRET / 2; i++) snprintf(t + i * 2, 3, "%02x", h[i]);
@@ -139,7 +139,7 @@ void recevoirCode() {                        // POST /code : montre un code a l'
   const uint32_t t = millis();
   if (motWifi[0]) { json(200, "{\"ok\":true}"); return; }
   auto attendre = [&] { json(429, "{\"erreur\":\"trop d'essais\",\"attente\":" + String((codeAcces.reste(t) + 999) / 1000) + "}"); };
-  if (!web.hasArg("essai")) { if (codeAcces.demander(t, esp_random())) json(200, "{\"duree\":" + String(codeAcces.reste(t) / 1000) + "}"); else attendre(); return; }
+  if (!web.hasArg("essai")) { if (codeAcces.demander(t, esp_random())) codeEcran = true, json(200, "{\"duree\":" + String(codeAcces.reste(t) / 1000) + "}"); else attendre(); return; }
   switch (codeAcces.essayer(t, web.arg("essai").c_str())) {
     case CodeAcces::ATTENDRE: attendre(); return;
     case CodeAcces::PERIME: json(410, "{\"erreur\":\"code perime, affiche-en un autre\"}"); return;
@@ -292,12 +292,12 @@ void afficher(const Visage &v, int numero) {
 }
 
 const char PAGE[] PROGMEM = R"html(<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mokto</title>
-<style>body{margin:0;padding:20px;background:#ffcf33;color:#1d1233;font:17px system-ui}main{max-width:720px;margin:auto}#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
+<style>[hidden]{display:none!important}body{margin:0;padding:20px;background:#ffcf33;color:#1d1233;font:17px system-ui}main{max-width:720px;margin:auto}#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
 button,input{font:inherit;border:0;background:#fff8;color:inherit;border-radius:14px;padding:10px;min-height:44px}button.on{background:#1d1233;color:#fff}
 canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6px;background:#0002}#g canvas{max-width:120px}#grand,#grand2{max-width:min(240px,60vw);margin-bottom:18px;box-shadow:0 0 0 8px #1d1233}
-.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ec{gap:22px;margin:0}#ec.deux canvas{max-width:min(240px,36vw)}#ve{font-size:14px}#cs button,#cs label,#fo label{box-sizing:border-box;width:44px;height:44px;padding:0;border-radius:50%;border:3px solid #fff8;cursor:pointer}#cs label,#fo label{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#cs input,#fo input{opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}#cs label:focus-within,#fo label:focus-within{outline:2px solid}#cs .on,#fo label.on{border-color:#1d1233}</style>
+.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ec{gap:22px;margin:0}#ec.deux canvas{max-width:min(240px,36vw)}#ve{font-size:14px}#iv{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;background:#fff8;border-radius:22px;padding:16px;margin-bottom:20px}#iq{width:210px}#iq svg{display:block;background:#fff;border-radius:12px}#iv>div+div{flex:1 1 220px}#it{margin:0 0 8px}#ic{font-size:30px;letter-spacing:2px}#cs button,#cs label,#fo label{box-sizing:border-box;width:44px;height:44px;padding:0;border-radius:50%;border:3px solid #fff8;cursor:pointer}#cs label,#fo label{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#cs input,#fo input{opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}#cs label:focus-within,#fo label:focus-within{outline:2px solid}#cs .on,#fo label.on{border-color:#1d1233}</style>
 <main><h1 id="n">Mokto</h1><div id="cle" hidden><p>Pour commander ce Mokto, autorise cet appareil une fois : un code à six chiffres s'affiche sur son écran.</p><div class="l"><button id="cv" class="on">Afficher le code</button></div><form id="cf" class="l" hidden><input id="cn" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-label="Code à six chiffres" placeholder="123 456"><button>Valider</button></form></div><div id="tout" hidden><div id="v" class="l"></div><div id="ec" class="l" style="justify-content:center"><canvas id="grand"></canvas><canvas id="grand2" hidden></canvas></div><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button><button id="e" hidden></button><button id="c">Cerclage</button><span id="cs" class="l" style="margin:0"></span></div><div id="fo" class="l" style="justify-content:center;align-items:center" hidden></div><div id="h" class="l"></div><div id="g"></div>
-<form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form></div><div id="q" hidden><p></p><div class="l"><button class="on"></button><button>Annuler</button></div></div><p id="m"></p><p id="ve"></p></main>
+<form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><div class="l"><button id="in" aria-expanded="false">Ajouter un appareil</button></div><div id="iv" hidden><div id="iq"></div><div><p id="it"></p><b id="ic"></b></div></div></div><div id="q" hidden><p></p><div class="l"><button class="on"></button><button>Annuler</button></div></div><p id="m"></p><p id="ve"></p></main>
 <script src="/moteur.js?)html" VERSION R"html("></script><script>
 const $=i=>document.getElementById(i),dit=t=>$('m').textContent=t,pause=ms=>new Promise(r=>setTimeout(r,ms));
 const lis=async(u,q)=>{const r=await fetch(u,{cache:'no-store',...(q==null?{}:{method:'POST',body:new URLSearchParams(q)})}),j=await r.json();if(r.status==401)verrou();if(!r.ok)throw Object.assign(Error(j.erreur),j);return j},regle=q=>lis('/set',q);
@@ -331,9 +331,19 @@ try{await regle('nom='+n)}catch(x){return dit('Raté : '+x.message)}arret=1;cons
 if(wifi)return dit('Reconnecte-toi au wifi « Mokto-'+n+' », puis recharge cette page.');
 for(let k=0;k<20;k++){try{const q=await Promise.race([lis('/etat'),pause(3000).then(()=>{throw 0})]);if(q.nom==n){location.href='http://'+q.ip;return}if(k>3)return dit('La carte a redémarré avec son ancien nom. Code mémoire : '+q.memoireReglages+', démarrages : '+q.demarrages)}catch{}await pause(1500)}
 location.href='http://'+e.ip};
+// un autre appareil : la carte donne un code (ou son wifi) et un QR code, que cette page montre. Le code change des qu'il a servi ou expire ; ferme au bout de dix minutes.
+let inv=0,vuQr='';const ferme=()=>{inv=0;vuQr='';$('iv').hidden=true;$('in').textContent='Ajouter un appareil';$('in').setAttribute('aria-expanded',false)};
+const qr=b=>{const n=Math.sqrt(b.length);let d='';for(let i=0;i<b.length;i++)if(b[i]=='1')d+='M'+i%n+' '+(i/n|0)+'h1v1h-1z';return'<svg viewBox="-4 -4 '+(n+8)+' '+(n+8)+'" role="img" aria-label="QR code" shape-rendering="crispEdges"><path d="'+d+'"/></svg>'};
+async function invite(k,fin,q){if(k!=inv)return;if(Date.now()>fin)return ferme();if(!document.hidden)try{const r=await lis('/inviter',q);if(k!=inv)return;if(vuQr!=r.qr||$('iv').hidden){vuQr=r.qr;$('iq').innerHTML=r.qr?qr(r.qr):'';
+$('it').textContent=r.code?'Vise ce QR code avec l\'autre appareil, sur le même wifi : il est autorisé tout de suite. Sinon, ouvre http://'+r.adresse+' et tape ce code :':'Vise ce QR code avec l\'autre appareil pour rejoindre le wifi « '+r.reseau+' », puis ouvre http://'+r.adresse+'. Son mot de passe :';
+$('ic').textContent=r.code?r.code.slice(0,3)+' '+r.code.slice(3):r.motDePasse;if($('iv').hidden){$('iv').hidden=false;$('in').textContent='Fermer';$('in').setAttribute('aria-expanded',true);$('iv').scrollIntoView({block:'nearest'})}}}
+catch(x){if(x.attente||$('iv').hidden){ferme();return dit(minutes(x))}}setTimeout(()=>invite(k,fin,''),4000)}
+$('in').onclick=()=>{if(inv)return ferme();dit('');inv=Date.now();invite(inv,inv+600000,'debloque=1')};
 let arret=0,tours=0;async function suit(){if(!arret&&!document.hidden)try{const n=await lis('/etat');if(!n.autorise){await verrou();return setTimeout(suit,100)}dessine(n);if(tours++%6<2)$('v').replaceChildren(...(await lis('/voisins')).map(m=>{const a=document.createElement('a');a.href='http://'+m.ip;a.textContent=m.nom;return a}))}catch{}setTimeout(suit,2500)}
 function demarre(n){$('tout').hidden=false;dessine(n);fetch('/humeurs').then(r=>r.ok?r.arrayBuffer():0).then(b=>{if(b){fiches=Mokto.deballerHumeurs(b,n.humeurs.length);grand.humeur=fiche(e.humeur)}}).catch(()=>{});charge();setTimeout(suit,1500)}
-lis('/etat').then(async n=>{e=n;$('n').textContent=document.title='mokto-'+n.nom;$('ve').textContent='Version '+n.version.split('+')[0];if(!n.autorise){if(location.hash=='#recevoir'&&opener){$('cle').hidden=true;return}await verrou();n=await lis('/etat')}demarre(n)}).catch(x=>dit(x.erreur||'La carte ne répond pas. Recharge la page.'))
+// ouverte par ce QR code : le code est dans l'adresse
+const recu=/^#code=(\d{6})$/.exec(location.hash);if(recu)history.replaceState(null,'','/');
+(recu?lis('/code','essai='+recu[1]).then(()=>dit('Cet appareil est autorisé.'),x=>dit(minutes(x))):Promise.resolve()).then(()=>lis('/etat')).then(async n=>{e=n;$('n').textContent=document.title='mokto-'+n.nom;$('ve').textContent='Version '+n.version.split('+')[0];if(!n.autorise){if(location.hash=='#recevoir'&&opener){$('cle').hidden=true;return}await verrou();n=await lis('/etat')}demarre(n)}).catch(x=>dit(x.erreur||'La carte ne répond pas. Recharge la page.'))
 // le site a ouvert cette page (« /#recevoir ») : il donne des visages ou un programme, que la page envoie a la carte
 if(location.hash=='#recevoir'&&opener){const SITES=)html" SITES R"html(;let pris=0;const dis=(m,o)=>(o?[o]:SITES).forEach(s=>opener.postMessage(m,s)),t=setInterval(()=>e&&dis({type:'mokto-pret',...infos()}),300),infos=()=>({nom:e.nom,version:e.version,cible:e.cible,majWifi:e.majWifi,place:e.place});
 const envoie=(u,h,corps,o)=>new Promise(ok=>{const x=new XMLHttpRequest();x.open('POST',u);x.timeout=240000;for(const k in h)x.setRequestHeader(k,String(h[k]));x.upload.onprogress=v=>v.total&&dis({type:'mokto-avance',v:v.loaded/v.total},o);
@@ -409,7 +419,7 @@ void anneau(float de, float a) { tft.fillArc(N / 2, N / 2, 115, 120, 270 + de, 2
 // Le code qui autorise un appareil, demande depuis la page. Meme regle que les QR codes : l'ecran est a lui tant que gererAcces renvoie true.
 bool gererAcces() {
   static char vu[7] = ""; static float vide = 0; const uint32_t t = millis(); codeAcces.passer(t);
-  if (!codeAcces.chiffres[0]) { if (vu[0]) { vu[0] = 0; affiche = -1; } return false; }
+  if (!codeAcces.chiffres[0]) codeEcran = false; if (!codeEcran) { if (vu[0]) { vu[0] = 0; affiche = -1; } return false; }
   if (strcmp(vu, codeAcces.chiffres) || affiche != -2) {      // -2 : le code est a l'ecran ; un envoi ou une rotation l'efface, on le redessine
     strcpy(vu, codeAcces.chiffres); vide = 0; const uint16_t rouge = tft.color888(0xEE, 0x44, 0x38);
     tft.startWrite(); tft.fillScreen(tft.color888(0xFF, 0xF6, 0xDC)); ecrire("Code d'acces", 74); ecrire(nom, 172);
@@ -438,6 +448,21 @@ bool gererCode() {
   const float a = 360.0f * t / DUREE_CODE[code];
   if (a - videCode >= 1) { anneau(videCode, a); videCode = a; }
   return true;
+}
+
+// POST /inviter, depuis un appareil autorise : de quoi en ajouter un autre, montre par la page. Sur le wifi de la maison, un code et un QR code qui l'emporte
+// (« /#code=123456 » : ce qui suit # reste dans le navigateur) ; sur son propre wifi, le QR code du reseau. debloque=1 : l'appareil a touche le bouton.
+void inviter() {
+  const uint32_t t = millis(); const String ip = (motWifi[0] ? WiFi.softAPIP() : WiFi.localIP()).toString(); String s = "{\"adresse\":\"" + ip + "\"", lien;
+  if (motWifi[0]) { lien = String("WIFI:T:WPA;S:") + reseau + ";P:" + motWifi + ";;"; s += String(",\"reseau\":\"") + reseau + "\",\"motDePasse\":\"" + motWifi + "\""; }
+  else {
+    if (web.hasArg("debloque")) codeAcces.debloquer();
+    if (!codeAcces.demander(t, esp_random())) { json(429, "{\"erreur\":\"trop d'essais\",\"attente\":" + String((codeAcces.reste(t) + 999) / 1000) + "}"); return; }
+    lien = "http://" + ip + "/#code=" + codeAcces.chiffres; s += String(",\"code\":\"") + codeAcces.chiffres + "\"";
+  }
+  static uint8_t m[128]; QRCode q; int ecc = 2; while (ecc >= 0 && lgfx_qrcode_initText(&q, m, 3, ecc, lien.c_str())) ecc--;
+  s += ",\"qr\":\""; if (ecc >= 0) for (int y = 0; y < q.size; y++) for (int x = 0; x < q.size; x++) s += lgfx_qrcode_getModule(&q, x, y) ? '1' : '0';      // les cases, ligne par ligne
+  json(200, s + "\"}");
 }
 
 // Le sens de l'image : celui de l'envoi, ou celui choisi depuis la page. Un envoi qui change le sens reprend la main.
@@ -831,7 +856,7 @@ void setup() {
   if (ok) { logo(); ecrire(nom, 206); ecrire(ip.c_str(), 226); delay(2500); }      // l'adresse a taper, le temps de la lire
   if (MDNS.begin(hote)) { MDNS.setInstanceName(hote); MDNS.addService("mokto", "tcp", 80); MDNS.addService("http", "tcp", 80); }
   // La porte protege toute route ajoutee ici ; les exceptions sont dans controles.h. Une route qui recoit un contenu brut passe par garde<...>.
-  web.addMiddleware(porte); web.on("/code", HTTP_POST, recevoirCode);
+  web.addMiddleware(porte); web.on("/code", HTTP_POST, recevoirCode); web.on("/inviter", HTTP_POST, inviter);
   web.on("/", [] { visite = true; web.sendHeader("Cache-Control", "no-store"); web.sendHeader("X-Frame-Options", "DENY"); web.sendHeader("Content-Security-Policy", "frame-ancestors 'none'"); web.send_P(200, "text/html; charset=utf-8", PAGE); });
   web.on("/moteur.js", [] { web.sendHeader("Content-Encoding", "gzip"); web.sendHeader("Cache-Control", "max-age=31536000, immutable"); web.send_P(200, "text/javascript", (PGM_P)MOTEUR_JS, sizeof MOTEUR_JS); });
   web.on("/etat", envoyerEtat); web.on("/set", regler); web.on("/img", envoyerImage); web.on("/dessin", envoyerDessin); web.on("/humeurs", envoyerHumeurs); web.on("/voisins", envoyerVoisins);

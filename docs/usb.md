@@ -5,7 +5,7 @@ Une commande par ligne, une réponse JSON par ligne, à 115200 bauds. Le wifi n'
 | Commande | Effet |
 |---|---|
 | `etat` | la même chose que `/etat`, avec `"type":"etat"` |
-| `wifi` | le wifi que la carte a créé : `cree`, `reseau`, `motDePasse`, `telephones` (nombre d'appareils connectés) et `ecran` (QR affiché : 1 wifi, 2 page, 0 aucun). Seulement par le câble, `/etat` ne donne jamais le mot de passe. `cree` vaut `false` si elle a rejoint un wifi |
+| `wifi` | le wifi que la carte a créé : `cree`, `reseau`, `motDePasse`, `telephones` (nombre d'appareils connectés) et `ecran` (QR affiché : 1 wifi, 2 page, 0 aucun). `/etat` ne donne jamais le mot de passe ; par le wifi, seul « Ajouter un appareil » le montre, à un appareil déjà connecté à ce réseau. `cree` vaut `false` si elle a rejoint un wifi |
 | `rotation 1` | tourne l'image, en quarts de tour (0 à 3), gardé au redémarrage. Par le wifi : POST `/set`, `r=1` |
 | `mesure 1000` | une mesure toutes les 1000 ms (200 à 60000) ; `mesure 0` arrête |
 | `cercle auto` | anneau de couleur au bord de l'écran, pour le visage affiché : `auto` (couleur du personnage), une couleur `1f3c8c`, ou `0` pour le plein écran. Gardé au redémarrage. Par le wifi : POST `/set`, `c=auto` |

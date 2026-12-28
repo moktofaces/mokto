@@ -11,6 +11,7 @@ Depuis la 0.8, la carte n'obéit qu'aux appareils et aux scripts autorisés. Ces
 | Un script ou la domotique | la clé d'API de la carte, dans l'en-tête `X-Mokto-Cle` | tout, sauf changer le programme |
 
 - **Le code** est valable 90 secondes et une seule fois. Après 5 erreurs, même réparties sur plusieurs codes, il faut attendre 5 minutes.
+- « Ajouter un appareil », sur la page d'un appareil déjà autorisé, montre un code et un QR code sans prendre l'écran du Mokto. Le QR code autorise l'autre appareil dès qu'il l'ouvre. Le code change dès qu'il a servi ou expiré, et le bouton lève l'attente après 5 erreurs.
 - `mokto-salon.local` et l'adresse IP ont des cookies séparés : chacun demande son code une fois.
 - Tous les appareils partagent le même jeton. `oublier`, par USB, les déconnecte tous, jamais un seul.
 - Un envoi complet par USB efface le jeton et la clé.
@@ -66,6 +67,7 @@ On peut en envoyer plusieurs à la fois : `-d v=2 -d h=content`. La réponse est
 | `GET /`, `GET /moteur.js` | ouvert | la page et son moteur |
 | `GET /etat` | ouvert, mais réduit | sans autorisation : nom, version, puce, mise à jour par wifi possible, place pour les visages. Avec : tout |
 | `POST /code` | ouvert | affiche un code ; avec `essai=123456`, autorise l'appareil |
+| `POST /inviter` | appareil autorisé, pas la clé | de quoi ajouter un autre appareil : un code et les cases d'un QR code, ou le réseau et le mot de passe du wifi que la carte crée |
 | `POST /set` | autorisé | les réglages ci-dessus |
 | `GET /img`, `/dessin`, `/humeurs`, `/voisins` | autorisé | vignette, visage, humeurs, autres Mokto du réseau |
 | `POST /envoi` | code wifi, `X-Mokto-Code` | les visages ([README](../README.md)) |

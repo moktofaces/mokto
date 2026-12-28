@@ -12,8 +12,9 @@ Le détail :
 
 - Mise à jour du programme par le wifi : « Vérifier ma carte », puis « Mettre à jour », dans l'onglet « Par le wifi ». Les visages, le nom, le wifi et les réglages sont gardés. La carte vérifie tout avant de basculer et remet l'ancien programme si le nouveau ne démarre pas.
 - La page du Mokto est protégée sur le wifi de la maison : un code à six chiffres s'affiche sur son écran, une fois par appareil. Sur le wifi que le Mokto crée, son mot de passe suffit.
+- « Ajouter un appareil », sur la page du Mokto : un QR code autorise un autre téléphone sans passer par l'écran ni attendre. Sur le wifi que le Mokto crée, il fait rejoindre ce wifi.
 - Les autres sites ouverts dans ton navigateur ne peuvent plus commander la carte, et seuls moktofaces.com et `localhost:8787` peuvent lui envoyer des visages ou un programme (`SITES` dans `mokto.ino` pour un site auto-hébergé).
-- Avec deux écrans, passer de « Un œil par écran » à « Un seul visage » ne redémarre plus la carte : ni logo, ni QR codes.
+- Avec deux écrans, passer de « Un œil par écran » à « Un seul visage » ne redémarre plus la carte : ni logo, ni QR codes. Avec un seul visage, sa page ne montre plus un deuxième rond vide.
 - USB : `cle`, `cle nouvelle` et `oublier` (`docs/usb.md`).
 - Place pour les visages : 960 Ko au lieu de 1 984, dont 480 par le wifi. 24 visages de la galerie en prennent moins de 400.
 - Le site lit la table de mémoire de la carte avant d'écrire : l'envoi rapide et « Les récupérer » marchent avec l'ancienne organisation et la nouvelle. « Les récupérer » reprend aussi les broches, la rotation et le deuxième écran.

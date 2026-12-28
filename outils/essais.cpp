@@ -14,7 +14,7 @@ static void acces() {
   // ouvert a tous : la page, son moteur, l'etat minimal et le code. Tout le reste, meme une route inventee, est ferme.
   for (const char *c : { "/", "/moteur.js", "/etat" }) VOIR(c, rep(c, true, H, "", "", "") == 0);
   VOIR("/code", rep("/code", false, H, O, "", "") == 0);
-  for (const char *c : { "/set", "/img", "/dessin", "/humeurs", "/voisins", "/route-ajoutee-plus-tard", "/etat/", "/firmware" }) { VOIR(c, rep(c, true, H, "", "", "") == 401); VOIR(c, rep(c, false, H, O, "", "") == 401); }
+  for (const char *c : { "/set", "/img", "/dessin", "/humeurs", "/voisins", "/route-ajoutee-plus-tard", "/etat/", "/firmware", "/inviter" }) { VOIR(c, rep(c, true, H, "", "", "") == 401); VOIR(c, rep(c, false, H, O, "", "") == 401); }
   // appareil autorise
   VOIR("cookie, page de la carte", rep("/set", false, H, O, C, "") == 0); VOIR("cookie, par l'IP", rep("/set", false, "192.168.1.20", "http://192.168.1.20", C, "") == 0); VOIR("cookie, firmware", rep("/firmware", false, H, O, C, "") == 0);
   VOIR("cookie sans Origin", rep("/set", false, H, "", C, "") == 403);
@@ -26,7 +26,7 @@ static void acces() {
   for (const char *h : { "mokto-salon", "MOKTO-SALON.local", "mokto-salon.local:80", "192.168.1.20:80" }) VOIR(h, rep("/", true, h, "", "", "") == 0);
   // cle d'API
   VOIR("cle", rep("/set", false, H, "", "", K) == 0); VOIR("cle, lecture", rep("/img", true, H, "", "", K) == 0); VOIR("mauvaise cle", rep("/set", false, H, "", "", J) == 401);
-  VOIR("la cle n'installe pas de programme", rep("/firmware", false, H, "", "", K) == 401); VOIR("pas de cle creee", rep("/set", false, H, "", "", "", false, J, "") == 401);
+  VOIR("la cle n'installe pas de programme", rep("/firmware", false, H, "", "", K) == 401); VOIR("la cle n'invite pas d'appareil", rep("/inviter", false, H, "", "", K) == 401); VOIR("un appareil en invite un autre", rep("/inviter", false, H, O, C, "") == 0); VOIR("inviter, autre site", rep("/inviter", false, H, "https://mechant.example", C, "") == 403); VOIR("pas de cle creee", rep("/set", false, H, "", "", "", false, J, "") == 401);
   // X-Mokto-Code, verifie par la route
   VOIR("/envoi", rep("/envoi", false, H, O, "", "") == 0 && rep("/envoi", false, H, "", "", "") == 0); VOIR("/envoi, autre site", rep("/envoi", false, H, "https://mechant.example", "", "") == 403);
   // wifi cree par la carte : pas de code, mais les memes controles
@@ -41,6 +41,7 @@ static void code() {
   uint32_t t = 0; int m = 0;                 // les essais comptent d'un code a l'autre
   for (int i = 0; i < 4; i++) { t += 100000; c.demander(t, 1); m += c.essayer(t, i & 1 ? "0000010" : "00000") == CodeAcces::MAUVAIS; } VOIR("quatre mauvais codes", m == 4);
   t += 100000; c.demander(t, 1); VOIR("le cinquieme bloque", c.essayer(t, "999999") == CodeAcces::ATTENDRE && !c.demander(t + 299999, 1) && c.essayer(t + 299999, "000001") == CodeAcces::ATTENDRE); VOIR("puis repart", c.demander(t + 300000, 1) && c.essayer(t + 300000, "000001") == CodeAcces::BON);
+  { CodeAcces d; for (int i = 0; i < 5; i++) { d.demander(0, 1); d.essayer(0, "999999"); } VOIR("un appareil autorise leve l'attente", !d.demander(1, 1) && (d.debloquer(), d.demander(1, 1)) && d.essayer(1, "000001") == CodeAcces::BON); }
   c.demander(0xFFFFFF00u, 3); VOIR("compteur qui repasse a zero", c.reste(100) == 90000 - 356 && c.essayer(100, "000003") == CodeAcces::BON);
 }
 
