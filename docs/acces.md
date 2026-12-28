@@ -54,7 +54,7 @@ Si le nom en `.local` n'est pas trouvé, mets l'adresse IP de la carte.
 | `r` | 0 à 3 | sens de l'image, en quarts de tour |
 | `c` | `auto`, `1f3c8c` ou `0` | cerclage du visage affiché |
 | `f` | `noir`, `perso` ou `1f3c8c` | derrière les yeux, avec deux écrans |
-| `e` | 1 ou 2 | un visage, ou un œil par écran ; la carte redémarre |
+| `e` | 1 ou 2 | un visage, ou un œil par écran ; la carte ne redémarre que si le deuxième écran n'a pas été déclaré à l'envoi |
 | `nom` | lettres, chiffres, tirets | nouveau nom ; la carte redémarre |
 
 On peut en envoyer plusieurs à la fois : `-d v=2 -d h=content`. La réponse est la même que `/etat`.

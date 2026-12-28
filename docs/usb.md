@@ -10,7 +10,7 @@ Une commande par ligne, une réponse JSON par ligne, à 115200 bauds. Le wifi n'
 | `mesure 1000` | une mesure toutes les 1000 ms (200 à 60000) ; `mesure 0` arrête |
 | `cercle auto` | anneau de couleur au bord de l'écran, pour le visage affiché : `auto` (couleur du personnage), une couleur `1f3c8c`, ou `0` pour le plein écran. Gardé au redémarrage. Par le wifi : POST `/set`, `c=auto` |
 | `fond noir` | derrière un œil seul, avec deux écrans : `noir`, `perso` (le personnage) ou une couleur `1f3c8c`. Gardé au redémarrage. Par le wifi : POST `/set`, `f=noir` |
-| `ecrans 2` | un œil par écran, ou `ecrans 1` pour un seul visage. La carte redémarre et garde ce choix. Par le wifi : POST `/set`, `e=2` (`docs/mode-eyes.md`) |
+| `ecrans 2` | un œil par écran, ou `ecrans 1` pour un seul visage. Gardé au redémarrage. La carte ne redémarre que si le deuxième écran n'a pas été déclaré à l'envoi. Par le wifi : POST `/set`, `e=2` (`docs/mode-eyes.md`) |
 | `visage 2` | change de visage, gardé au redémarrage |
 | `humeur content` | code ou numéro d'humeur, ou `auto`, gardé au redémarrage |
 | `cle` | la clé d'API de la carte, pour les scripts et la domotique : `{"type":"cle","cle":"…"}`. Créée à la première demande ([acces.md](acces.md)). Seulement par le câble : ni la page, ni `/etat` ne la donnent |

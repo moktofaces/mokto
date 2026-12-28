@@ -28,13 +28,13 @@ class Ecran : public lgfx::LGFX_Device {
   lgfx::Panel_GC9A01 panel; lgfx::Bus_SPI bus;
 public:
   static int8_t br(uint8_t b) { return b == 255 ? -1 : (int8_t)b; }
-  void regler(const Pack &c, bool deux) {    // deux ecrans : les CS sont tenus par choisirEcran
+  void regler(const Pack &c, bool duo) {     // deux ecrans : les CS sont tenus par choisirEcran
     auto b = bus.config();
     b.spi_host = SPI2_HOST; b.spi_mode = 0; b.freq_write = 40000000; b.dma_channel = SPI_DMA_CH_AUTO;
     b.pin_sclk = br(c.sclk); b.pin_mosi = br(c.mosi); b.pin_miso = -1; b.pin_dc = br(c.dc);
     bus.config(b); panel.setBus(&bus);
     auto p = panel.config();
-    p.pin_cs = deux ? -1 : br(c.cs); p.pin_rst = br(c.rst); p.pin_busy = -1;
+    p.pin_cs = duo ? -1 : br(c.cs); p.pin_rst = br(c.rst); p.pin_busy = -1;
     p.panel_width = 240; p.panel_height = 240; p.invert = c.inverse; p.readable = false;
     panel.config(p); setPanel(&panel);
   }
@@ -235,14 +235,14 @@ static const int CS2 = 13;
 #else
 static const int CS2 = 22;
 #endif
-bool deux = false; int cs2 = -1;
-void choisirEcran(int n) { if (deux) { digitalWrite(pack->cs, n & 1 ? LOW : HIGH); digitalWrite(cs2, n & 2 ? LOW : HIGH); } }      // 1, 2, ou 3 : les deux
+bool deux = false, duo = false; int cs2 = -1;      // deux : un oeil par ecran ; duo : la carte tient les deux CS, meme pour un seul visage, donc on passe de l'un a l'autre sans redemarrer
+void choisirEcran(int n) { if (duo) { digitalWrite(pack->cs, n & 1 ? LOW : HIGH); digitalWrite(cs2, n & 2 ? LOW : HIGH); } }      // 1, 2, ou 3 : les deux
 int brocheCs2() { return pack->cs2 ? pack->cs2 - 1 : CS2; }
 bool cs2Libre() { const int b = brocheCs2(); return GPIO_IS_VALID_OUTPUT_GPIO(b) && pack->cs != 255 && b != pack->cs && b != pack->sclk && b != pack->mosi && b != pack->dc && b != pack->rst && b != pack->bl; }
 void lireEcrans() {                          // le choix de l'envoi, ou celui fait depuis la carte. Un envoi qui change le cablage reprend la main.
   if (prefs.getUChar("cs2Envoi", 0) != pack->cs2) { prefs.putUChar("cs2Envoi", pack->cs2); prefs.remove("ecrans"); }
   deux = prefs.getUChar("ecrans", pack->cs2 ? 2 : 1) == 2 && cs2Libre();
-  if (!deux) { if (pack->cs2 && cs2Libre()) { pinMode(brocheCs2(), OUTPUT); digitalWrite(brocheCs2(), LOW); } return; }      // un seul visage : le deuxieme ecran montre le meme
+  duo = deux || (pack->cs2 && cs2Libre()); if (!duo) return;      // un seul visage : les deux ecrans montrent le meme
   cs2 = brocheCs2(); pinMode(pack->cs, OUTPUT); pinMode(cs2, OUTPUT); choisirEcran(3);
 }
 
@@ -323,7 +323,7 @@ async function charge(){const l=e.visages.map((_,i)=>i).sort((a,b)=>(b==e.visage
 for(const i of l){for(let k=0;k<3&&!dessins[i];k++)try{const r=await fetch('/dessin?v='+i+'&c='+e.dessins);if(!r.ok)throw 0;dessins[i]=Mokto.deballer(await r.arrayBuffer());petits[i].charger(dessins[i]);petits[i].humeur=1;petits[i].t=performance.now();petits[i].pc+=petits[i].t;dessine(e)}catch{await pause(500)}await pause(120)}}
 let der=0;const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function anime(t){if(t-der>(calme?1000:40)){der=t;for(const a of[grand,grand2,...petits])if(a&&a.v){const r=a.cv.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)calme?a.figer((a.maitre||a).humeur):a.animer(t)}}requestAnimationFrame(anime)}requestAnimationFrame(anime);
-$('e').onclick=()=>regle('e='+(e.ecrans==2?1:2)).then(()=>dit('Il redémarre…')).catch(x=>dit('Raté : '+x.message));
+$('e').onclick=()=>regle('e='+(e.ecrans==2?1:2)).then(n=>{dessine(n);dit(n.ecrans==2?'Un œil par écran.':'Un seul visage.')}).catch(x=>dit('Raté : '+x.message));
 $('c').onclick=()=>go('c='+(e.cercles[e.visage]?0:'auto'));
 $('t').onclick=()=>regle('r='+(e.rotation+1)%4).then(n=>{if(!calme)for(const g of['grand','grand2'])$(g).style.transition='transform .3s';dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
 $('r').onsubmit=async v=>{v.preventDefault();const n=Mokto.nomCarte($('nom').value);if(!n)return dit('Utilise des lettres ou des chiffres.');if(n==e.nom)return dit('Il a déjà ce nom.');
@@ -470,9 +470,10 @@ bool choisirFond(const char *t) {            // "noir", "perso", ou une couleur 
   uint32_t f; if (!strcmp(t, "noir")) f = FOND_NOIR; else if (!strcmp(t, "perso")) f = FOND_PERSO; else { if (strlen(t) != 6 || strspn(t, "0123456789abcdefABCDEF") != 6) return false; f = FOND_NOIR | strtoul(t, nullptr, 16); }
   if (f != fondYeux) { fondYeux = f; prefs.putUInt("fondYeux", f); vuesPretes = false; affiche = -1; } return true;
 }
-const char *choisirEcrans(int n) {           // 1 ou 2, puis la carte redemarre ; renvoie ce qui ne va pas
+const char *choisirEcrans(int n) {           // 1 ou 2 ; renvoie ce qui ne va pas
   if (n != 1 && n != 2) return "ecrans : 1 ou 2"; if (n == 2 && !cs2Libre()) return "la broche CS du deuxieme ecran est deja prise";
-  if (n != (deux ? 2 : 1)) { prefs.putUChar("ecrans", n); redemarrage = millis() + 800; } return nullptr;
+  if (n == (deux ? 2 : 1)) return nullptr; prefs.putUChar("ecrans", n);
+  if (duo) { deux = n == 2; choisirEcran(3); vuesPretes = false; affiche = -1; visite = true; } else redemarrage = millis() + 800; return nullptr;      // le deuxieme ecran n'etait pas declare : ses broches se reglent au demarrage
 }
 
 // Le programme a deux emplacements : une mise a jour par le wifi ecrit celui qui ne sert pas. nullptr : ancien decoupage, un seul emplacement.
@@ -803,7 +804,7 @@ void setup() {
   if (moitie < 0 && aLessai) esp_ota_mark_app_invalid_rollback_and_reboot();      // il ne sait pas lire les visages : retour a l'ancien
   if (moitie < 0) { while (true) { Serial.println("Mokto : aucun visage, reflashe depuis le site."); delay(2000); } }
   if (pack->bl != 255) { pinMode(pack->bl, OUTPUT); digitalWrite(pack->bl, HIGH); }
-  lireEcrans(); tft.regler(*pack, deux); tft.init(); lireRotation(); tft.setRotation(rotation); tft.setColorDepth(16);
+  lireEcrans(); tft.regler(*pack, duo); tft.init(); lireRotation(); tft.setRotation(rotation); tft.setColorDepth(16);
   choisirNom(); lireSecret("jeton", jeton); lireSecret("cle", cleApi);
   uint32_t bout = pack->humeurs && pack->humeurs < taillePack ? pack->humeurs : taillePack; empreinte = esp_rom_crc32_le(0, (const uint8_t *)pack, bout);
   logo(); ecrire(nom, 208); delay(1200);
