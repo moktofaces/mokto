@@ -450,6 +450,12 @@ bool gererCode() {
   return true;
 }
 
+// Les cases d'un QR code, ligne par ligne, en 0 et 1. Lues dans sa memoire : lgfx_qrcode_getModule renvoie 1, 2, 4... 128 et pas vrai ou faux, ce qui ne marche que dans un « if ».
+String casesQr(const char *lien) {
+  static uint8_t m[128]; QRCode q; int ecc = 2; while (ecc >= 0 && lgfx_qrcode_initText(&q, m, 3, ecc, lien)) ecc--;
+  String s; if (ecc >= 0) for (int i = 0; i < q.size * q.size; i++) s += (char)('0' + (q.modules[i >> 3] >> (7 - (i & 7)) & 1));
+  return s;
+}
 // POST /inviter, depuis un appareil autorise : de quoi en ajouter un autre, montre par la page. Sur le wifi de la maison, un code et un QR code qui l'emporte
 // (« /#code=123456 » : ce qui suit # reste dans le navigateur) ; sur son propre wifi, le QR code du reseau. debloque=1 : l'appareil a touche le bouton.
 void inviter() {
@@ -460,8 +466,7 @@ void inviter() {
     if (!codeAcces.demander(t, esp_random())) { json(429, "{\"erreur\":\"trop d'essais\",\"attente\":" + String((codeAcces.reste(t) + 999) / 1000) + "}"); return; }
     lien = "http://" + ip + "/#code=" + codeAcces.chiffres; s += String(",\"code\":\"") + codeAcces.chiffres + "\"";
   }
-  static uint8_t m[128]; QRCode q; int ecc = 2; while (ecc >= 0 && lgfx_qrcode_initText(&q, m, 3, ecc, lien.c_str())) ecc--;
-  s += ",\"qr\":\""; if (ecc >= 0) for (int y = 0; y < q.size; y++) for (int x = 0; x < q.size; x++) s += lgfx_qrcode_getModule(&q, x, y) ? '1' : '0';      // les cases, ligne par ligne
+  s += ",\"qr\":\"" + casesQr(lien.c_str());
   json(200, s + "\"}");
 }
 
