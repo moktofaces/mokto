@@ -158,10 +158,10 @@ function boutonCoeur(cle, nom) {                       // garder dans ma collect
 }
 // votes d'un visage ou d'une humeur publies : pouces et nombres ; rien s'il n'en a pas (visage de base, ou publie directement par la moderation)
 const SVG_POUCE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5v10H3.5v-10zM7 10.5l4-7.5c1.7 0 2.8 1.2 2.5 2.9L12.9 9.5h5.6a2 2 0 0 1 2 2.4l-1.3 7a2 2 0 0 1-2 1.6H7"/></svg>';
-function votes(i) {
-  if (i?.statut !== 'public' || !(i.pour || i.contre)) return [];
+const votes = i => i?.statut === 'public' && (i.pour || i.contre) ? [pouces(i)] : [];
+function pouces(i) {
   const p = (n, k) => { const e = el('span', { className: 'pouce ' + k, ariaHidden: 'true' }); e.innerHTML = SVG_POUCE; e.append(n); return e; };
-  return [el('span', { className: 'votes', role: 'img', ariaLabel: i.pour + ' pour, ' + i.contre + ' contre', title: i.pour + ' pour, ' + i.contre + ' contre' }, p(i.pour, 'haut'), p(i.contre, 'bas'))];
+  return el('span', { className: 'votes', role: 'img', ariaLabel: i.pour + ' pour, ' + i.contre + ' contre', title: i.pour + ' pour, ' + i.contre + ' contre' }, p(i.pour, 'haut'), p(i.contre, 'bas'));
 }
 function carteG(nom, sous, ouvrir, dedans, basculerSel, cle, bas) {
   const c = el('canvas', { className: 'rond' }), b = el('button', { className: 'sel', onclick: basculerSel });
@@ -295,8 +295,14 @@ async function quiSuisJe() {
   majCompte();
 }
 const STATUTS = { prive: 'Privé', attente: 'En cours de vote', public: 'Publié', refuse: 'Refusé', retire: 'Retiré par la modération' }, STATUTSH = { prive: 'Privée', attente: 'En cours de vote', public: 'Publiée', refuse: 'Refusée', retire: 'Retirée par la modération', officielle: 'Officielle' };
+// ou en est ma creation : une etiquette, puis les votes, ou le motif du retrait et quoi faire. i : { statut, pour, contre, retrait }, le motif arrive sous la forme « choquant : detail »
+function etat(i, noms, quoiFaire) {
+  const [cle, ...detail] = (i.retrait ?? '').split(' : '), nom = [...$('fm-motif').options].find(o => o.value === cle)?.text ?? cle, d = detail.join(' : ');
+  return [el('span', { className: 'etat ' + (i.statut ?? '') }, noms[i.statut] ?? 'Sur cet appareil'), ...(i.statut === 'attente' ? [pouces(i)] : []),
+    ...(i.retrait ? [el('span', { className: 'motif' }, el('b', { textContent: nom }), ...(d ? [el('span', { textContent: '« ' + d + ' »' })] : []))] : []), ...(['refuse', 'retire'].includes(i.statut) ? [el('span', { className: 'conseil', textContent: quoiFaire })] : [])];
+}
 function liste(id, l, boutons, texte) {
-  oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', { textContent: texte(d) })), el('div', { className: 'l actions' }, ...boutons(d).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); perso(c, d); animer(c, d); return b; }));
+  oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', {}, ...[texte(d)].flat())), el('div', { className: 'l actions' }, ...boutons(d).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); perso(c, d); animer(c, d); return b; }));
 }
 async function majCompte() {
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
@@ -311,7 +317,7 @@ async function majCompte() {
       ...(['retire', 'refuse'].includes(d.info.statut) ? [] : [d.info.statut === 'prive' ? ['Soumettre', agir('soumettre', { id: d.id }, () => 'Soumis. La communauté peut voter.'), 'fort'] : ['Retirer', agir('retirer', { id: d.id }, () => 'Le visage est de nouveau privé.')]]),
       ...(d.info.statut === 'public' ? [['Partager', () => partager(d)]] : []),
       ['Supprimer', e => { if (e.currentTarget.dataset.sur) agir('supprimer', { id: d.id }, () => 'Visage supprimé.')(); else demander(e.currentTarget, 'Confirmer'); }]],
-      d => STATUTS[d.info.statut] + (d.info.statut === 'attente' ? ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre' : '') + (d.info.retrait ? '. Motif : ' + d.info.retrait : '') + (['refuse', 'retire'].includes(d.info.statut) ? '. Modifie-le nettement pour le soumettre à nouveau.' : ''));
+      d => etat(d.info, STATUTS, 'Modifie-le nettement pour le soumettre à nouveau.'));
     const ls = recus(at); $('v-vide').hidden = ls.length > 0;
     const R = { public: 'Vote compté : le visage est publié.', refuse: 'Vote compté : le visage est refusé.', attente: 'Vote compté.' };
     liste('g-vote', ls, d => [['Pour', agir('voter', { id: d.id, pour: 1 }, r => R[r.statut]), d.info.monvote > 0 ? 'fort' : ''], ['Contre', agir('voter', { id: d.id, pour: 0 }, r => R[r.statut]), d.info.monvote < 0 ? 'fort' : '']], d => 'par ' + d.auteur + ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre');
@@ -971,7 +977,7 @@ async function chargerMesH() {
 let hvote = [];
 function listeH(id, l, boutons, texte) {
   oublier($(id)); const d = base[0];
-  $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, x.f.nom, el('small', { textContent: texte(x) })), el('div', { className: 'l actions' }, ...boutons(x).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
+  $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, x.f.nom, el('small', {}, ...[texte(x)].flat())), el('div', { className: 'l actions' }, ...boutons(x).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
 }
 const confirmer = (t, f) => e => { if (e.currentTarget.dataset.sur) return f(); demander(e.currentTarget, t); };
 function majListesH() {
@@ -981,7 +987,7 @@ function majListesH() {
   listeH('h-miennes', l, x => x.statut === 'officielle' ? [] : [carteB(x), ['Modifier', () => { editerH(x.f, x.id, x.f.code); location.hash = 'humeurs'; haut(); }],
     ...(!x.id || ['retire', 'refuse'].includes(x.statut) ? [] : x.statut === 'prive' ? [['Partager', confirmer('J\'accepte qu\'elle devienne officielle et open source, avec mon pseudo', agir('h-soumettre', { id: x.id, accord: true }, () => 'Soumise. La communauté peut voter.'))]] : [['Retirer du partage', agir('h-retirer', { id: x.id }, () => 'L\'humeur est de nouveau privée.')]]),
     ['Supprimer', confirmer('Confirmer', () => { const fin = () => { if (hcode === x.f.code) { hid = hcode = null; garderH(); majBoutonsH(); } }; if (x.id) agir('h-supprimer', { id: x.id }, () => { fin(); return 'Humeur supprimée.'; })(); else { hlocal = hlocal.filter(h => h.code !== x.f.code); ecrire('hmes', hlocal); fin(); majListesH(); } })]],
-    x => (x.statut ? STATUTSH[x.statut] : 'Sur cet appareil') + (x.statut === 'attente' ? ', ' + x.pour + ' pour, ' + x.contre + ' contre' : '') + (x.retrait ? '. Motif : ' + x.retrait : '') + (['refuse', 'retire'].includes(x.statut) ? '. Modifie-la nettement pour la soumettre à nouveau.' : ''));
+    x => etat(x, STATUTSH, 'Modifie-la nettement pour la soumettre à nouveau.'));
   const R = { public: 'Vote compté : l\'humeur est publiée.', refuse: 'Vote compté : l\'humeur est refusée.', attente: 'Vote compté.' };
   $('h-z-vote').hidden = !moi; $('h-v-vide').hidden = hvote.length > 0;
   listeH('h-vote', moi ? hvote : [], x => [['Pour', agir('h-voter', { id: x.id, pour: 1 }, r => R[r.statut])], ['Contre', agir('h-voter', { id: x.id, pour: 0 }, r => R[r.statut])]], x => 'par ' + x.f.auteur + ', ' + x.pour + ' pour, ' + x.contre + ' contre');
