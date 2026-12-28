@@ -27,9 +27,9 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | Waveshare ESP32-S3-Touch-LCD-1.28 | intégré | | | | | |
 | ESP32-2424S012 | intégré | | | | | |
 
-Une carte peut aussi piloter deux écrans, un œil sur chacun : branchement et réglage dans `docs/mode-eyes.md` (pas encore essayé sur le matériel).
+Une carte peut aussi piloter deux écrans, un œil sur chacun : branchement et réglage dans `docs/mode-eyes.md`. Essayé sur un ESP32-C3 SuperMini avec deux GC9A01.
 
-Projet en bêta : seul l'ESP32-C3 SuperMini a été essayé avec un écran GC9A01 (21 à 69 images par seconde selon le visage). Pour les autres cartes, le firmware compile mais reste à valider. Les cotes des coques aussi.
+Projet en bêta : seul l'ESP32-C3 SuperMini a été essayé, avec un ou deux écrans GC9A01. Avec deux écrans, 20 à 57 images par seconde selon le visage (mesures dans `docs/mode-eyes.md`). Pour les autres cartes, le firmware compile mais reste à valider. Les cotes des coques aussi. La mise à jour par wifi et l'accès par code (0.8) sont nouveaux.
 
 ## Essayer sur son ordinateur
 
@@ -60,18 +60,59 @@ Ensuite, une version se publie toute seule : mets le numéro dans `VERSION` et `
 
 La première fois, les outils s'installent dans le dossier `.mokto` de ton compte : environ 1,7 Go à télécharger et 7 Go sur le disque. L'IDE Arduino n'est pas touché. Pour les mettre ailleurs, définis la variable `MOKTO_OUTILS`.
 
+## Mettre à jour sa carte
+
+**La première fois, depuis une version d'avant la 0.8 : par câble USB.** La mémoire de la carte change d'organisation, et ça ne se fait jamais par le wifi.
+
+1. Dans Ma sélection, « Les récupérer » relit les visages de la carte, son nom, le nom de son wifi, ses broches et ses réglages d'écran. Le mot de passe du wifi reste à retaper. Un cerclage ou une rotation choisis sur la page de la carte sont à refaire.
+2. « Envoyer sur ma carte » fait l'envoi complet. Il efface les réglages gardés par la carte, et change le mot de passe du wifi qu'elle crée, sa clé d'API et ses appareils autorisés.
+
+**Ensuite, par le wifi.** Dans Ma sélection, « Par le wifi », donne l'adresse de la carte puis « Vérifier ma carte ». « Mettre à jour » apparaît si une version plus récente existe. Une fenêtre s'ouvre sur la page du Mokto et demande une confirmation. Les visages, le nom, le wifi et les réglages sont gardés.
+
+La carte ne télécharge rien elle-même : c'est le navigateur qui lui donne le programme, donc ça se fait aussi sur le wifi qu'elle crée. Avant de basculer, elle vérifie la taille, la somme SHA-256, la puce et la marque de Mokto. Si le nouveau programme ne démarre pas jusqu'au bout, elle remet l'ancien. Le programme n'est pas signé : la somme repère un fichier abîmé, pas un faux programme envoyé par un appareil autorisé.
+
+### La mémoire, sur 4 Mo
+
+| Partie | Début | Taille | Contenu |
+|---|---|---|---|
+| `nvs` | 0x9000 | 0x5000 | réglages, clé, jeton |
+| `otadata` | 0xE000 | 0x2000 | quel programme démarre |
+| `app0` | 0x10000 | 0x180000 | programme, écrit par l'USB ou le wifi |
+| `app1` | 0x190000 | 0x180000 | programme, écrit par le wifi |
+| `visages` | 0x310000 | 0xF0000 | visages et humeurs, en deux moitiés de 0x78000 pour l'envoi par wifi |
+
+Ce découpage est dans `sources-firmware/partitions.csv` ; `npm run verifier` contrôle que le site et les programmes suivent. Le site lit la table de chaque carte avant d'écrire : les anciennes gardent leurs adresses jusqu'à l'envoi complet.
+
 ## Piloter un Mokto
 
 Chaque carte a son nom, choisi au flash (« salon » donne `mokto-salon`) ou tiré de sa puce (`mokto-a3f2`). Il s'affiche au démarrage.
-La page de chaque Mokto liste les autres du même réseau.
+La page de chaque Mokto, `http://mokto-salon.local`, liste les autres du même réseau.
 
-    http://mokto-salon.local/set?v=2     visage numéro 2 (le premier est 0)
-    http://mokto-salon.local/set?h=content   humeur, par son nom, son numéro ou son code ; auto pour qu'elle change seule
-    http://mokto-salon.local/set?h=k7x2p9&sinon=content   humeur de secours si la carte ne connaît pas le code
-    http://mokto-salon.local/set?r=1     tourne l'image, en quarts de tour (0 à 3)
-    http://mokto-salon.local/etat        état en JSON, avec la vitesse (ips = images par seconde, demarrages = nombre d'allumages, memoireReglages = 0 si tout va bien)
-    http://mokto-salon.local/voisins   les autres Mokto du réseau
-    http://mokto-salon.local/set?nom=bureau   changer de nom, la carte redémarre
+### Qui a le droit
+
+- **Sur le wifi de la maison** : la première fois, « Afficher le code » montre six chiffres sur l'écran du Mokto, valables 90 secondes et une seule fois. Après 5 erreurs, il faut attendre 5 minutes. L'appareil est ensuite autorisé pour un an. `mokto-salon.local` et l'adresse IP comptent pour deux adresses : chacune demande son code une fois.
+- **Sur le wifi créé par le Mokto** : le mot de passe de ce wifi suffit.
+- **Scripts et domotique** : une clé d'API par carte. Elle se lit seulement par le câble, avec la commande `cle` (`cle nouvelle` la change, voir `docs/usb.md`), et s'envoie dans l'en-tête `X-Mokto-Cle`, jamais dans l'adresse. Elle ne permet pas de changer le programme.
+- Débrancher tout le monde : la commande USB `oublier`.
+
+La carte ne répond qu'à `mokto-salon.local`, `mokto-salon` et son adresse IP, et refuse les appels venus d'un autre site. Tout passe en http : quelqu'un qui écoute le wifi de la maison peut voir la clé ou le jeton.
+
+### Appels
+
+Ce qui change quelque chose passe en POST. **Depuis la 0.8, `/set` en GET ne marche plus** : il répond 401 sans autorisation, 405 avec.
+
+    CLE=la-cle-lue-par-usb
+    curl -H "X-Mokto-Cle: $CLE" -d v=2 http://mokto-salon.local/set                          visage numéro 2 (le premier est 0)
+    curl -H "X-Mokto-Cle: $CLE" -d h=content http://mokto-salon.local/set                    humeur, par son nom, son numéro ou son code ; auto pour qu'elle change seule
+    curl -H "X-Mokto-Cle: $CLE" -d h=k7x2p9 -d sinon=content http://mokto-salon.local/set    humeur de secours si la carte ne connaît pas le code
+    curl -H "X-Mokto-Cle: $CLE" -d r=1 http://mokto-salon.local/set                          tourne l'image, en quarts de tour (0 à 3)
+    curl -H "X-Mokto-Cle: $CLE" -d nom=bureau http://mokto-salon.local/set                   changer de nom, la carte redémarre
+    curl -H "X-Mokto-Cle: $CLE" http://mokto-salon.local/etat                                état en JSON
+    curl -H "X-Mokto-Cle: $CLE" http://mokto-salon.local/voisins                             les autres Mokto du réseau
+
+Dans `/etat` : `ips` (images par seconde), `demarrages` (nombre d'allumages), `memoireReglages` (0 si tout va bien), `majWifi` (la carte accepte la mise à jour par wifi), `programme` (`app0` ou `app1`), `majRatee` (une mise à jour a été annulée au démarrage). Sans autorisation, il donne seulement le nom, la version, la puce, `majWifi` et la place pour les visages.
+
+Un site hébergé ailleurs que sur moktofaces.com ou `localhost:8787` doit ajouter son adresse à `SITES`, en tête de `sources-firmware/mokto.ino`, puis recompiler : la carte refuse les visages et les programmes des autres sites.
 
 Le format des humeurs est décrit dans `docs/humeurs.md`.
 

@@ -1,5 +1,23 @@
 # Ce qui change
 
+## 0.8.0, 28 décembre 2026
+
+**À lire avant de mettre à jour :**
+
+- **Un dernier envoi complet par USB est nécessaire.** La mémoire de la carte change d'organisation pour garder deux programmes. Ensuite, les mises à jour passent par le wifi.
+- **Sauve d'abord tes visages** : dans Ma sélection, branche la carte puis « Les récupérer ». Si tu l'oublies, le site le propose avant d'écrire. Retape le mot de passe de ton wifi, puis « Envoyer sur ma carte ». L'envoi complet efface les réglages gardés par la carte (cerclages, nom ou rotation choisis sur sa page) et change le mot de passe du wifi qu'elle crée.
+- **`/set` change (cassant)** : il demande POST et une autorisation. En GET, il répond 401. Scripts et domotique : lis la clé de la carte par USB (`cle`) et envoie-la dans l'en-tête `X-Mokto-Cle`. `/etat`, `/voisins` et les dessins demandent aussi une autorisation ; sans elle, `/etat` ne donne que le nom, la version, la puce et la mise à jour par wifi possible.
+
+Le détail :
+
+- Mise à jour du programme par le wifi : « Vérifier ma carte », puis « Mettre à jour », dans l'onglet « Par le wifi ». Les visages, le nom, le wifi et les réglages sont gardés. La carte vérifie tout avant de basculer et remet l'ancien programme si le nouveau ne démarre pas.
+- La page du Mokto est protégée sur le wifi de la maison : un code à six chiffres s'affiche sur son écran, une fois par appareil. Sur le wifi que le Mokto crée, son mot de passe suffit.
+- Les autres sites ouverts dans ton navigateur ne peuvent plus commander la carte, et seuls moktofaces.com et `localhost:8787` peuvent lui envoyer des visages ou un programme (`SITES` dans `mokto.ino` pour un site auto-hébergé).
+- USB : `cle`, `cle nouvelle` et `oublier` (`docs/usb.md`).
+- Place pour les visages : 960 Ko au lieu de 1 984, dont 480 par le wifi. 24 visages de la galerie en prennent moins de 400.
+- Le site lit la table de mémoire de la carte avant d'écrire : l'envoi rapide et « Les récupérer » marchent avec l'ancienne organisation et la nouvelle. « Les récupérer » reprend aussi les broches, la rotation et le deuxième écran.
+- `npm run verifier` contrôle le découpage de la mémoire et la taille des programmes, et essaie sans carte les règles d'accès.
+
 ## 0.7.1, 27 décembre 2026
 
 - « Monter ton Mokto » explique comment ajouter un deuxième écran : pièces, schéma, réglages et pannes courantes.

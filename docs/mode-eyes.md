@@ -19,10 +19,10 @@ Pour tenir le tout pendant les essais : la [boîte de dev](../coques/boite-dev/)
 
 ## Réglage
 
-- Site : Ma sélection, « Réglages de la carte », « Deux écrans, un œil sur chacun », puis un envoi complet. L'envoi rapide garde le réglage de la carte.
+- Site : Ma sélection, « Réglages de la carte », « Deux écrans, un œil sur chacun », puis un envoi complet. L'envoi rapide et la mise à jour par wifi gardent le réglage de la carte.
 - Page du Mokto : le bouton « Un œil par écran » ou « Un seul visage » apparaît si le deuxième écran a été déclaré à l'envoi.
-- USB : `ecrans 2` ou `ecrans 1`, sans envoi complet, avec la broche conseillée. Wifi : `/set?e=2`.
-- Avec « Un seul visage », les deux écrans montrent le même visage.
+- USB : `ecrans 2` ou `ecrans 1`, sans envoi complet, avec la broche conseillée. Wifi : POST `/set` avec `e=2` et une autorisation (voir le README).
+- Avec « Un seul visage », les deux écrans montrent le même visage. Le code d'accès et la progression d'une mise à jour s'affichent toujours sur les deux.
 - `/etat` donne `ecrans` (1 ou 2) et `cs2` (la broche, -1 si aucune n'est déclarée).
 - Derrière les yeux : noir par défaut, une couleur, ou le personnage agrandi. Sur le site avec les réglages de la carte, sur la page du Mokto, ou `fond noir`, `fond perso`, `fond 1f3c8c` par USB. `/etat` donne `fondYeux` (vide : le personnage).
 
@@ -45,4 +45,5 @@ Sur un C3, deux écrans, en images par seconde, avant et après la 0.7.0 : Mokto
 
 ## Reste à faire
 
+- Mesurer la mémoire libre avec deux écrans depuis la 0.8 (`memoireLibre` et `memoireMin`, commande `mesure`).
 - « En direct », sur le site, ne montre encore qu'un visage.

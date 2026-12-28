@@ -722,7 +722,7 @@ void viderProgramme() {                      // le secteur en cours part dans l'
   }
   mbedtls_sha256_update(&majSomme, secteur, maj.n);
   if (esp_ota_write(maj.h, secteur, maj.n)) maj.erreur = "la carte n'arrive pas a ecrire sa memoire";
-  maj.ecrit += maj.n; maj.n = 0; barre(maj.ecrit, maj.taille);
+  maj.ecrit += maj.n; maj.n = 0; barre(maj.ecrit, maj.taille); delay(1);      // laisse souffler le reste : le chien de garde redemarre une puce occupee plus de 5 s
 }
 void annulerProgramme() { maj.actif = false; mbedtls_sha256_free(&majSomme); if (maj.ouvert) { esp_ota_abort(maj.h); maj.ouvert = false; } logo(); ecrire("Rate", 206); delay(1500); }
 void recevoirProgramme(HTTPRaw &r) {
