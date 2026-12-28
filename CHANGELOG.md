@@ -1,5 +1,10 @@
 # Ce qui change
 
+## 0.8.1, 28 décembre 2026
+
+- « Ma sélection » rappelle les trois étapes en haut de la page : choisir un visage, l'ajouter, l'envoyer. Le rappel disparaît après un premier envoi réussi, ou avec sa croix.
+- Le programme de la carte ne change pas, à part son numéro. Une carte en 0.8.0 peut rester ainsi, ou se mettre à jour par le wifi.
+
 ## 0.8.0, 28 décembre 2026
 
 **À lire avant de mettre à jour :**
