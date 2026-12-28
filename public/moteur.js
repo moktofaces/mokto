@@ -259,7 +259,7 @@ const Mokto = (() => {
   const fermer = v => ({ ...structuredClone(v), fond: encoder(v.fond), devant: encoder(v.devant) });
 
   // ---- paquet ecrit dans la partition "visages" de l'ESP32 ----
-  const PLACE = 0x1F0000;
+  const PLACE = 0xF0000;
   function calque(a) {                               // positions des 240 lignes, puis les lignes compressees
     const o = [], pos = new Uint16Array(N);
     for (let y = 0; y < N; y++) { pos[y] = o.length; for (let x = y * N, f = x + N; x < f;) { let n = 1; while (n < 8 && x + n < f && a[x + n] === a[x]) n++; o.push((n - 1) << 5 | a[x]); x += n; } }

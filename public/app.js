@@ -1,5 +1,5 @@
 {
-const F = Mokto, N = F.N, U = F.U, $ = i => document.getElementById(i), MAX = 24, VISAGES = 0x210000;
+const F = Mokto, N = F.N, U = F.U, $ = i => document.getElementById(i), MAX = 24;
 const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
 const lire = (k, d) => { try { return JSON.parse(localStorage.getItem('mokto.' + k) ?? localStorage.getItem('frim.' + k)) ?? d; } catch { return d; } };
 const ecrire = (k, v) => { let ok = true; try { localStorage.setItem('mokto.' + k, JSON.stringify(v)); } catch { ok = false; } if (k === 'cfg' || k === 'carte3' || k === 'hcarte') synchro(); return ok; };
@@ -1074,37 +1074,40 @@ async function lireWifi(port) {
 let dernierRapide = false;                            // en serie, la carte suivante part de la meme facon
 async function flasher(port, rapide = dernierRapide) {      // rapide : les visages et les humeurs seulement, la carte garde ses reglages
   if (occupe || !carte.length) return; dernierRapide = rapide;
-  const j = $('jour'), log = s => { j.hidden = false; j.textContent += s + '\n'; j.scrollTop = 1e6; }; let tr, sonWifi = '';
+  const j = $('jour'), log = s => { j.hidden = false; j.textContent += s + '\n'; j.scrollTop = 1e6; }; let tr, sonWifi = '', suite = '';
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]]));
   if (!rapide && [c.sclk, c.mosi, c.dc].includes(255)) return dire('SCL, SDA et DC sont obligatoires.');
   if (!rapide && cs2() !== null && (c.cs === 255 || Object.values(c).includes(cs2()))) return dire('Deux écrans : chacun a sa propre broche CS, libre de tout autre fil.');
   const code = $('f-code').value.trim(); if (code && !CODE.test(code)) return dire('Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.');
   $(rapide ? 'rapide' : 'flash').after($('prog'), j); occupe = true; j.textContent = ''; $('flash').disabled = $('rapide').disabled = true; $('prog').value = 0; const suivi = await fermerDirect();
   try {
-    port ??= suivi ?? await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js');
+    port ??= suivi ?? await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js'), M = await import('./carte-memoire.js');
     tr = new Transport(port, false);
     const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine: log, write() {} } });
     await ch.main(); const vu = NOMP[ch.chip.CHIP_NAME];
     if (!rapide && vu !== MODELES[cfg.modele][1]) throw new Error('puce détectée : ' + ch.chip.CHIP_NAME + (vu ? '. Choisis le bon modèle dans « Câblage » puis vérifie les broches' : '. Elle n\'est pas encore prise en charge'));
     const mac = String(await ch.chip.readMac(ch)).toLowerCase(), voulu = serie() || rapide ? '' : F.nomCarte($('f-hote').value), noms = lire('noms', {}), pris = Object.keys(noms).find(m => m !== mac && noms[m] === voulu);
     if (voulu && pris) { const autre = new Error('le nom « ' + voulu + ' » est déjà pris par une autre de tes cartes. Choisis-en un autre'); autre.nom = true; throw autre; }
-    const avant = rapide ? (await lireMoities(ch)).h : null, choisi = avant ? mot(avant, 112, 20) : voulu || noms[mac] || '', nom = 'mokto-' + (choisi || mac.split(':').slice(4).join(''));
+    let ici = null; try { ici = await lireDecoupage(ch, M); } catch (x) { if (rapide || !x.table) throw x; }      // la memoire de cette carte, telle qu'elle est ; un envoi complet la remplace
+    if (!rapide && ici && !ici.majWifi && !serie()) { suite = await prevenir(); if (suite !== 'oui') throw Object.assign(new Error('envoi annulé'), { annule: true }); }
+    const avant = rapide ? (await lireMoities(ch, ici)).h : null, choisi = avant ? mot(avant, 112, 20) : voulu || noms[mac] || '', nom = 'mokto-' + (choisi || mac.split(':').slice(4).join(''));
     const paq = F.paquet(carte, { ...c, nom: choisi, cs2: cs2(), fondYeux: cfg.fondYeux, inverse: cfg.inverse, rotation: cfg.rotation, ssid: $('f-ssid').value, mdp: $('f-mdp').value, code }, hcarte);
     if (avant) { for (const [de, a] of [[5, 136]]) paq.set(avant.subarray(de, a), de); if (!code) paq.set(avant.subarray(156, 172), 156); }      // broches, couleurs, wifi, rotation, deuxieme ecran, nom ; code wifi
-    const fichiers = [{ data: await avecAnnexe(paq, 2 * MOITIE - 12000), address: VISAGES }];
-    if (!rapide) { const r = await fetch('firmware/' + vu + '.bin'); if (!r.ok) throw new Error('firmware introuvable'); fichiers.unshift({ data: new Uint8Array(await r.arrayBuffer()), address: 0 }); }
+    const image = rapide ? null : await lireFirmware(vu), la = rapide ? ici : M.decoupage(image.subarray(M.TABLE, M.TABLE + M.TAILLE_TABLE));
+    if (paq.length > la.taille) throw new Error('ces visages prennent trop de place : ' + Math.ceil(paq.length / 1024) + ' Ko sur ' + la.taille / 1024);
+    const fichiers = [{ data: await avecAnnexe(paq, la.taille - M.RESERVE), address: la.visages }]; if (image) fichiers.unshift({ data: image, address: 0 });
     const total = fichiers.reduce((s, f) => s + f.data.length, 0); $('prog').hidden = false;
     await ch.writeFlash({ fileArray: fichiers, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true, reportProgress: (i, w, t) => { $('prog').value = ((i ? fichiers[0].data.length : 0) + w / t * fichiers[i].data.length) / total; } });
     await ch.after('hard_reset'); if (choisi) { noms[mac] = choisi; ecrire('noms', noms); }
     if (!rapide) ecrire('codeWifi', code); if (code && !serie() && !rapide) { $('w-adr').value = ($('f-ssid').value ? nom + '.local' : '192.168.4.1'); ecrire('adresseWifi', $('w-adr').value); } log('Terminé : ' + nom + '. Si rien ne s\'affiche, appuie sur RESET.'); faits++;
-    dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : rapide ? 'C\'est envoyé. Ton Mokto redémarre avec ses nouveaux visages.' : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Je demande son mot de passe wifi à la carte…'); if (!serie() && !rapide && !$('f-ssid').value) sonWifi = nom.replace('m', 'M');
-  } catch (x) { if (x?.name !== 'NotFoundError') { rates++; log('Erreur : ' + (x?.message || x)); dire(x?.vierge ? 'Cette carte n\'a pas encore de visages. La première fois, utilise « Envoyer sur ma carte ».' : x?.nom ? 'Ce nom est déjà pris par une autre de tes cartes.' : 'L\'envoi a échoué, détail sous le bouton. Essaie en maintenant BOOT pendant le branchement.'); } }
+    dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : rapide ? 'C\'est envoyé. Ton Mokto redémarre avec ses nouveaux visages.' + (ici.majWifi ? '' : ' Son programme date d\'avant la 0.8 : récupère ses visages, puis fais un envoi complet pour les mises à jour par le wifi.') : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Je demande son mot de passe wifi à la carte…'); if (!serie() && !rapide && !$('f-ssid').value) sonWifi = nom.replace('m', 'M');
+  } catch (x) { if (x?.annule) dire('Rien n\'a été envoyé.'); else if (x?.name !== 'NotFoundError') { rates++; log('Erreur : ' + (x?.message || x)); dire(x?.vierge ? 'Cette carte n\'a pas encore de visages. La première fois, utilise « Envoyer sur ma carte ».' : x?.nom ? 'Ce nom est déjà pris par une autre de tes cartes.' : 'L\'envoi a échoué, détail sous le bouton. Essaie en maintenant BOOT pendant le branchement.'); } }
   try { await tr?.disconnect(); } catch {}
   if (sonWifi) {
     const w = await lireWifi(port), m = w?.motDePasse ? 'mot de passe : ' + w.motDePasse : w?.ancien ? 'mot de passe : moktofaces' : 'mot de passe affiché sur son écran au démarrage';
     log('Son wifi : ' + (w?.reseau ?? sonWifi) + ', ' + m); dire('C\'est envoyé. Vise le code sur son écran avec ton téléphone, ou rejoins le wifi « ' + (w?.reseau ?? sonWifi) + ' » (' + m + '), puis ouvre http://192.168.4.1.');
   }
-  occupe = false; fini = Date.now(); majFlash(); majSerie(); if (suivi && !serie()) reprendreDirect(suivi);
+  occupe = false; fini = Date.now(); majFlash(); majSerie(); if (suite === 'recup') return recuperer(port); if (suivi && !serie()) reprendreDirect(suivi);
 }
 let fini = 0;
 $('flash').onclick = () => flasher(undefined, false); $('rapide').onclick = () => flasher(undefined, true);
@@ -1123,35 +1126,44 @@ async function lireAnnexe(a, lireA) {                 // a : l'en-tete ; lireA(p
   try { return JSON.parse(new TextDecoder().decode(await gz(await lireA(o, n)))); } catch { return null; }
 }
 // la moitie la plus recente de la memoire des visages : sa position, son en-tete, son annexe
-async function lireMoities(ch) {
+const lireDecoupage = async (ch, M) => M.decoupage(new Uint8Array(await ch.readFlash(M.TABLE, M.TAILLE_TABLE)));
+async function lireFirmware(puce) { const r = await fetch('firmware/' + puce + '.bin'); if (!r.ok) throw new Error('firmware introuvable'); return new Uint8Array(await r.arrayBuffer()); }
+// carte d'avant la 0.8 : l'envoi complet change le decoupage de sa memoire et efface ses reglages
+const prevenir = () => new Promise(ok => { const d = $('ancienne'); d.returnValue = ''; d.onclose = () => ok(d.returnValue); d.showModal(); });
+async function lireMoities(ch, { visages, moitie }) {
   const lireF = async (adr, n) => (await ch.readFlash(adr, n + 3 & ~3)).slice(0, n), moities = [];
-  for (const m of [0, MOITIE]) { const h = await lireF(VISAGES + m, 384); if (mot(h, 0, 4) === 'MKT2') moities.push({ m, h, x: await lireAnnexe(h, (o, n) => lireF(VISAGES + m + o, n)) }); }
+  for (const m of [0, moitie]) { const h = await lireF(visages + m, 384); if (mot(h, 0, 4) === 'MKT2') moities.push({ m, h, x: await lireAnnexe(h, (o, n) => lireF(visages + m + o, n)) }); }
   if (!moities.length) throw Object.assign(new Error('aucun visage trouvé sur cette carte'), { vierge: true });
   return moities.reduce((a, b) => (b.x?.t ?? 0) > (a.x?.t ?? 0) ? b : a);
 }
+// broches, couleurs, sens de l'image et deuxieme ecran, tels qu'ils etaient au dernier envoi
+function reprendreReglages(a, puce) {
+  const p = [...a.subarray(5, 11)], meme = k => MODELES[k][1] === puce, k = Object.keys(MODELES).find(k => meme(k) && MODELES[k][2].every((n, i) => n === p[i])) ?? (meme(cfg.modele) ? cfg.modele : Object.keys(MODELES).find(meme)); if (!k) return;
+  const f = u32(a, 188); regler({ modele: k, broches: { [k]: p }, inverse: !!a[11], rotation: a[110] & 3, deux: a[111] > 0, cs2: a[111] ? { [k]: a[111] - 1 } : {}, fondYeux: f === 0x2000000 ? '' : '#' + (f & 0xFFFFFF).toString(16).padStart(6, '0') }); majReglages(); ecrire('cfg', cfg);
+}
 // relit le paquet de la carte par l'USB : la moitie la plus recente (l'envoi par le wifi ecrit dans l'autre), ses visages, ses humeurs, son nom et son wifi
-async function recuperer() {
+async function recuperer(deja) {
   if (occupe) return; if (!usb) return dire('Pour relire ta carte, il faut Chrome ou Edge sur un ordinateur, et le câble USB.');
   const info = $('rc-info'), p = $('rc-prog'), texte = info.textContent; let tr; occupe = true; majFlash(); const suivi = await fermerDirect();
   try {
-    const port = suivi ?? await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js');
+    const port = deja ?? suivi ?? await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js'), M = await import('./carte-memoire.js');
     tr = new Transport(port, false); const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine() {}, write() {} } });
     info.textContent = 'Connexion à la carte…'; await ch.main(); info.textContent = 'Lecture…';
-    const { m, h, x } = await lireMoities(ch), taille = u32(h, 152);
-    if (taille < 384 || taille > MOITIE * 2) throw new Error('paquet illisible');
-    p.hidden = false; const a = new Uint8Array(await ch.readFlash(VISAGES + m, taille + 3 & ~3, (_, lu) => { p.value = lu / taille; })).slice(0, taille);
+    const ici = await lireDecoupage(ch, M), { m, h, x } = await lireMoities(ch, ici), taille = u32(h, 152);
+    if (taille < 384 || taille > ici.taille - m) throw new Error('paquet illisible');
+    p.hidden = false; const a = new Uint8Array(await ch.readFlash(ici.visages + m, taille + 3 & ~3, (_, lu) => { p.value = lu / taille; })).slice(0, taille);
     const vus = Array.from({ length: a[4] }, (_, i) => F.deballer(a.subarray(u32(a, 256 + i * 4))));
     const vis = vus.map((v, i) => F.verifier(F.fermer({ coque: {}, auteur: '', ...(x?.visages?.[i] ?? {}), ...(x?.visages?.[i] ? { fond: v.fond, devant: v.devant } : v) }))).filter(Boolean);
     const nh = a[136], oh = u32(a, 140), oe = u32(a, 148), hum = F.deballerHumeurs(new Uint8Array([...a.subarray(oh, oh + nh * 64), ...a.subarray(oe, oe + a[138] * 16)]), nh);
     carte = vis.slice(0, MAX); hcarte = fichesH(x?.humeurs ?? hum); ecrire('carte3', carte); ecrire('hcarte', hcarte); majCarte(); majCarteH();
-    const nom = mot(a, 112, 20), ssid = mot(a, 12, 33), code = mot(a, 156, 16); if (nom) $('f-hote').value = nom; if (ssid) $('f-ssid').value = ssid; if (code) $('f-code').value = code; majNom(); majWifi();
-    dire('Récupéré : ' + carte.length + (carte.length > 1 ? ' visages' : ' visage') + (hcarte.length ? ' et ' + hcarte.length + (hcarte.length > 1 ? ' humeurs' : ' humeur') : '') + (x ? '.' : '. Envoyés avant la 0.2 : les yeux en template reviennent en œil classique.'));
+    const nom = mot(a, 112, 20), ssid = mot(a, 12, 33), code = mot(a, 156, 16); if (nom) $('f-hote').value = nom; if (ssid) $('f-ssid').value = ssid; if (code) $('f-code').value = code; reprendreReglages(a, NOMP[ch.chip.CHIP_NAME]); majNom(); majWifi();
+    dire('Récupéré : ' + carte.length + (carte.length > 1 ? ' visages' : ' visage') + (hcarte.length ? ' et ' + hcarte.length + (hcarte.length > 1 ? ' humeurs' : ' humeur') : '') + (x ? '.' : '. Envoyés avant la 0.2 : les yeux en template reviennent en œil classique.') + (ssid ? ' Retape le mot de passe de ton wifi avant un envoi complet.' : ''));
     await ch.after('hard_reset');
   } catch (e) { if (e?.name !== 'NotFoundError') dire('La lecture a échoué : ' + (e?.message || e) + '. Essaie en maintenant BOOT pendant le branchement.'); }
   try { await tr?.disconnect(); } catch {}
   info.textContent = texte; p.hidden = true; occupe = false; majFlash(); if (suivi) reprendreDirect(suivi);
 }
-$('recup').onclick = recuperer;
+$('recup').onclick = () => recuperer();
 // ---------- en direct : la carte branchee en USB dit ce qu'elle fait et obeit (docs/usb.md) ----------
 // Une commande a la fois ; sans reponse, on la renvoie : elles disent toutes un resultat (« visage 2 »), les repeter ne change rien.
 let direct = null, dQuarts = 0;                       // { port, ecrivain, lecteur, attente, file, etat, fin }
@@ -1199,9 +1211,9 @@ async function fermerDirect() {                       // rend le port, libre pou
 }
 // version.json : ecrit par outils/apercu.mjs a chaque publication. site : ce qui est en ligne ; programme : celui des firmwares proposes
 let enLigne = null; const nombre = v => String(v).split('+')[0].split('.').reduce((a, x) => a * 1000 + (+x || 0), 0), enRetard = v => !!enLigne && nombre(v) < nombre(enLigne.programme);
-fetch('version.json').then(r => r.json()).then(v => { enLigne = v; $('version').textContent = 'Version ' + v.site; $('version').hidden = false; majDirect(); }).catch(() => {});
+fetch('version.json').then(r => r.json()).then(v => { enLigne = v; $('version').textContent = 'Version ' + v.site; $('version').hidden = false; majDirect(); if (wifiPret) majWifi(); }).catch(() => {});
 function majDirect(tout) {
-  const d = direct, e = d?.etat; if (!e) return; $('d-oui').hidden = false; $('d-info').textContent = 'mokto-' + e.nom + ', version ' + e.version.split('+')[0] + (enRetard(e.version) ? '. La ' + enLigne.programme + ' est disponible : « Envoyer sur ma carte » l\'installe.' : enLigne ? ', à jour.' : '');
+  const d = direct, e = d?.etat; if (!e) return; $('d-oui').hidden = false; $('d-info').textContent = 'mokto-' + e.nom + ', version ' + e.version.split('+')[0] + (enRetard(e.version) ? '. La ' + enLigne.programme + ' est disponible : ' + (e.majWifi ? '« Par le wifi » l\'installe sans rien effacer.' : 'récupère ses visages, puis « Envoyer sur ma carte » l\'installe.') : enLigne ? ', à jour.' : '');
   for (const [k] of dStats) $('d-' + k).textContent = e[k] == null ? '–' : k === 'memoireLibre' ? Math.round(e[k] / 1024) + ' Ko' : k === 'ips' ? Math.round(e[k]) : Math.round(e[k]) + ' ms';
   const agir = (b, ligne, change) => b.onclick = async () => { try { await ordonner(d, ligne); Object.assign(e, change()); majDirect(); } catch (x) { if (direct === d) dire('Raté : ' + x.message + '.'); } };
   if (tout) {
@@ -1232,7 +1244,7 @@ $('t-usb').onclick = () => ongletEnvoi(false); $('t-wifi').onclick = () => ongle
 // Une fenetre s'ouvre sur la page du Mokto, qui recoit le paquet par postMessage puis l'envoie a la carte :
 // marche aussi depuis le site en https, qui ne peut pas parler directement a une adresse http.
 var wifiPret = false;                                 // var : majFlash peut etre appelee avant cette partie
-const CODE = /^[A-Za-z0-9_-]{4,15}$/, MOITIE = 0xF8000;      // la carte garde l'ancien paquet dans l'autre moitie de sa memoire
+const CODE = /^[A-Za-z0-9_-]{4,15}$/;
 const TABLE = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
 const crc32 = a => { let c = -1; for (const b of a) c = TABLE[(c ^ b) & 255] ^ c >>> 8; return (c ^ -1) >>> 0; };
 function adresseCarte(t) {                            // salon, mokto-salon.local, 192.168.1.20, http://… ; '' si invalide
@@ -1244,40 +1256,69 @@ $('f-code').value = lire('codeWifi', ''); $('w-adr').value = lire('adresseWifi',
 $('f-code').oninput = majWifi; $('w-adr').oninput = majWifi;
 function majWifi() {
   const code = $('f-code').value.trim();
-  $('w-envoi').disabled = occupe || heberge || !carte.length;
+  $('w-envoi').disabled = occupe || heberge || !carte.length; majProgramme();
   $('w-info').textContent = heberge ? "L'envoi par le wifi marche depuis la version installée sur ton propre site." : !code ? 'Choisis un code, puis fais un envoi par câble USB une fois : ensuite, plus besoin de câble.' : !CODE.test(code) ? 'Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.' : 'Ton ordinateur ou ton téléphone doit être sur le même wifi que ta carte. Une fenêtre s\'ouvre sur sa page le temps de l\'envoi.';
+}
+// ce que chaque carte a dit d'elle la derniere fois, par adresse : { nom, version, cible, majWifi }
+const cartes = lire('cartesWifi', {}), chezMoi = ['localhost', '127.0.0.1'].includes(location.hostname);
+function noterCarte(adr, d) { cartes[adr] = { nom: String(d.nom ?? ''), version: String(d.version ?? ''), cible: String(d.cible ?? ''), majWifi: d.majWifi === true }; ecrire('cartesWifi', cartes); majProgramme(); }
+function majProgramme() {                             // « Mettre a jour » : seulement si une version plus recente existe. En local, on peut aussi remettre la meme, pour essayer.
+  const c = cartes[adresseCarte($('w-adr').value)], v = c?.version.split('+')[0], retard = !!v && enRetard(c.version), peut = !!v && c.majWifi && !!enLigne;
+  $('w-verif').disabled = $('w-maj').disabled = occupe || heberge; $('w-maj').hidden = !(peut && (retard || chezMoi)); $('w-maj').textContent = retard || !peut ? 'Mettre à jour' : 'Réinstaller le programme';
+  $('w-prog-info').textContent = !c ? 'Regarde si une version plus récente existe pour ta carte.' : !v ? 'Cette carte a un programme d\'avant la 0.8. Un dernier envoi complet par USB est nécessaire : récupère d\'abord ses visages.' : 'mokto-' + c.nom + ', version ' + v + (!enLigne ? '.' : !retard ? ', à jour.' : c.majWifi ? '. La ' + enLigne.programme + ' est disponible.' : '. La ' + enLigne.programme + ' est disponible, par un envoi complet en USB.');
+}
+function ouvrirCarte() {                              // a appeler dans le clic : sinon le navigateur bloque la fenetre
+  const adr = adresseCarte($('w-adr').value); if (!adr) { dire('Indique l\'adresse de ta carte, par exemple mokto-salon.local.'); return null; }
+  const w = open(adr + '/?' + Date.now() + '#recevoir', 'mokto-envoi');      // une adresse neuve : la page se recharge meme si la fenetre est deja ouverte
+  if (!w) { dire('La fenêtre a été bloquée : autorise les fenêtres pour ce site, puis recommence.'); return null; }
+  ecrire('adresseWifi', $('w-adr').value.trim()); return { w, adr, origine: new URL(adr).origin };
+}
+// Attend que la page de la carte soit prete, puis lui donne ce que rend faire(infos) : un message, { erreur }, ou rien s'il n'y a rien a envoyer.
+async function parlerCarte({ w, adr, origine }, p, info, faire) {
+  occupe = true; majFlash(); p.hidden = false; p.removeAttribute('value'); info.textContent = 'Connexion au Mokto…';
+  const r = await new Promise(rendre => {
+    let parti = false, t; const fin = v => { clearTimeout(t); removeEventListener('message', ecoute); rendre(v); }, delai = (ms, erreur) => { clearTimeout(t); t = setTimeout(() => fin({ erreur }), ms); }, long = 'la carte n\'a pas répondu à temps';
+    const ecoute = async e => {
+      if (e.source !== w || e.origin !== origine || !e.data) return; const d = e.data;
+      if (d.type === 'mokto-pret') {
+        if (parti) return; parti = true; delai(180000, long); noterCarte(adr, d); info.textContent = 'Envoi…';
+        try { const m = await faire(d); if (!m || m.erreur) fin(m ?? { ok: true }); else w.postMessage(m, origine); } catch (x) { fin({ erreur: x?.message || 'erreur inconnue' }); }
+      } else if (d.type === 'mokto-attend') { delai(300000, long); p.removeAttribute('value'); info.textContent = String(d.texte ?? ''); }
+      else if (d.type === 'mokto-avance') { p.value = d.v; delai(180000, long); }
+      else if (d.type === 'mokto-fini') { if (d.version && !d.doute) noterCarte(adr, d); fin(d); }
+    };
+    addEventListener('message', ecoute); delai(12000, 'pas de réponse');
+  });
+  occupe = false; p.hidden = true; majFlash();
+  if (r.erreur === 'pas de réponse') { try { w.close(); } catch {} dire('Le Mokto ne répond pas. Vérifie l\'adresse et que tu es sur le même wifi. S\'il a un ancien programme, fais d\'abord un envoi par USB.'); }
+  else if (!r.ok) dire('Raté : ' + (r.erreur || 'erreur inconnue') + '.');
+  return r.ok && r;
 }
 async function envoyerWifi() {
   if (occupe || !carte.length) return;
-  const code = $('f-code').value.trim(), adr = adresseCarte($('w-adr').value);
-  if (!CODE.test(code)) return dire('Indique le code wifi de ta carte.');
-  if (!adr) return dire('Indique l\'adresse de ta carte, par exemple mokto-salon.local.');
+  const code = $('f-code').value.trim(); if (!CODE.test(code)) return dire('Indique le code wifi de ta carte.');
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]])); let a;      // le Mokto garde son cablage, son wifi, son nom et son code
   try { a = F.paquet(carte, { ...c, inverse: cfg.inverse, rotation: cfg.rotation }, hcarte); } catch (x) { return dire(x.message); }
-  if (a.length > MOITIE) return dire('Trop de personnages pour le wifi : ' + Math.ceil(a.length / 1024) + ' Ko sur ' + MOITIE / 1024 + '. Retires-en ou passe par l\'USB.');
-  const w = open(adr + '/#recevoir', 'mokto-envoi');  // tout de suite, dans le clic : sinon le navigateur bloque la fenetre
-  if (!w) return dire('La fenêtre a été bloquée : autorise les fenêtres pour ce site, puis recommence.');
-  a = await avecAnnexe(a, MOITIE);
-  const origine = new URL(adr).origin, p = $('w-prog');
-  occupe = true; majFlash(); majWifi(); p.hidden = false; p.removeAttribute('value'); $('w-info').textContent = 'Connexion au Mokto…';
-  ecrire('codeWifi', code); ecrire('adresseWifi', $('w-adr').value.trim());
-  const r = await new Promise(rendre => {
-    let parti = false, t = setTimeout(() => fin({ erreur: 'pas de réponse' }), 12000);
-    const fin = v => { clearTimeout(t); removeEventListener('message', ecoute); rendre(v); };
-    const ecoute = e => {
-      if (e.source !== w || e.origin !== origine || !e.data) return;
-      const d = e.data;
-      if (d.type === 'mokto-pret' && !parti) { parti = true; clearTimeout(t); t = setTimeout(() => fin({ erreur: 'la carte n\'a pas répondu à temps' }), 180000); $('w-info').textContent = 'Envoi…'; w.postMessage({ type: 'mokto-paquet', paquet: a.buffer, code, crc: crc32(a) }, origine); }
-      else if (d.type === 'mokto-avance') p.value = d.v;
-      else if (d.type === 'mokto-fini') fin(d);
-    };
-    addEventListener('message', ecoute);
-  });
-  occupe = false; p.hidden = true; majFlash(); majWifi();
-  if (r.ok) return dire('C\'est envoyé. Ta carte redémarre avec ses nouveaux visages.');
-  if (r.erreur === 'pas de réponse') { try { w.close(); } catch {} return dire('Le Mokto ne répond pas. Vérifie l\'adresse et que tu es sur le même wifi. S\'il a un ancien programme, fais d\'abord un envoi par USB.'); }
-  dire('Raté : ' + (r.erreur || 'erreur inconnue') + '.');
+  const v = ouvrirCarte(); if (!v) return; ecrire('codeWifi', code);
+  if (await parlerCarte(v, $('w-prog'), $('w-info'), async d => {
+    const place = d.place > 0 ? d.place : (await import('./carte-memoire.js')).ANCIENNE_MOITIE;      // la carte garde l'ancien paquet dans l'autre moitie de sa memoire
+    if (a.length > place) return { erreur: 'trop de personnages pour le wifi, ' + Math.ceil(a.length / 1024) + ' Ko sur ' + place / 1024 + '. Retires-en ou passe par l\'USB' };
+    a = await avecAnnexe(a, place); return { type: 'mokto-paquet', paquet: a.buffer, code, crc: crc32(a) };
+  })) dire('C\'est envoyé. Ta carte redémarre avec ses nouveaux visages.');
 }
+async function verifierCarte() {                      // la fenetre dit la version de la carte, rien n'est envoye
+  if (occupe) return; const v = ouvrirCarte(); if (v && await parlerCarte(v, $('w-maj-prog'), $('w-prog-info'), () => null)) { try { v.w.close(); } catch {} }
+}
+async function majCarteWifi() {                       // le programme seul : ni les visages, ni les reglages, ni la table de la memoire
+  if (occupe) return; const v = ouvrirCarte(); if (!v) return;
+  const r = await parlerCarte(v, $('w-maj-prog'), $('w-prog-info'), async d => {
+    if (d.majWifi !== true) return { erreur: 'cette carte demande un dernier envoi complet par USB' };
+    if (!Object.values(NOMP).includes(d.cible)) return { erreur: 'puce inconnue' };
+    if (!chezMoi && !enRetard(d.version)) return { erreur: 'ta carte est déjà à jour' };
+    const M = await import('./carte-memoire.js'), p = M.programme(await lireFirmware(d.cible), d.cible); return { type: 'mokto-programme', programme: p.buffer, sha256: await M.empreinte(p) };
+  }); if (r) dire(r.doute ? 'C\'est envoyé, mais la carte ne répond plus d\'ici. Reconnecte-toi à son wifi, puis « Vérifier ma carte ».' : 'Ta carte est à jour. Elle a gardé ses visages et ses réglages.');
+}
+$('w-verif').onclick = verifierCarte; $('w-maj').onclick = majCarteWifi;
 $('w-envoi').onclick = envoyerWifi; wifiPret = true; majWifi();
 // en serie : une carte branchee apres la fin du flash precedent demarre seule. Le redemarrage
 // de la carte qui vient d'etre flashee peut aussi la faire reapparaitre : il faut d'abord un debranchement net.

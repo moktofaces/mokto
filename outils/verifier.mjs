@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { moteurCarte } from './moteur-carte.mjs';
+import { essais, lireCsv } from './essais.mjs';
+import { lireTable, TABLE, TAILLE_TABLE } from '../public/carte-memoire.js';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const texte = f => readFileSync(f, 'utf8').replace(/\r/g, ''), soucis = [], voir = (ok, m) => { if (!ok) soucis.push(m); };
 const version = texte('VERSION').trim(), etiquette = process.argv[2];
@@ -18,9 +20,26 @@ const octets = texte('sources-firmware/moteur_js.h').match(/MOTEUR_JS\[\] PROGME
 voir(octets && gunzipSync(Buffer.from(octets[1].split(',').map(Number))).toString('utf8') === moteurCarte(), 'moteur_js.h ne correspond plus à moteur.js ou à public/yeux/ : npm run firmware -- tout');
 for (const p of ['esp32', 'esp32s3', 'esp32c3', 'esp32c6']) voir(readFileSync(`public/firmware/${p}.bin`).includes(version + '+'), `${p}.bin n'est pas compilé en ${version} : npm run firmware -- tout`);
 
+// Le découpage de la mémoire : partitions.csv, le site, les firmwares et la taille des programmes doivent concorder.
+const csv = lireCsv(texte('sources-firmware/partitions.csv')), place = csv.find(x => x.nom === 'app0')?.taille, nb = (f, r) => Number(texte(f).match(r)?.[1]);
+voir(csv.filter(x => x.type === 0).length === 2 && csv.filter(x => x.type === 0).every(x => x.taille === place), 'partitions.csv : il faut deux emplacements de programme de même taille');
+voir(nb('outils/firmware.mjs', /PLACE_APP = (0x[0-9A-Fa-f]+)/) === place, 'PLACE_APP (outils/firmware.mjs) ne correspond pas à partitions.csv');
+voir(nb('public/moteur.js', /PLACE = (0x[0-9A-Fa-f]+)/) === csv.find(x => x.nom === 'visages')?.taille, 'PLACE (public/moteur.js) ne correspond pas à partitions.csv');
+voir(!/0x(210000|310000|F8000|78000)\b/i.test(texte('public/app.js')), 'app.js ne doit pas connaître d\'adresse : elles viennent de la table de la carte (carte-memoire.js)');
+const marges = [];
+for (const p of ['esp32', 'esp32s3', 'esp32c3', 'esp32c6']) {
+  const a = new Uint8Array(readFileSync(`public/firmware/${p}.bin`)), t = a.subarray(TABLE, TABLE + TAILLE_TABLE), taille = a.length - 0x10000;
+  voir(JSON.stringify(lireTable(t)) === JSON.stringify(csv), `${p}.bin n'a pas le découpage de partitions.csv : npm run firmware -- tout`);
+  voir(taille <= place, `${p}.bin : programme trop gros, ${taille} octets sur ${place}`); marges.push(`${p} ${taille} octets, reste ${place - taille}`);
+  // otadata : un envoi complet par USB doit toujours redémarrer sur app0. Premier secteur : numéro 1, sans état, avec sa somme ; second : plus petit, donc ignoré.
+  const o = new DataView(a.buffer, a.byteOffset + 0xE000, 0x2000), somme = s => { let c = 0; for (let i = 0; i < 4; i++) { c ^= o.getUint8(s + i); for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ c >>> 1 : c >>> 1; } return ~c >>> 0; }, valable = s => ![0, 0xFFFFFFFF].includes(o.getUint32(s, true)) && o.getUint32(s + 28, true) === somme(s);
+  voir(o.getUint32(0, true) === 1 && o.getUint32(24, true) === 0xFFFFFFFF && valable(0) && !valable(4096), `${p}.bin ne redémarre pas sur app0`);
+}
+const sansCarte = essais(); soucis.push(...sansCarte.soucis);
+
 const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
 for (const f of js) voir(!spawnSync(process.execPath, ['--check', f]).status, 'erreur de syntaxe dans ' + f);
 JSON.parse(texte('public/galerie/base.json'));
 
 if (soucis.length) { console.error('À corriger avant de publier :\n- ' + soucis.join('\n- ')); process.exit(1); }
-console.log(`Mokto ${version} : tout est cohérent (${js.length} scripts, 4 firmwares).`);
+console.log(`Mokto ${version} : tout est cohérent (${js.length} scripts, 4 firmwares).\nProgrammes : ${marges.join(' ; ')}.` + (sansCarte.carte ? '' : '\nPas de compilateur C++ ici : les contrôles de la carte (controles.h) ne sont pas essayés.'));
