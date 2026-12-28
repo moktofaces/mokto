@@ -35,6 +35,11 @@ for (const p of ['esp32', 'esp32s3', 'esp32c3', 'esp32c6']) {
   const o = new DataView(a.buffer, a.byteOffset + 0xE000, 0x2000), somme = s => { let c = 0; for (let i = 0; i < 4; i++) { c ^= o.getUint8(s + i); for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ c >>> 1 : c >>> 1; } return ~c >>> 0; }, valable = s => ![0, 0xFFFFFFFF].includes(o.getUint32(s, true)) && o.getUint32(s + 28, true) === somme(s);
   voir(o.getUint32(0, true) === 1 && o.getUint32(24, true) === 0xFFFFFFFF && valable(0) && !valable(4096), `${p}.bin ne redémarre pas sur app0`);
 }
+// Toute route passe par la porte ; un contenu brut est lu avant elle, il lui faut donc garde<...>.
+const ino = texte('sources-firmware/mokto.ino'), porte = ino.indexOf('web.addMiddleware(porte)');
+voir(porte > 0 && porte < ino.indexOf('web.begin()'), 'mokto.ino : la porte (web.addMiddleware(porte)) manque');
+for (const [l] of ino.matchAll(/web\.on\([^\n]*/g)) for (const m of l.split('web.on(').slice(1)) voir(!/^"[^"]+", HTTP_\w+, \w+, (?!garde<)/.test(m), 'mokto.ino : contenu brut reçu sans garde<...> : web.on(' + m.slice(0, 60));
+voir(!/web\.(onFileUpload|addHandler|serveStatic|removeMiddleware)\b/.test(ino), 'mokto.ino : une route contourne la porte');
 const sansCarte = essais(); soucis.push(...sansCarte.soucis);
 
 const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];

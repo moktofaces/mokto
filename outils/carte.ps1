@@ -106,12 +106,12 @@ try {
   $noms = $vus; $e = Read-Etat $noms; Show-Etat 'avant' $e
   if (!$e) { throw 'impossible de joindre la carte' }
   foreach ($q in $Requetes -split ',' | Where-Object { $_ }) {
-    $r = (curl.exe -s -m 8 "$URL$q") -join ''
+    $r = (curl.exe -s -m 8 $(if ($q -like '/set*') { @('-X', 'POST', '-H', "Origin: $URL") }) "$URL$q") -join ''
     if ($q -like '/set*' -and $r -match '"nom"') { Start-Sleep 6; $e = Read-Etat $noms; Show-Etat $q $e } else { Dire "$q : $r" }      # 6 s : la vitesse est mesuree sur 2 s
   }
   if ($Nom) {
     if ($e.nom -eq $Nom) { throw "la carte s'appelle deja $Nom : choisir un autre nom" }
-    $r = (curl.exe -s -m 8 "$URL/set?nom=$([Uri]::EscapeDataString($Nom))") -join ''
+    $r = (curl.exe -s -m 8 -X POST -H "Origin: $URL" "$URL/set?nom=$([Uri]::EscapeDataString($Nom))") -join ''
     Dire "/set?nom=$Nom : $(if ($r -match 'erreur') { $r } elseif ($r) { 'accepte' } else { 'pas de reponse' })"
     $noms = @("Mokto-$Nom") + $noms
     Start-Sleep 6; $e = Read-Etat $noms; Show-Etat 'apres renommage' $e
