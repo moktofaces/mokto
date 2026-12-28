@@ -1,6 +1,6 @@
 # Commander un Mokto par le wifi
 
-Depuis la 0.8, la carte n'obéit qu'aux appareils et aux scripts autorisés. Ces règles sont essayées sur ordinateur (`npm run verifier`) ; sur une carte (ESP32-C3 SuperMini), seul le QR code d'« Ajouter un appareil » l'est pour l'instant. Le code à six chiffres et la clé d'API restent à valider.
+Depuis la 0.8, la carte n'obéit qu'aux appareils et aux scripts autorisés. Ces règles sont essayées sur ordinateur (`npm run verifier`) ; le code à six chiffres et le QR code d'« Ajouter un appareil » le sont aussi sur une carte, l'ESP32-C3 SuperMini. La clé d'API reste à valider sur une carte.
 
 ## Les trois façons d'être autorisé
 

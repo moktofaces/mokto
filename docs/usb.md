@@ -29,6 +29,8 @@ Dans `etat` : `programme` (`app0` ou `app1`), `majWifi` (deux emplacements de pr
 
 ## Mise à jour par wifi, côté carte
 
+Essayée sur l'ESP32-C3 SuperMini. Le retour à l'ancien programme après un démarrage raté n'a pas été essayé sur une carte.
+
 - `POST /firmware` reçoit le programme seul, ce qui commence à 0x10000 dans `public/firmware/*.bin`, jamais l'image complète. En-têtes : `X-Mokto-Taille` et `X-Mokto-Sha256`. Il faut un appareil autorisé ; la clé d'API ne suffit pas.
 - La marque (`MOKTO-PROGRAMME`, puis la puce) est à l'octet 288 du programme. Elle est lue, avec le numéro de puce, avant d'effacer quoi que ce soit. La 0.7.1 et les versions d'avant n'en ont pas : on n'y revient que par USB.
 - Le nouveau programme est validé 3 secondes après le démarrage du serveur web, une fois les visages lus et un visage dessiné. S'il plante avant, ou s'il n'y arrive pas en 60 secondes, la carte redémarre et le bootloader remet l'ancien. La carte ne peut pas savoir si l'écran montre vraiment l'image : elle n'a pas de fil pour le relire.
