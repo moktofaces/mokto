@@ -19,6 +19,8 @@ Le détail :
 - « Monter ton Mokto » explique comment autoriser son téléphone, changer les visages sans câble et mettre à jour, avec les pannes courantes. Nouvelle doc : `docs/acces.md`.
 - La galerie montre les votes des visages et des humeurs de la communauté : un pouce levé, un pouce baissé et leur nombre, sur la carte et la fiche.
 - Quand la modération retire un visage ou une humeur, son auteur lit comment proposer à nouveau sa création : la modifier nettement.
+- Nouvel accueil, à part de la galerie et deux fois plus court : quatre portes (Visages, Yeux, Humeurs, Coques), un aperçu de la galerie avec les derniers visages de la communauté, et le guide de montage.
+- La galerie s'ouvre sur les visages, avec un onglet par type et des cartes plus simples. Le cœur est dans la fiche. Une recherche compte les résultats de chaque onglet.
 - Une couleur par type de carte : visages en crème, yeux en bleu, humeurs en rose. Les filtres de la galerie ont les mêmes.
 - « Ma collection » : l'état de chaque création est une étiquette de couleur, et le motif d'un retrait est mis à part, en toutes lettres.
 - « Modifier » une humeur depuis « Ma collection » ouvre bien l'éditeur.

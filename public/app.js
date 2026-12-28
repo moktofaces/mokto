@@ -48,7 +48,7 @@ function tagsDe(d) {
 { const v0 = F.verifier; F.verifier = d => { const r = v0(d), s = d?.source; if (r) { const t = lireTags(d?.tags); if (t.length) r.tags = t; } if (r && s && typeof s === 'object') { const t = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 24), nom = t(s.nom), auteur = t(s.auteur); if (nom) r.source = { ...(Number.isInteger(s.id) && s.id > 0 ? { id: s.id } : {}), nom, auteur: auteur || 'Anonyme' }; } return r; }; }
 const dapres = d => d.source ? 'd\'après « ' + d.source.nom + ' » de ' + d.source.auteur : '';
 // ---------- donnees ----------
-let base = [], com = [], mes = lire('mes', []).map(F.verifier).filter(Boolean), carte = lire('carte3', []).map(F.verifier).filter(Boolean), courant = null, humeur = 0, depot = null, moi = null, ident = null, colsG = 0;
+let base = [], com = [], mes = lire('mes', []).map(F.verifier).filter(Boolean), carte = lire('carte3', []).map(F.verifier).filter(Boolean), courant = null, humeur = 0, depot = null, moi = null, ident = null;
 const dansCarte = d => carte.findIndex(c => cle(c) === cle(d));
 
 // ---------- galerie ----------
@@ -79,15 +79,21 @@ function montrer(d, ouvrir) {
 // ---- la galerie des yeux : les modeles de base et les tiens, sur fond noir ; on voit les visages qui les ont, ou on les pose sur son visage ----
 function grilleYeux(m) {
   const d0 = base[0]; if (!d0) return; const tous = [...base, ...com];
-  const l = [...yeuxBase(), ...yeuxMiens()].filter(t => !m || t.nom.toLowerCase().includes(m)); oublier($('g-yeux2'));
+  const l = yeuxTrouves(m); oublier($('g-yeux2')); $('etat-yeux').hidden = l.length > 0;
   $('g-yeux2').replaceChildren(...l.map(t => {
     const nom = t.m ? (t.m.tpl === F.DESSINE ? 'Dessinés au crayon' : t.m.tpl) : 'Classique', n = tous.filter(d => nomYeux(d) === nom).length, cv = el('canvas', { ariaHidden: 'true' });
-    const d = { ...d0, yeux: d0.yeux.map(o => { const e = { ...o, blanc: '#ffffff', iris: '#3a9be0' }; delete e.modele; return t.m ? { ...e, modele: structuredClone(t.m) } : e; }) };
-    const k = el('div', { className: 'carte yeux-c' }, el('div', { className: 'h-yeux' }, cv), el('span', {}, t.nom, el('small', { textContent: t.sous + (n ? ', sur ' + n + ' visage' + (n > 1 ? 's' : '') : '') })),
-      el('div', { className: 'l actions' }, ...(n ? [el('button', { textContent: 'Voir les visages', onclick: () => { yeuxF = nom; filtreG = 'Visages'; filtrer(); } })] : []), el('button', { className: 'fort', textContent: 'Mettre sur mon visage', onclick: () => poserYeuxEd(t) })));
-    const a = animer(cv, yeuxSeuls(d)); a.humeur = 0; return k;
+    const d = yeuxSeuls({ ...d0, yeux: d0.yeux.map(o => { const e = { ...o, blanc: '#ffffff', iris: '#3a9be0' }; delete e.modele; return t.m ? { ...e, modele: structuredClone(t.m) } : e; }) });
+    const k = el('div', { className: 'carte g yeux-c' }, el('div', { className: 'h-yeux' }, cv), el('div', { className: 'bas' }, el('button', { className: 'voir', textContent: t.nom, onclick: () => ouvrirOeil(t, d, nom, n) })));
+    const a = animer(cv, d); a.humeur = 0; return k;
   }));
 }
+const yeuxTrouves = m => [...yeuxBase(), ...yeuxMiens()].filter(t => !m || t.nom.toLowerCase().includes(m));
+function ouvrirOeil(t, d, nom, n) {                   // la fiche d'une paire d'yeux
+  $('o-nom').textContent = t.nom; $('o-sous').textContent = t.sous[0].toUpperCase() + t.sous.slice(1) + (n ? ', sur ' + n + ' visage' + (n > 1 ? 's' : '') : ''); $('o-voir').hidden = !n;
+  $('o-voir').onclick = () => { yeuxF = nom; $('oeil').close(); location.hash = 'visages'; }; $('o-poser').onclick = () => poserYeuxEd(t);
+  const a = animer($('o-cv'), d); a.humeur = 0; if (calme) a.figer(0); $('oeil').showModal();
+}
+$('o-fermer').onclick = () => $('oeil').close(); $('oeil').onclick = e => { if (e.target === $('oeil')) $('oeil').close(); };
 function poserYeuxEd(t) {
   memo(); if (!ed.yeux.length) ed.yeux = [{ ...OEIL, x: 35, cote: -1 }, { ...OEIL, x: 85, cote: 1 }];
   for (const o of ed.yeux) { if (t.m) o.modele = structuredClone(t.m); else delete o.modele; }
@@ -100,7 +106,7 @@ function majFicheX(d) {
   const s = d.source, o = s && !s.id && s.auteur === 'Mokto' ? base.find(b => b.ref === s.nom) : null;
   $('f-src').hidden = !s; if (s) $('f-src').replaceChildren('D\'après ', el('button', { className: 'lien', textContent: '« ' + s.nom + ' » de ' + s.auteur, onclick: () => tenter(async () => { const v = o ?? (s.id ? recus([await api('visage?id=' + s.id)].filter(Boolean))[0] : null); if (v) montrer(v); else dire('L\'original n\'est plus publié.'); }) }));
   const ny = nomYeux(d), cv = el('canvas', { ariaHidden: 'true' }); oublier($('f-ses-yeux'));
-  $('f-ses-yeux').replaceChildren(...(ny ? [el('button', { onclick: () => { yeuxF = ny; $('fiche').close(); filtreG = 'Visages'; location.hash = 'galerie'; filtrer(); $('g-tags').scrollIntoView({ block: 'center' }); } }, el('div', { className: 'h-yeux' }, cv), el('span', {}, 'Ses yeux : ' + ny, el('small', { textContent: 'voir les visages qui les ont' })))] : []));
+  $('f-ses-yeux').replaceChildren(...(ny ? [el('button', { onclick: () => { yeuxF = ny; $('fiche').close(); filtreG = 'Visages'; location.hash = 'visages'; filtrer(); } }, el('div', { className: 'h-yeux' }, cv), el('span', {}, 'Ses yeux : ' + ny, el('small', { textContent: 'voir les visages qui les ont' })))] : []));
   if (ny) { const a = animer(cv, yeuxSeuls(d)); a.humeur = humeur; if (calme) a.figer(humeur); }
   $('f-remix').hidden = true;
   if (d.id || d.ref) api(d.id ? 'remix?id=' + d.id : 'remix?base=' + encodeURIComponent(d.ref)).then(l => {
@@ -136,7 +142,7 @@ function majAdminF(d) {
 async function chargerRetouches() {
   let l = []; try { l = await api('retouches'); } catch { return; }
   for (const d of base) { const r = l.find(x => x.ref === d.ref) ?? {}; d.nom = r.nom ?? d.orig.nom; d.cache = !!r.cache; const t = r.tags ?? d.orig.tags; if (t?.length) d.tags = [...t]; else delete d.tags; }
-  filtrer();
+  filtrer(); ronde();
 }
 function montrerH(x) {
   const d = base[0]; if (!d) return; vueH = x; $('z-hum').hidden = true; $('modele').hidden = true; $('signaler').hidden = true; $('rap').hidden = true;
@@ -165,14 +171,16 @@ function pouces(i) {
 }
 function carteG(nom, sous, ouvrir, dedans, basculerSel, cle, bas) {
   const c = el('canvas', { className: 'rond' }), b = el('button', { className: 'sel', onclick: basculerSel });
-  b.maj = () => { const o = dedans(); b.textContent = o ? '✓ Sélection' : '+ Sélection'; b.setAttribute('aria-pressed', o); b.ariaLabel = o ? 'Retirer ' + nom + ' de ta sélection' : 'Ajouter ' + nom + ' à ta sélection'; };
-  b.maj(); boutonsSel.add(b); return [el('div', { className: 'carte g' }, ...boutonCoeur(cle, nom), el('button', { className: 'voir', onclick: ouvrir }, c, el('span', {}, nom, el('small', { textContent: sous }), ...(bas ?? []))), b), c];
+  b.maj = () => { const o = dedans(); b.innerHTML = o ? SVG_OK : SVG_PLUS; b.setAttribute('aria-pressed', o); b.title = o ? 'Dans ta sélection' : 'Ajouter à ta sélection'; b.ariaLabel = o ? 'Retirer ' + nom + ' de ta sélection' : 'Ajouter ' + nom + ' à ta sélection'; };
+  b.maj(); boutonsSel.add(b); return [el('div', { className: 'carte g' }, ...boutonCoeur(cle, nom), el('div', {}, c), el('div', { className: 'bas' }, el('button', { className: 'voir', onclick: ouvrir }, nom, ...(sous ? [el('small', { textContent: sous })] : []), ...(bas ?? [])), b)), c];
 }
+const SVG_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>', SVG_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>';
 // « yeux seuls » : le fond de couleur et la bouche disparaissent, les yeux agrandis sur fond noir (yeuxSeuls, plus bas)
 let yeuxG = lire('yeuxG', false); const vu = d => yeuxG ? yeuxSeuls(d) : d;
 const versionYeux = d => F.verifier(F.fermer({ ...yeuxSeuls(d), id: undefined, source: undefined, nom: (d.nom + ' · yeux').slice(0, 24), auteur: d.auteur }));
-function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), cleV(d), votes(d.info)); perso(c, d); animer(c, vu(d)); if (d.cache) k.classList.add('cache'); return k; })); }
-function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, 'humeur:' + x.f.code, votes(x)); k.classList.add('hum'); perso(c, d); jouerH(c, x.f, d); return k; })); }
+// le coeur : sur la carte dans la collection, dans la fiche pour la galerie
+function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, id === 'g-base' ? '' : d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), id === 'g-gardes' && cleV(d), votes(d.info)); perso(c, d); animer(c, vu(d)); if (d.cache) k.classList.add('cache'); return k; })); }
+function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, id !== 'g-hum' && 'humeur:' + x.f.code, votes(x)); k.classList.add('hum'); perso(c, d); jouerH(c, x.f, d); return k; })); }
 // ma collection : les coeurs (genre:ref) et ce qu'ils designent, charges a la connexion
 let coeurs = new Set(), gardes = { base: [], visages: [], humeurs: [] }, packs = [];
 const cleV = d => d.id ? 'visage:' + d.id : base.includes(d) ? 'base:' + (d.ref ?? d.nom) : null;
@@ -218,7 +226,7 @@ function basculer(d, garder) {
   ecrire('carte3', carte); majCarte();
 }
 const basculerYeux = () => { yeuxG = !yeuxG; ecrire('yeuxG', yeuxG); filtrer(); if ($('fiche').open && courant && !vueH) montrer(courant); };
-$('f-yeux').onclick = basculerYeux; $('g-tous').onclick = () => { filtreG = 'Visages'; filtrer(); $('z-visages').scrollIntoView(); };
+$('f-yeux').onclick = basculerYeux;
 $('ajout-yeux').onclick = () => { const v = versionYeux(courant); if (dansCarte(v) < 0) basculer(v); dire('« ' + v.nom + ' » est dans ta sélection.'); };
 $('ajout').onclick = () => { if (!vueH) return basculer(courant); if (enCarte(vueH.f) >= 0) retirerH(vueH.f); else poserH(vueH.f); };
 $('modif').onclick = () => { if (vueH) { editerH(vueH.f); location.hash = 'humeurs'; } else { const c = courant, moiMeme = moi && c.auteur === moi.pseudo; editer({ ...c, source: moiMeme ? c.source : { id: c.id, nom: c.ref ?? c.nom, auteur: c.auteur } }, null); location.hash = 'editeur'; } };
@@ -246,19 +254,21 @@ const rafraichir = async () => { const l = await api('galerie'); suite = l.lengt
 $('plus').onclick = () => tenter(async () => { const l = await api('galerie?p=' + suite); suite = l.length === 24 ? suite + 1 : 0; const vus = new Set(com.map(c => c.id)); recevoir([...com, ...recus(l).filter(c => !vus.has(c.id))]); });
 function recevoir(l) {
   if (!l) { $('etat-com').hidden = false; $('etat-com').textContent = "La galerie communautaire n'est pas joignable pour le moment. Tu peux utiliser les personnages Mokto."; return; }
-  com = l; filtrer();
+  com = l; filtrer(); ronde();
 }
-let filtreG = 'Tout', tagG = null; const FILTRES = ['Tout', 'Visages', 'Yeux', 'Humeurs'];
+// un onglet, une adresse ; « communaute » : les visages, ceux de la communaute d'abord (#humeurs est deja l'editeur d'humeurs)
+const VUES = { galerie: 'Visages', visages: 'Visages', communaute: 'Visages', yeux: 'Yeux', 'galerie-humeurs': 'Humeurs' }, FILTRES = ['Visages', 'Yeux', 'Humeurs'];
+let filtreG = 'Visages', tagG = null;
 function filtrer() {
-  choix('g-filtres', FILTRES, FILTRES.indexOf(filtreG), i => { filtreG = FILTRES[i]; filtrer(); }); $('z-visages').hidden = ['Yeux', 'Humeurs'].includes(filtreG); $('z-humeurs').hidden = ['Visages', 'Yeux'].includes(filtreG); $('z-yeux').hidden = !['Tout', 'Yeux'].includes(filtreG);
-  $('g-tags').hidden = ['Yeux', 'Humeurs'].includes(filtreG); $('g-tags').replaceChildren(...['Toutes', ...F.TAGS].map((t, i) => { const b = el('button', { textContent: t, onclick: () => { tagG = i ? t : null; filtrer(); } }); b.setAttribute('aria-pressed', (tagG ?? 'Toutes') === t); return b; }));
+  const m = $('cherche').value.trim().toLowerCase(), ok = d => (!tagG || tagsDe(d).has(tagG)) && (!yeuxF || nomYeux(d) === yeuxF) && (!m || (d.nom + ' ' + d.auteur).toLowerCase().includes(m)), l = com.filter(ok), lh = hcom.filter(x => !m || (x.f.nom + ' ' + x.f.auteur).toLowerCase().includes(m)), lb = base.filter(d => ok(d) && (!d.cache || moi?.admin));
+  const n = m ? [lb.length + l.length, yeuxTrouves(m).length, lh.length] : null;      // pendant une recherche, chaque onglet dit combien il en a
+  choix('g-filtres', FILTRES.map((t, i) => n ? t + ' (' + n[i] + ')' : t), FILTRES.indexOf(filtreG), i => { location.hash = ['visages', 'yeux', 'galerie-humeurs'][i]; });
+  const v = filtreG === 'Visages'; $('z-visages').hidden = $('g-tags').hidden = !v; $('z-yeux').hidden = filtreG !== 'Yeux'; $('z-humeurs').hidden = filtreG !== 'Humeurs';
+  $('g-tags').replaceChildren(...['Toutes', ...F.TAGS].map((t, i) => { const b = el('button', { textContent: t, onclick: () => { tagG = i ? t : null; filtrer(); } }); b.setAttribute('aria-pressed', (tagG ?? 'Toutes') === t); return b; }));
   { const y = el('button', { className: 'yeuxb', textContent: 'Yeux seuls', title: 'Sans le fond de couleur ni la bouche : les yeux sur fond noir', onclick: basculerYeux }); y.setAttribute('aria-pressed', yeuxG); $('g-tags').append(y); }
   if (yeuxF) { const b = el('button', { textContent: 'Yeux : ' + yeuxF + ' ✕', title: 'Enlever ce filtre', onclick: () => { yeuxF = null; filtrer(); } }); b.setAttribute('aria-pressed', true); $('g-tags').prepend(b); }
-  const m = $('cherche').value.trim().toLowerCase(), ok = d => (!tagG || tagsDe(d).has(tagG)) && (!yeuxF || nomYeux(d) === yeuxF) && (!m || (d.nom + ' ' + d.auteur).toLowerCase().includes(m)), l = com.filter(ok), lh = hcom.filter(x => !m || (x.f.nom + ' ' + x.f.auteur).toLowerCase().includes(m));
-  grilleYeux(m);
-  const court = filtreG === 'Tout' && !m && !tagG && !yeuxF, lb = base.filter(d => ok(d) && (!d.cache || moi?.admin));      // « Tout » : un apercu de chaque partie
-  const cols = getComputedStyle($('g-base')).gridTemplateColumns, nc = cols === 'none' ? 8 : 2 * cols.split(' ').length; colsG = nc;      // deux rangees pleines
-  grilleG('g-base', court ? lb.slice(0, nc) : lb); grilleG('g-com', court ? l.slice(0, nc) : l); $('plus').hidden = !suite || court; $('g-tous').hidden = !court || (lb.length <= nc && l.length <= nc); grilleH('g-hum', lh);
+  if (v) { grilleG('g-base', lb); grilleG('g-com', l); } else if (filtreG === 'Yeux') grilleYeux(m); else grilleH('g-hum', lh);
+  $('plus').hidden = !suite; $('z-base').hidden = !lb.length;
   $('etat-hum').hidden = lh.length > 0; $('etat-hum').textContent = hcom.length ? 'Aucune humeur ne correspond à ta recherche.' : 'Encore aucune humeur publiée. Crée la première dans « Créer ».';
   $('etat-com').hidden = l.length > 0; $('etat-com').textContent = com.length ? 'Aucun visage ne correspond' + (tagG ? ' à « ' + tagG + ' »' : ' à ta recherche') + '.' : "Encore aucun visage publié. Dessine le premier dans l'éditeur.";
 }
@@ -1346,8 +1356,22 @@ if (!heberge && 'serviceWorker' in navigator) navigator.serviceWorker.register('
 let invite; addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; $('installer').hidden = false; });
 $('installer').onclick = () => { invite?.prompt(); $('installer').hidden = true; };
 
-// la vitrine de l'accueil : un personnage qui passe d'une humeur a l'autre
-function vitrine() { if (!base.length) return; const d = base[1 + Math.floor(Math.random() * (base.length - 1))] ?? base[0]; perso($('vitrine'), d); const a = animer($('vitrine'), d); let i = 0; if (!calme) setInterval(() => { i = (i + 1) % Math.min(5, F.HUMEURS.length); a.humeur = i; }, 2600); }
+// ---------- accueil : un personnage qui change d'humeur, les quatre portes, et un apercu de la galerie ----------
+const tete = (d, h = 0) => { const c = el('canvas', { className: 'rond', ariaHidden: 'true' }), z = el('div', { className: 'z' }, c); perso(c, d); const a = animer(c, d); a.humeur = h; if (calme || h) a.figer(h); return z; };
+function vitrine() {
+  const f = n => base.find(d => d.ref === n) ?? base[0], d = f('Cyclopin'); if (!d) return;
+  perso($('vitrine'), d); const a = animer($('vitrine'), d); let i = 0; if (!calme) setInterval(() => { i = (i + 1) % Math.min(5, F.HUMEURS.length); a.humeur = i; }, 2600);
+  const cv = el('canvas', { ariaHidden: 'true' }), coque = x => { const z = el('div', { className: 'z' }); z.innerHTML = '<div class="perso"><i><svg viewBox="0 0 200 210" aria-hidden="true">' + F.coque(x.coque) + '<circle cx="100" cy="115" r="54" fill="#10101a"/></svg></i></div>'; return z; };      // une coque seule : l'ecran est eteint
+  $('p-v').append(tete(f('Rocaille')), tete(f('Ferraille'))); $('p-y').append(el('div', { className: 'h-yeux' }, cv)); animer(cv, yeuxSeuls(f('Moustique'))).humeur = 0;
+  $('p-h').append(tete(f('Mokto'), 1), tete(f('Mokto'), 2)); $('p-k').append(coque(f('Boulon')), coque(f('Cyclopin'))); ronde();
+}
+function ronde() {                                    // les derniers de la communaute (4 au plus) entre les notres, qui completent ; la derniere place invite a dessiner
+  if (!base.length) return; const c = com.slice(0, 4), n = ['Mokto', 'Boulon', 'Moustique', 'Potiron', 'Flocon', 'Rocaille', 'Bandelette'].map(r => base.find(d => d.ref === r && !d.cache)).filter(Boolean).slice(0, 7 - c.length), l = [];
+  for (let i = 0; i < 7; i++) l.push(...[n[i], c[i]].filter(Boolean));
+  const toi = el('a', { href: '#creer', className: 'toi' }); toi.innerHTML = '<div class="z"><svg viewBox="0 0 200 210" aria-hidden="true"><rect x="30" y="32" width="140" height="150" rx="46"/><path d="M100 82v50M75 107h50"/></svg></div>Et le tien ?';
+  oublier($('ronde')); $('ronde').replaceChildren(...l.map(d => el('button', { onclick: () => montrer(d, 1) }, tete(d), d.nom)), toi);
+  $('ap-t').textContent = c.length ? 'Nos personnages, et ceux que la communauté dessine.' : 'Nos personnages, et bientôt les tiens.'; $('ap-b').textContent = c.length ? 'Voir la communauté' : 'Voir la galerie'; $('ap-b').href = c.length ? '#communaute' : '#visages';
+}
 
 // ---------- depuis du code : une recette (recette.js), ecrite a la main ou par une IA ----------
 let recetteV = null, rt = 0;
@@ -1367,14 +1391,13 @@ $('v-code').onclick = () => { $('r-texte').value = JSON.stringify(Recette.ecrire
 $('r-texte').value = lire('recette', '');
 
 // ---------- pages ----------
-const PAGES = ['galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'legal', 'montage'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer', montage: 'selection' };
+const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'legal', 'montage'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer', montage: 'selection' };
 function page() {
   const h = location.hash.slice(1); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
-  const p = PAGES.includes(h) ? h : 'galerie'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
+  const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
   document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport();
-  if (p === 'galerie' && base?.length && colsG === 8) filtrer();
+  if (p === 'galerie') { filtreG = VUES[h]; $('z-visages').append(...(h === 'communaute' ? [$('z-com'), $('z-base')] : [$('z-base'), $('z-com')])); filtrer(); }
 }
-addEventListener('resize', () => { const c = getComputedStyle($('g-base')).gridTemplateColumns; if (base.length && c !== 'none' && 2 * c.split(' ').length !== colsG) filtrer(); });
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = true; else $('publier').textContent = 'Proposer à la communauté';
 fetch('galerie/base.json').then(r => r.json()).then(l => {
   base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); demarrerH(); lireRecette();

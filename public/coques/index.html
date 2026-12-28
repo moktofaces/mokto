@@ -21,7 +21,7 @@ select{font:inherit;color:inherit;background:var(--bg);border:0;border-radius:12
 .mesure{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:8px;align-items:center;font-size:15px}input[type=number]{font:inherit;color:inherit;background:var(--bg);border:0;border-radius:12px;padding:8px;min-height:40px;width:100%}
 @media(max-width:860px){#atelier{grid-template-columns:minmax(0,1fr)}#scene{height:56vh;min-height:360px;top:0;z-index:2}main{padding:10px}#scene button{padding:6px 9px;font-size:15px}#scene .barre{left:8px;right:8px}#outils .fin{margin-left:0}.barre input[type=range]{width:80px}.grille{grid-template-columns:repeat(5,minmax(0,1fr))}}
 </style></head><body><main>
-<div class="l" style="justify-content:space-between"><h1>Atelier 3D</h1><a class="bt" href="../">Retour à la galerie</a></div>
+<div class="l" style="justify-content:space-between"><h1>Atelier 3D</h1><a class="bt" href="../">Retour à l'accueil</a></div>
 <div id="atelier">
  <div id="scene"><canvas id="vue" tabindex="0" aria-label="La pièce en 3D. Flèches : tourner la vue. Suppr : enlever l'objet choisi."></canvas>
   <div class="barre l" id="outils" role="toolbar" aria-label="Ajouter sur la pièce"><button data-pose="ecran">+ Écran</button><button data-pose="esp">+ ESP32</button><button data-pose="trou">+ Trou</button><button data-pose="coupe">+ Coupe</button><button class="fin" id="annuler" title="Ctrl+Z">Annuler</button><button id="refaire" title="Ctrl+Y">Refaire</button></div>
