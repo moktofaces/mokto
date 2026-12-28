@@ -306,7 +306,7 @@ async function majCompte() {
       ...(['retire', 'refuse'].includes(d.info.statut) ? [] : [d.info.statut === 'prive' ? ['Soumettre', agir('soumettre', { id: d.id }, () => 'Soumis. La communauté peut voter.'), 'fort'] : ['Retirer', agir('retirer', { id: d.id }, () => 'Le visage est de nouveau privé.')]]),
       ...(d.info.statut === 'public' ? [['Partager', () => partager(d)]] : []),
       ['Supprimer', e => { if (e.currentTarget.dataset.sur) agir('supprimer', { id: d.id }, () => 'Visage supprimé.')(); else demander(e.currentTarget, 'Confirmer'); }]],
-      d => STATUTS[d.info.statut] + (d.info.statut === 'attente' ? ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre' : '') + (d.info.retrait ? '. Motif : ' + d.info.retrait : '') + (d.info.statut === 'refuse' ? '. Modifie-le nettement pour le soumettre à nouveau.' : ''));
+      d => STATUTS[d.info.statut] + (d.info.statut === 'attente' ? ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre' : '') + (d.info.retrait ? '. Motif : ' + d.info.retrait : '') + (['refuse', 'retire'].includes(d.info.statut) ? '. Modifie-le nettement pour le soumettre à nouveau.' : ''));
     const ls = recus(at); $('v-vide').hidden = ls.length > 0;
     const R = { public: 'Vote compté : le visage est publié.', refuse: 'Vote compté : le visage est refusé.', attente: 'Vote compté.' };
     liste('g-vote', ls, d => [['Pour', agir('voter', { id: d.id, pour: 1 }, r => R[r.statut]), d.info.monvote > 0 ? 'fort' : ''], ['Contre', agir('voter', { id: d.id, pour: 0 }, r => R[r.statut]), d.info.monvote < 0 ? 'fort' : '']], d => 'par ' + d.auteur + ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre');

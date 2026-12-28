@@ -18,6 +18,7 @@ Le détail :
 - Le site lit la table de mémoire de la carte avant d'écrire : l'envoi rapide et « Les récupérer » marchent avec l'ancienne organisation et la nouvelle. « Les récupérer » reprend aussi les broches, la rotation et le deuxième écran.
 - « Monter ton Mokto » explique comment autoriser son téléphone, changer les visages sans câble et mettre à jour, avec les pannes courantes. Nouvelle doc : `docs/acces.md`.
 - La galerie montre les votes des visages de la communauté : « 3 votes pour » sur la carte, le détail sur la fiche.
+- Un visage retiré par la modération dit à son auteur comment le proposer à nouveau : le modifier nettement.
 - `npm run verifier` contrôle le découpage de la mémoire et la taille des programmes, et essaie sans carte les règles d'accès.
 
 ## 0.7.1, 27 décembre 2026
