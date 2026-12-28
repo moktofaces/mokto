@@ -6,15 +6,25 @@ Depuis la 0.8, la carte n'obéit qu'aux appareils et aux scripts autorisés. Ces
 
 | Qui | Comment | Permet |
 |---|---|---|
-| Un téléphone ou un ordinateur, sur le wifi de la maison | le code à six chiffres montré par l'écran, puis un cookie gardé un an | tout, mise à jour comprise |
+| Un téléphone ou un ordinateur, sur le wifi de la maison | le code à six chiffres montré par l'écran, ou le QR code d'un appareil déjà autorisé, puis un cookie gardé un an | tout, mise à jour comprise |
 | N'importe quel appareil sur le wifi créé par le Mokto | le mot de passe de ce wifi | tout, mise à jour comprise |
 | Un script ou la domotique | la clé d'API de la carte, dans l'en-tête `X-Mokto-Cle` | tout, sauf changer le programme |
 
 - **Le code** est valable 90 secondes et une seule fois. Après 5 erreurs, même réparties sur plusieurs codes, il faut attendre 5 minutes.
-- « Ajouter un appareil », sur la page d'un appareil déjà autorisé, montre un code et un QR code sans prendre l'écran du Mokto. Le QR code autorise l'autre appareil dès qu'il l'ouvre. Le code change dès qu'il a servi ou expiré, et le bouton lève l'attente après 5 erreurs.
 - `mokto-salon.local` et l'adresse IP ont des cookies séparés : chacun demande son code une fois.
 - Tous les appareils partagent le même jeton. `oublier`, par USB, les déconnecte tous, jamais un seul.
 - Un envoi complet par USB efface le jeton et la clé.
+
+## Ajouter un appareil
+
+Le bouton est en bas de la page du Mokto, sur un appareil déjà autorisé. L'écran du Mokto garde son visage.
+
+- **Sur le wifi de la maison** : la page montre un code et un QR code, `http://192.168.1.20/#code=123456`. L'appareil qui l'ouvre est autorisé tout de suite. Ce qui suit `#` reste dans son navigateur, qui l'envoie à la carte par `POST /code`.
+- **Sur le wifi créé par le Mokto** : le QR code fait rejoindre ce wifi, et le mot de passe est écrit dessous.
+- C'est le même code que celui de l'écran : 90 secondes, une seule fois. La page redemande toutes les 4 secondes et montre le suivant dès qu'il a servi ou expiré. Le panneau se ferme au bout de dix minutes.
+- Toucher le bouton lève l'attente après 5 erreurs. La clé d'API ne donne pas ce droit : sinon, un script pourrait se faire passer pour un appareil et changer le programme.
+
+`POST /inviter` répond `adresse` et `qr` (les cases du QR code, ligne par ligne, en 0 et 1), avec `code`, ou `reseau` et `motDePasse` sur le wifi créé par la carte. `debloque=1` lève l'attente.
 
 ## Lire la clé d'API
 

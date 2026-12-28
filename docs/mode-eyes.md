@@ -20,7 +20,7 @@ Pour tenir le tout pendant les essais : la [boîte de dev](../coques/boite-dev/)
 ## Réglage
 
 - Site : Ma sélection, « Réglages de la carte », « Deux écrans, un œil sur chacun », puis un envoi complet. L'envoi rapide et la mise à jour par wifi gardent le réglage de la carte.
-- Page du Mokto : le bouton « Un œil par écran » ou « Un seul visage » apparaît si le deuxième écran a été déclaré à l'envoi.
+- Page du Mokto : le bouton « Un œil par écran » ou « Un seul visage » apparaît si le deuxième écran a été déclaré à l'envoi. Le changement est immédiat et gardé au redémarrage.
 - USB : `ecrans 2` ou `ecrans 1`, sans envoi complet, avec la broche conseillée. Wifi : POST `/set` avec `e=2` et une autorisation ([acces.md](acces.md)).
 - Avec « Un seul visage », les deux écrans montrent le même visage. Le code d'accès et la progression d'une mise à jour s'affichent toujours sur les deux.
 - `/etat` donne `ecrans` (1 ou 2) et `cs2` (la broche, -1 si aucune n'est déclarée).

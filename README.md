@@ -7,7 +7,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 
 | Dossier | Contenu |
 |---|---|
-| `public/` | Le site : galerie, éditeur, flash USB. Sans compilation, installable, utilisable hors ligne |
+| `public/` | Le site : accueil, galerie (visages, yeux, humeurs), éditeur, envoi sur la carte. Sans compilation, installable, utilisable hors ligne |
 | `docs/` | Les docs ci-dessous |
 | `public/coques/` | L'atelier 3D : la coque de chaque personnage, ou un STL à soi. L'écran et l'ESP32 y sont placés tout seuls, à la taille du matériel choisi, puis on ajuste à la main et on télécharge les pièces |
 | `moteur/` | **MoktoFaces**, le moteur de visages en bibliothèque Arduino, réutilisable seul |
@@ -48,7 +48,7 @@ Il faut Node.js 22 ou plus récent, et Chrome ou Edge.
     npm install
     npm start
 
-Ouvre http://localhost:8787. Le code de connexion s'affiche à l'écran, aucun e-mail n'est envoyé.
+Ouvre http://localhost:8787, avec cette adresse exacte : une carte refuse les envois par wifi venus de `127.0.0.1` ou de l'adresse IP de l'ordinateur. En local, « Réinstaller le programme » remplace « Mettre à jour » pour essayer la mise à jour par wifi sans nouvelle version. Le code de connexion s'affiche à l'écran, aucun e-mail n'est envoyé.
 Pour voir la modération, connecte-toi avec admin@mokto.test. Pour essayer le rôle de modérateur, connecte-toi une fois avec une autre adresse, puis nomme-la depuis la page Compte de l'administrateur.
 
 ## Mettre en ligne
@@ -104,12 +104,13 @@ Ce découpage est dans `sources-firmware/partitions.csv` ; `npm run verifier` co
 ## Piloter un Mokto
 
 Chaque carte a son nom, choisi au flash (« salon » donne `mokto-salon`) ou tiré de sa puce (`mokto-a3f2`). Il s'affiche au démarrage.
-La page de chaque Mokto, `http://mokto-salon.local`, liste les autres du même réseau.
+La page de chaque Mokto, `http://mokto-salon.local`, change le visage, l'humeur, le cerclage, le sens de l'image et le nom, et liste les autres du même réseau. Avec deux écrans, elle passe d'un œil par écran à un seul visage sans redémarrer.
 
 ### Qui a le droit
 
 - **Sur le wifi de la maison** : la première fois, « Afficher le code » montre six chiffres sur l'écran du Mokto, valables 90 secondes et une seule fois. Après 5 erreurs, il faut attendre 5 minutes. L'appareil est ensuite autorisé pour un an. `mokto-salon.local` et l'adresse IP comptent pour deux adresses : chacune demande son code une fois.
-- **Sur le wifi créé par le Mokto** : le mot de passe de ce wifi suffit.
+- **Un appareil de plus** : sur la page d'un appareil déjà autorisé, « Ajouter un appareil » montre un QR code qui autorise l'autre, sans passer par l'écran du Mokto. Le bouton lève aussi l'attente de 5 minutes.
+- **Sur le wifi créé par le Mokto** : le mot de passe de ce wifi suffit. « Ajouter un appareil » y montre le QR code du wifi.
 - **Scripts et domotique** : une clé d'API par carte. Elle se lit seulement par le câble, avec la commande `cle` (`cle nouvelle` la change, voir `docs/usb.md`), et s'envoie dans l'en-tête `X-Mokto-Cle`, jamais dans l'adresse. Elle ne permet pas de changer le programme.
 - Débrancher tout le monde : la commande USB `oublier`.
 

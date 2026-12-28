@@ -15,7 +15,7 @@ Une commande par ligne, une réponse JSON par ligne, à 115200 bauds. Le wifi n'
 | `humeur content` | code ou numéro d'humeur, ou `auto`, gardé au redémarrage |
 | `cle` | la clé d'API de la carte, pour les scripts et la domotique : `{"type":"cle","cle":"…"}`. Créée à la première demande ([acces.md](acces.md)). Seulement par le câble : ni la page, ni `/etat` ne la donnent |
 | `cle nouvelle` | en tire une autre ; l'ancienne ne marche plus |
-| `oublier` | oublie tous les appareils autorisés : chacun devra redemander un code. La clé d'API ne change pas |
+| `oublier` | oublie tous les appareils autorisés : chacun devra redemander un code, et le premier devra lire l'écran : sur le wifi de la maison, « Ajouter un appareil » demande un appareil déjà autorisé. La clé d'API ne change pas |
 
 Réponses : `{"type":"ok","commande":"visage"}` ou `{"type":"erreur","commande":"visage","erreur":"visage inconnu"}`.
 
