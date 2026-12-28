@@ -1,5 +1,5 @@
 {
-const F = Mokto, N = F.N, U = F.U, $ = i => document.getElementById(i), MAX = 24, VISAGES = 0x210000;
+const F = Mokto, N = F.N, U = F.U, $ = i => document.getElementById(i), MAX = 24;
 const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
 const lire = (k, d) => { try { return JSON.parse(localStorage.getItem('mokto.' + k) ?? localStorage.getItem('frim.' + k)) ?? d; } catch { return d; } };
 const ecrire = (k, v) => { let ok = true; try { localStorage.setItem('mokto.' + k, JSON.stringify(v)); } catch { ok = false; } if (k === 'cfg' || k === 'carte3' || k === 'hcarte') synchro(); return ok; };
@@ -48,7 +48,7 @@ function tagsDe(d) {
 { const v0 = F.verifier; F.verifier = d => { const r = v0(d), s = d?.source; if (r) { const t = lireTags(d?.tags); if (t.length) r.tags = t; } if (r && s && typeof s === 'object') { const t = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 24), nom = t(s.nom), auteur = t(s.auteur); if (nom) r.source = { ...(Number.isInteger(s.id) && s.id > 0 ? { id: s.id } : {}), nom, auteur: auteur || 'Anonyme' }; } return r; }; }
 const dapres = d => d.source ? 'd\'après « ' + d.source.nom + ' » de ' + d.source.auteur : '';
 // ---------- donnees ----------
-let base = [], com = [], mes = lire('mes', []).map(F.verifier).filter(Boolean), carte = lire('carte3', []).map(F.verifier).filter(Boolean), courant = null, humeur = 0, depot = null, moi = null, ident = null, colsG = 0;
+let base = [], com = [], mes = lire('mes', []).map(F.verifier).filter(Boolean), carte = lire('carte3', []).map(F.verifier).filter(Boolean), courant = null, humeur = 0, depot = null, moi = null, ident = null;
 const dansCarte = d => carte.findIndex(c => cle(c) === cle(d));
 
 // ---------- galerie ----------
@@ -72,22 +72,28 @@ const ouvrirLien = () => tenter(async () => {
 });
 function montrer(d, ouvrir) {
   vueH = null; $('z-hum').hidden = false; $('modif').textContent = 'Partir de ce visage'; $('aut').hidden = false;
-  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur;
+  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur; $('aut').append(...votes(d.info));
   const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
   $('partage').hidden = !adresseDe(d); finPartage(); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
 }
 // ---- la galerie des yeux : les modeles de base et les tiens, sur fond noir ; on voit les visages qui les ont, ou on les pose sur son visage ----
 function grilleYeux(m) {
   const d0 = base[0]; if (!d0) return; const tous = [...base, ...com];
-  const l = [...yeuxBase(), ...yeuxMiens()].filter(t => !m || t.nom.toLowerCase().includes(m)); oublier($('g-yeux2'));
+  const l = yeuxTrouves(m); oublier($('g-yeux2')); $('etat-yeux').hidden = l.length > 0;
   $('g-yeux2').replaceChildren(...l.map(t => {
     const nom = t.m ? (t.m.tpl === F.DESSINE ? 'Dessinés au crayon' : t.m.tpl) : 'Classique', n = tous.filter(d => nomYeux(d) === nom).length, cv = el('canvas', { ariaHidden: 'true' });
-    const d = { ...d0, yeux: d0.yeux.map(o => { const e = { ...o, blanc: '#ffffff', iris: '#3a9be0' }; delete e.modele; return t.m ? { ...e, modele: structuredClone(t.m) } : e; }) };
-    const k = el('div', { className: 'carte yeux-c' }, el('div', { className: 'h-yeux' }, cv), el('span', {}, t.nom, el('small', { textContent: t.sous + (n ? ', sur ' + n + ' visage' + (n > 1 ? 's' : '') : '') })),
-      el('div', { className: 'l actions' }, ...(n ? [el('button', { textContent: 'Voir les visages', onclick: () => { yeuxF = nom; filtreG = 'Visages'; filtrer(); } })] : []), el('button', { className: 'fort', textContent: 'Mettre sur mon visage', onclick: () => poserYeuxEd(t) })));
-    const a = animer(cv, yeuxSeuls(d)); a.humeur = 0; return k;
+    const d = yeuxSeuls({ ...d0, yeux: d0.yeux.map(o => { const e = { ...o, blanc: '#ffffff', iris: '#3a9be0' }; delete e.modele; return t.m ? { ...e, modele: structuredClone(t.m) } : e; }) });
+    const k = el('div', { className: 'carte g yeux-c' }, el('div', { className: 'h-yeux' }, cv), el('div', { className: 'bas' }, el('button', { className: 'voir', textContent: t.nom, onclick: () => ouvrirOeil(t, d, nom, n) })));
+    const a = animer(cv, d); a.humeur = 0; return k;
   }));
 }
+const yeuxTrouves = m => [...yeuxBase(), ...yeuxMiens()].filter(t => !m || t.nom.toLowerCase().includes(m));
+function ouvrirOeil(t, d, nom, n) {                   // la fiche d'une paire d'yeux
+  $('o-nom').textContent = t.nom; $('o-sous').textContent = t.sous[0].toUpperCase() + t.sous.slice(1) + (n ? ', sur ' + n + ' visage' + (n > 1 ? 's' : '') : ''); $('o-voir').hidden = !n;
+  $('o-voir').onclick = () => { yeuxF = nom; $('oeil').close(); location.hash = 'visages'; }; $('o-poser').onclick = () => poserYeuxEd(t);
+  const a = animer($('o-cv'), d); a.humeur = 0; if (calme) a.figer(0); $('oeil').showModal();
+}
+$('o-fermer').onclick = () => $('oeil').close(); $('oeil').onclick = e => { if (e.target === $('oeil')) $('oeil').close(); };
 function poserYeuxEd(t) {
   memo(); if (!ed.yeux.length) ed.yeux = [{ ...OEIL, x: 35, cote: -1 }, { ...OEIL, x: 85, cote: 1 }];
   for (const o of ed.yeux) { if (t.m) o.modele = structuredClone(t.m); else delete o.modele; }
@@ -100,7 +106,7 @@ function majFicheX(d) {
   const s = d.source, o = s && !s.id && s.auteur === 'Mokto' ? base.find(b => b.ref === s.nom) : null;
   $('f-src').hidden = !s; if (s) $('f-src').replaceChildren('D\'après ', el('button', { className: 'lien', textContent: '« ' + s.nom + ' » de ' + s.auteur, onclick: () => tenter(async () => { const v = o ?? (s.id ? recus([await api('visage?id=' + s.id)].filter(Boolean))[0] : null); if (v) montrer(v); else dire('L\'original n\'est plus publié.'); }) }));
   const ny = nomYeux(d), cv = el('canvas', { ariaHidden: 'true' }); oublier($('f-ses-yeux'));
-  $('f-ses-yeux').replaceChildren(...(ny ? [el('button', { onclick: () => { yeuxF = ny; $('fiche').close(); filtreG = 'Visages'; location.hash = 'galerie'; filtrer(); $('g-tags').scrollIntoView({ block: 'center' }); } }, el('div', { className: 'h-yeux' }, cv), el('span', {}, 'Ses yeux : ' + ny, el('small', { textContent: 'voir les visages qui les ont' })))] : []));
+  $('f-ses-yeux').replaceChildren(...(ny ? [el('button', { onclick: () => { yeuxF = ny; $('fiche').close(); filtreG = 'Visages'; location.hash = 'visages'; filtrer(); } }, el('div', { className: 'h-yeux' }, cv), el('span', {}, 'Ses yeux : ' + ny, el('small', { textContent: 'voir les visages qui les ont' })))] : []));
   if (ny) { const a = animer(cv, yeuxSeuls(d)); a.humeur = humeur; if (calme) a.figer(humeur); }
   $('f-remix').hidden = true;
   if (d.id || d.ref) api(d.id ? 'remix?id=' + d.id : 'remix?base=' + encodeURIComponent(d.ref)).then(l => {
@@ -136,11 +142,11 @@ function majAdminF(d) {
 async function chargerRetouches() {
   let l = []; try { l = await api('retouches'); } catch { return; }
   for (const d of base) { const r = l.find(x => x.ref === d.ref) ?? {}; d.nom = r.nom ?? d.orig.nom; d.cache = !!r.cache; const t = r.tags ?? d.orig.tags; if (t?.length) d.tags = [...t]; else delete d.tags; }
-  filtrer();
+  filtrer(); ronde();
 }
 function montrerH(x) {
   const d = base[0]; if (!d) return; vueH = x; $('z-hum').hidden = true; $('modele').hidden = true; $('signaler').hidden = true; $('rap').hidden = true;
-  $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('modif').textContent = 'Partir de cette humeur';
+  $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('aut').append(...votes(x)); $('modif').textContent = 'Partir de cette humeur';
   perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('partage').hidden = $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-ses-yeux').replaceChildren(); majModF(x.id, ['public', 'attente'].includes(x.statut), 'h-moderer', x.f.auteur); $('f-plus').hidden = $('signaler').hidden = !x.id || x.statut !== 'public' || !!window.claude?.use; ouvrirFiche();
 }
 $('fermer').onclick = () => $('fiche').close();
@@ -156,16 +162,25 @@ function boutonCoeur(cle, nom) {                       // garder dans ma collect
   if (!cle || heberge) return []; const b = el('button', { className: 'coeur', onclick: () => aimer(cle, nom) }); b.innerHTML = SVG_COEUR;
   b.maj = () => { const o = coeurs.has(cle); b.setAttribute('aria-pressed', o); b.ariaLabel = o ? 'Retirer ' + nom + ' de tes favoris' : 'Mettre ' + nom + ' dans tes favoris'; }; b.maj(); boutonsSel.add(b); return [b];
 }
-function carteG(nom, sous, ouvrir, dedans, basculerSel, cle) {
-  const c = el('canvas', { className: 'rond' }), b = el('button', { className: 'sel', onclick: basculerSel });
-  b.maj = () => { const o = dedans(); b.textContent = o ? '✓ Sélection' : '+ Sélection'; b.setAttribute('aria-pressed', o); b.ariaLabel = o ? 'Retirer ' + nom + ' de ta sélection' : 'Ajouter ' + nom + ' à ta sélection'; };
-  b.maj(); boutonsSel.add(b); return [el('div', { className: 'carte g' }, ...boutonCoeur(cle, nom), el('button', { className: 'voir', onclick: ouvrir }, c, el('span', {}, nom, el('small', { textContent: sous }))), b), c];
+// votes d'un visage ou d'une humeur publies : pouces et nombres ; rien s'il n'en a pas (visage de base, ou publie directement par la moderation)
+const SVG_POUCE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5v10H3.5v-10zM7 10.5l4-7.5c1.7 0 2.8 1.2 2.5 2.9L12.9 9.5h5.6a2 2 0 0 1 2 2.4l-1.3 7a2 2 0 0 1-2 1.6H7"/></svg>';
+const votes = i => i?.statut === 'public' && (i.pour || i.contre) ? [pouces(i)] : [];
+function pouces(i) {
+  const p = (n, k) => { const e = el('span', { className: 'pouce ' + k, ariaHidden: 'true' }); e.innerHTML = SVG_POUCE; e.append(n); return e; };
+  return el('span', { className: 'votes', role: 'img', ariaLabel: i.pour + ' pour, ' + i.contre + ' contre', title: i.pour + ' pour, ' + i.contre + ' contre' }, p(i.pour, 'haut'), p(i.contre, 'bas'));
 }
+function carteG(nom, sous, ouvrir, dedans, basculerSel, cle, bas) {
+  const c = el('canvas', { className: 'rond' }), b = el('button', { className: 'sel', onclick: basculerSel });
+  b.maj = () => { const o = dedans(); b.innerHTML = o ? SVG_OK : SVG_PLUS; b.setAttribute('aria-pressed', o); b.title = o ? 'Dans ta sélection' : 'Ajouter à ta sélection'; b.ariaLabel = o ? 'Retirer ' + nom + ' de ta sélection' : 'Ajouter ' + nom + ' à ta sélection'; };
+  b.maj(); boutonsSel.add(b); return [el('div', { className: 'carte g' }, ...boutonCoeur(cle, nom), el('div', {}, c), el('div', { className: 'bas' }, el('button', { className: 'voir', onclick: ouvrir }, nom, ...(sous ? [el('small', { textContent: sous })] : []), ...(bas ?? [])), b)), c];
+}
+const SVG_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>', SVG_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>';
 // « yeux seuls » : le fond de couleur et la bouche disparaissent, les yeux agrandis sur fond noir (yeuxSeuls, plus bas)
 let yeuxG = lire('yeuxG', false); const vu = d => yeuxG ? yeuxSeuls(d) : d;
 const versionYeux = d => F.verifier(F.fermer({ ...yeuxSeuls(d), id: undefined, source: undefined, nom: (d.nom + ' · yeux').slice(0, 24), auteur: d.auteur }));
-function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), cleV(d)); perso(c, d); animer(c, vu(d)); if (d.cache) k.classList.add('cache'); return k; })); }
-function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, 'humeur:' + x.f.code); perso(c, d); jouerH(c, x.f, d); return k; })); }
+// le coeur : sur la carte dans la collection, dans la fiche pour la galerie
+function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, id === 'g-base' ? '' : d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), id === 'g-gardes' && cleV(d), votes(d.info)); perso(c, d); animer(c, vu(d)); if (d.cache) k.classList.add('cache'); return k; })); }
+function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, id !== 'g-hum' && 'humeur:' + x.f.code, votes(x)); k.classList.add('hum'); perso(c, d); jouerH(c, x.f, d); return k; })); }
 // ma collection : les coeurs (genre:ref) et ce qu'ils designent, charges a la connexion
 let coeurs = new Set(), gardes = { base: [], visages: [], humeurs: [] }, packs = [];
 const cleV = d => d.id ? 'visage:' + d.id : base.includes(d) ? 'base:' + (d.ref ?? d.nom) : null;
@@ -211,7 +226,7 @@ function basculer(d, garder) {
   ecrire('carte3', carte); majCarte();
 }
 const basculerYeux = () => { yeuxG = !yeuxG; ecrire('yeuxG', yeuxG); filtrer(); if ($('fiche').open && courant && !vueH) montrer(courant); };
-$('f-yeux').onclick = basculerYeux; $('g-tous').onclick = () => { filtreG = 'Visages'; filtrer(); $('z-visages').scrollIntoView(); };
+$('f-yeux').onclick = basculerYeux;
 $('ajout-yeux').onclick = () => { const v = versionYeux(courant); if (dansCarte(v) < 0) basculer(v); dire('« ' + v.nom + ' » est dans ta sélection.'); };
 $('ajout').onclick = () => { if (!vueH) return basculer(courant); if (enCarte(vueH.f) >= 0) retirerH(vueH.f); else poserH(vueH.f); };
 $('modif').onclick = () => { if (vueH) { editerH(vueH.f); location.hash = 'humeurs'; } else { const c = courant, moiMeme = moi && c.auteur === moi.pseudo; editer({ ...c, source: moiMeme ? c.source : { id: c.id, nom: c.ref ?? c.nom, auteur: c.auteur } }, null); location.hash = 'editeur'; } };
@@ -239,19 +254,21 @@ const rafraichir = async () => { const l = await api('galerie'); suite = l.lengt
 $('plus').onclick = () => tenter(async () => { const l = await api('galerie?p=' + suite); suite = l.length === 24 ? suite + 1 : 0; const vus = new Set(com.map(c => c.id)); recevoir([...com, ...recus(l).filter(c => !vus.has(c.id))]); });
 function recevoir(l) {
   if (!l) { $('etat-com').hidden = false; $('etat-com').textContent = "La galerie communautaire n'est pas joignable pour le moment. Tu peux utiliser les personnages Mokto."; return; }
-  com = l; filtrer();
+  com = l; filtrer(); ronde();
 }
-let filtreG = 'Tout', tagG = null; const FILTRES = ['Tout', 'Visages', 'Yeux', 'Humeurs'];
+// un onglet, une adresse ; « communaute » : les visages, ceux de la communaute d'abord (#humeurs est deja l'editeur d'humeurs)
+const VUES = { galerie: 'Visages', visages: 'Visages', communaute: 'Visages', yeux: 'Yeux', 'galerie-humeurs': 'Humeurs' }, FILTRES = ['Visages', 'Yeux', 'Humeurs'];
+let filtreG = 'Visages', tagG = null;
 function filtrer() {
-  choix('g-filtres', FILTRES, FILTRES.indexOf(filtreG), i => { filtreG = FILTRES[i]; filtrer(); }); $('z-visages').hidden = ['Yeux', 'Humeurs'].includes(filtreG); $('z-humeurs').hidden = ['Visages', 'Yeux'].includes(filtreG); $('z-yeux').hidden = !['Tout', 'Yeux'].includes(filtreG);
-  $('g-tags').hidden = ['Yeux', 'Humeurs'].includes(filtreG); $('g-tags').replaceChildren(...['Toutes', ...F.TAGS].map((t, i) => { const b = el('button', { textContent: t, onclick: () => { tagG = i ? t : null; filtrer(); } }); b.setAttribute('aria-pressed', (tagG ?? 'Toutes') === t); return b; }));
+  const m = $('cherche').value.trim().toLowerCase(), ok = d => (!tagG || tagsDe(d).has(tagG)) && (!yeuxF || nomYeux(d) === yeuxF) && (!m || (d.nom + ' ' + d.auteur).toLowerCase().includes(m)), l = com.filter(ok), lh = hcom.filter(x => !m || (x.f.nom + ' ' + x.f.auteur).toLowerCase().includes(m)), lb = base.filter(d => ok(d) && (!d.cache || moi?.admin));
+  const n = m ? [lb.length + l.length, yeuxTrouves(m).length, lh.length] : null;      // pendant une recherche, chaque onglet dit combien il en a
+  choix('g-filtres', FILTRES.map((t, i) => n ? t + ' (' + n[i] + ')' : t), FILTRES.indexOf(filtreG), i => { location.hash = ['visages', 'yeux', 'galerie-humeurs'][i]; });
+  const v = filtreG === 'Visages'; $('z-visages').hidden = $('g-tags').hidden = !v; $('z-yeux').hidden = filtreG !== 'Yeux'; $('z-humeurs').hidden = filtreG !== 'Humeurs';
+  $('g-tags').replaceChildren(...['Toutes', ...F.TAGS].map((t, i) => { const b = el('button', { textContent: t, onclick: () => { tagG = i ? t : null; filtrer(); } }); b.setAttribute('aria-pressed', (tagG ?? 'Toutes') === t); return b; }));
   { const y = el('button', { className: 'yeuxb', textContent: 'Yeux seuls', title: 'Sans le fond de couleur ni la bouche : les yeux sur fond noir', onclick: basculerYeux }); y.setAttribute('aria-pressed', yeuxG); $('g-tags').append(y); }
   if (yeuxF) { const b = el('button', { textContent: 'Yeux : ' + yeuxF + ' ✕', title: 'Enlever ce filtre', onclick: () => { yeuxF = null; filtrer(); } }); b.setAttribute('aria-pressed', true); $('g-tags').prepend(b); }
-  const m = $('cherche').value.trim().toLowerCase(), ok = d => (!tagG || tagsDe(d).has(tagG)) && (!yeuxF || nomYeux(d) === yeuxF) && (!m || (d.nom + ' ' + d.auteur).toLowerCase().includes(m)), l = com.filter(ok), lh = hcom.filter(x => !m || (x.f.nom + ' ' + x.f.auteur).toLowerCase().includes(m));
-  grilleYeux(m);
-  const court = filtreG === 'Tout' && !m && !tagG && !yeuxF, lb = base.filter(d => ok(d) && (!d.cache || moi?.admin));      // « Tout » : un apercu de chaque partie
-  const cols = getComputedStyle($('g-base')).gridTemplateColumns, nc = cols === 'none' ? 8 : 2 * cols.split(' ').length; colsG = nc;      // deux rangees pleines
-  grilleG('g-base', court ? lb.slice(0, nc) : lb); grilleG('g-com', court ? l.slice(0, nc) : l); $('plus').hidden = !suite || court; $('g-tous').hidden = !court || (lb.length <= nc && l.length <= nc); grilleH('g-hum', lh);
+  if (v) { grilleG('g-base', lb); grilleG('g-com', l); } else if (filtreG === 'Yeux') grilleYeux(m); else grilleH('g-hum', lh);
+  $('plus').hidden = !suite; $('z-base').hidden = !lb.length;
   $('etat-hum').hidden = lh.length > 0; $('etat-hum').textContent = hcom.length ? 'Aucune humeur ne correspond à ta recherche.' : 'Encore aucune humeur publiée. Crée la première dans « Créer ».';
   $('etat-com').hidden = l.length > 0; $('etat-com').textContent = com.length ? 'Aucun visage ne correspond' + (tagG ? ' à « ' + tagG + ' »' : ' à ta recherche') + '.' : "Encore aucun visage publié. Dessine le premier dans l'éditeur.";
 }
@@ -288,8 +305,14 @@ async function quiSuisJe() {
   majCompte();
 }
 const STATUTS = { prive: 'Privé', attente: 'En cours de vote', public: 'Publié', refuse: 'Refusé', retire: 'Retiré par la modération' }, STATUTSH = { prive: 'Privée', attente: 'En cours de vote', public: 'Publiée', refuse: 'Refusée', retire: 'Retirée par la modération', officielle: 'Officielle' };
+// ou en est ma creation : une etiquette, puis les votes, ou le motif du retrait et quoi faire. i : { statut, pour, contre, retrait }, le motif arrive sous la forme « choquant : detail »
+function etat(i, noms, quoiFaire) {
+  const [cle, ...detail] = (i.retrait ?? '').split(' : '), nom = [...$('fm-motif').options].find(o => o.value === cle)?.text ?? cle, d = detail.join(' : ');
+  return [el('span', { className: 'etat ' + (i.statut ?? '') }, noms[i.statut] ?? 'Sur cet appareil'), ...(i.statut === 'attente' ? [pouces(i)] : []),
+    ...(i.retrait ? [el('span', { className: 'motif' }, el('b', { textContent: nom }), ...(d ? [el('span', { textContent: '« ' + d + ' »' })] : []))] : []), ...(['refuse', 'retire'].includes(i.statut) ? [el('span', { className: 'conseil', textContent: quoiFaire })] : [])];
+}
 function liste(id, l, boutons, texte) {
-  oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', { textContent: texte(d) })), el('div', { className: 'l actions' }, ...boutons(d).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); perso(c, d); animer(c, d); return b; }));
+  oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', {}, ...[texte(d)].flat())), el('div', { className: 'l actions' }, ...boutons(d).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); perso(c, d); animer(c, d); return b; }));
 }
 async function majCompte() {
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
@@ -304,7 +327,7 @@ async function majCompte() {
       ...(['retire', 'refuse'].includes(d.info.statut) ? [] : [d.info.statut === 'prive' ? ['Soumettre', agir('soumettre', { id: d.id }, () => 'Soumis. La communauté peut voter.'), 'fort'] : ['Retirer', agir('retirer', { id: d.id }, () => 'Le visage est de nouveau privé.')]]),
       ...(d.info.statut === 'public' ? [['Partager', () => partager(d)]] : []),
       ['Supprimer', e => { if (e.currentTarget.dataset.sur) agir('supprimer', { id: d.id }, () => 'Visage supprimé.')(); else demander(e.currentTarget, 'Confirmer'); }]],
-      d => STATUTS[d.info.statut] + (d.info.statut === 'attente' ? ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre' : '') + (d.info.retrait ? '. Motif : ' + d.info.retrait : '') + (d.info.statut === 'refuse' ? '. Modifie-le nettement pour le soumettre à nouveau.' : ''));
+      d => etat(d.info, STATUTS, 'Modifie-le nettement pour le soumettre à nouveau.'));
     const ls = recus(at); $('v-vide').hidden = ls.length > 0;
     const R = { public: 'Vote compté : le visage est publié.', refuse: 'Vote compté : le visage est refusé.', attente: 'Vote compté.' };
     liste('g-vote', ls, d => [['Pour', agir('voter', { id: d.id, pour: 1 }, r => R[r.statut]), d.info.monvote > 0 ? 'fort' : ''], ['Contre', agir('voter', { id: d.id, pour: 0 }, r => R[r.statut]), d.info.monvote < 0 ? 'fort' : '']], d => 'par ' + d.auteur + ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre');
@@ -964,17 +987,17 @@ async function chargerMesH() {
 let hvote = [];
 function listeH(id, l, boutons, texte) {
   oublier($(id)); const d = base[0];
-  $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, x.f.nom, el('small', { textContent: texte(x) })), el('div', { className: 'l actions' }, ...boutons(x).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
+  $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte hum' }, c, el('span', {}, x.f.nom, el('small', {}, ...[texte(x)].flat())), el('div', { className: 'l actions' }, ...boutons(x).map(([n, f, k]) => LISTE[n] ? picto(LISTE[n], n, { className: k || '', onclick: f }) : el('button', { textContent: n, className: k || '', onclick: f })))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
 }
 const confirmer = (t, f) => e => { if (e.currentTarget.dataset.sur) return f(); demander(e.currentTarget, t); };
 function majListesH() {
   const agir = (a, c, t) => () => tenter(async () => { const r = await api(a, c); dire(t(r)); await chargerMesH(); await majHumeurs(); });
   const carteB = x => enCarte(x.f) < 0 ? ['Ajouter à ma sélection', () => poserH(x.f), 'fort'] : ['Retirer de ma sélection', () => retirerH(x.f)], haut = () => scrollTo({ top: 0, behavior: calme ? 'auto' : 'smooth' });
   const l = [...hmiennes, ...hlocal.map(f => ({ f }))]; $('h-vide').hidden = l.length > 0; $('z-hmes').hidden = !l.length && !moi;
-  listeH('h-miennes', l, x => x.statut === 'officielle' ? [] : [carteB(x), ['Modifier', () => { editerH(x.f, x.id, x.f.code); haut(); }],
+  listeH('h-miennes', l, x => x.statut === 'officielle' ? [] : [carteB(x), ['Modifier', () => { editerH(x.f, x.id, x.f.code); location.hash = 'humeurs'; haut(); }],
     ...(!x.id || ['retire', 'refuse'].includes(x.statut) ? [] : x.statut === 'prive' ? [['Partager', confirmer('J\'accepte qu\'elle devienne officielle et open source, avec mon pseudo', agir('h-soumettre', { id: x.id, accord: true }, () => 'Soumise. La communauté peut voter.'))]] : [['Retirer du partage', agir('h-retirer', { id: x.id }, () => 'L\'humeur est de nouveau privée.')]]),
     ['Supprimer', confirmer('Confirmer', () => { const fin = () => { if (hcode === x.f.code) { hid = hcode = null; garderH(); majBoutonsH(); } }; if (x.id) agir('h-supprimer', { id: x.id }, () => { fin(); return 'Humeur supprimée.'; })(); else { hlocal = hlocal.filter(h => h.code !== x.f.code); ecrire('hmes', hlocal); fin(); majListesH(); } })]],
-    x => (x.statut ? STATUTSH[x.statut] : 'Sur cet appareil') + (x.statut === 'attente' ? ', ' + x.pour + ' pour, ' + x.contre + ' contre' : '') + (x.retrait ? '. Motif : ' + x.retrait : '') + (x.statut === 'refuse' ? '. Modifie-la nettement pour la soumettre à nouveau.' : ''));
+    x => etat(x, STATUTSH, 'Modifie-la nettement pour la soumettre à nouveau.'));
   const R = { public: 'Vote compté : l\'humeur est publiée.', refuse: 'Vote compté : l\'humeur est refusée.', attente: 'Vote compté.' };
   $('h-z-vote').hidden = !moi; $('h-v-vide').hidden = hvote.length > 0;
   listeH('h-vote', moi ? hvote : [], x => [['Pour', agir('h-voter', { id: x.id, pour: 1 }, r => R[r.statut])], ['Contre', agir('h-voter', { id: x.id, pour: 0 }, r => R[r.statut])]], x => 'par ' + x.f.auteur + ', ' + x.pour + ' pour, ' + x.contre + ' contre');
@@ -1074,37 +1097,40 @@ async function lireWifi(port) {
 let dernierRapide = false;                            // en serie, la carte suivante part de la meme facon
 async function flasher(port, rapide = dernierRapide) {      // rapide : les visages et les humeurs seulement, la carte garde ses reglages
   if (occupe || !carte.length) return; dernierRapide = rapide;
-  const j = $('jour'), log = s => { j.hidden = false; j.textContent += s + '\n'; j.scrollTop = 1e6; }; let tr, sonWifi = '';
+  const j = $('jour'), log = s => { j.hidden = false; j.textContent += s + '\n'; j.scrollTop = 1e6; }; let tr, sonWifi = '', suite = '';
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]]));
   if (!rapide && [c.sclk, c.mosi, c.dc].includes(255)) return dire('SCL, SDA et DC sont obligatoires.');
   if (!rapide && cs2() !== null && (c.cs === 255 || Object.values(c).includes(cs2()))) return dire('Deux écrans : chacun a sa propre broche CS, libre de tout autre fil.');
   const code = $('f-code').value.trim(); if (code && !CODE.test(code)) return dire('Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.');
   $(rapide ? 'rapide' : 'flash').after($('prog'), j); occupe = true; j.textContent = ''; $('flash').disabled = $('rapide').disabled = true; $('prog').value = 0; const suivi = await fermerDirect();
   try {
-    port ??= suivi ?? await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js');
+    port ??= suivi ?? await navigator.serial.requestPort(); const { ESPLoader, Transport } = await import('./esptool.js'), M = await import('./carte-memoire.js');
     tr = new Transport(port, false);
     const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine: log, write() {} } });
     await ch.main(); const vu = NOMP[ch.chip.CHIP_NAME];
     if (!rapide && vu !== MODELES[cfg.modele][1]) throw new Error('puce détectée : ' + ch.chip.CHIP_NAME + (vu ? '. Choisis le bon modèle dans « Câblage » puis vérifie les broches' : '. Elle n\'est pas encore prise en charge'));
     const mac = String(await ch.chip.readMac(ch)).toLowerCase(), voulu = serie() || rapide ? '' : F.nomCarte($('f-hote').value), noms = lire('noms', {}), pris = Object.keys(noms).find(m => m !== mac && noms[m] === voulu);
     if (voulu && pris) { const autre = new Error('le nom « ' + voulu + ' » est déjà pris par une autre de tes cartes. Choisis-en un autre'); autre.nom = true; throw autre; }
-    const avant = rapide ? (await lireMoities(ch)).h : null, choisi = avant ? mot(avant, 112, 20) : voulu || noms[mac] || '', nom = 'mokto-' + (choisi || mac.split(':').slice(4).join(''));
+    let ici = null; try { ici = await lireDecoupage(ch, M); } catch (x) { if (rapide || !x.table) throw x; }      // la memoire de cette carte, telle qu'elle est ; un envoi complet la remplace
+    if (!rapide && ici && !ici.majWifi && !serie()) { suite = await prevenir(); if (suite !== 'oui') throw Object.assign(new Error('envoi annulé'), { annule: true }); }
+    const avant = rapide ? (await lireMoities(ch, ici)).h : null, choisi = avant ? mot(avant, 112, 20) : voulu || noms[mac] || '', nom = 'mokto-' + (choisi || mac.split(':').slice(4).join(''));
     const paq = F.paquet(carte, { ...c, nom: choisi, cs2: cs2(), fondYeux: cfg.fondYeux, inverse: cfg.inverse, rotation: cfg.rotation, ssid: $('f-ssid').value, mdp: $('f-mdp').value, code }, hcarte);
     if (avant) { for (const [de, a] of [[5, 136]]) paq.set(avant.subarray(de, a), de); if (!code) paq.set(avant.subarray(156, 172), 156); }      // broches, couleurs, wifi, rotation, deuxieme ecran, nom ; code wifi
-    const fichiers = [{ data: await avecAnnexe(paq, 2 * MOITIE - 12000), address: VISAGES }];
-    if (!rapide) { const r = await fetch('firmware/' + vu + '.bin'); if (!r.ok) throw new Error('firmware introuvable'); fichiers.unshift({ data: new Uint8Array(await r.arrayBuffer()), address: 0 }); }
+    const image = rapide ? null : await lireFirmware(vu), la = rapide ? ici : M.decoupage(image.subarray(M.TABLE, M.TABLE + M.TAILLE_TABLE));
+    if (paq.length > la.taille) throw new Error('ces visages prennent trop de place : ' + Math.ceil(paq.length / 1024) + ' Ko sur ' + la.taille / 1024);
+    const fichiers = [{ data: await avecAnnexe(paq, la.taille - M.RESERVE), address: la.visages }]; if (image) fichiers.unshift({ data: image, address: 0 });
     const total = fichiers.reduce((s, f) => s + f.data.length, 0); $('prog').hidden = false;
     await ch.writeFlash({ fileArray: fichiers, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true, reportProgress: (i, w, t) => { $('prog').value = ((i ? fichiers[0].data.length : 0) + w / t * fichiers[i].data.length) / total; } });
     await ch.after('hard_reset'); if (choisi) { noms[mac] = choisi; ecrire('noms', noms); }
     if (!rapide) ecrire('codeWifi', code); if (code && !serie() && !rapide) { $('w-adr').value = ($('f-ssid').value ? nom + '.local' : '192.168.4.1'); ecrire('adresseWifi', $('w-adr').value); } log('Terminé : ' + nom + '. Si rien ne s\'affiche, appuie sur RESET.'); faits++;
-    dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : rapide ? 'C\'est envoyé. Ton Mokto redémarre avec ses nouveaux visages.' : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Je demande son mot de passe wifi à la carte…'); if (!serie() && !rapide && !$('f-ssid').value) sonWifi = nom.replace('m', 'M');
-  } catch (x) { if (x?.name !== 'NotFoundError') { rates++; log('Erreur : ' + (x?.message || x)); dire(x?.vierge ? 'Cette carte n\'a pas encore de visages. La première fois, utilise « Envoyer sur ma carte ».' : x?.nom ? 'Ce nom est déjà pris par une autre de tes cartes.' : 'L\'envoi a échoué, détail sous le bouton. Essaie en maintenant BOOT pendant le branchement.'); } }
+    dire(serie() ? 'Carte ' + faits + ' terminée : ' + nom + '. Débranche-la et branche la suivante.' : rapide ? 'C\'est envoyé. Ton Mokto redémarre avec ses nouveaux visages.' + (ici.majWifi ? '' : ' Son programme date d\'avant la 0.8 : récupère ses visages, puis fais un envoi complet pour les mises à jour par le wifi.') : $('f-ssid').value ? 'C\'est envoyé. Ouvre http://' + nom + '.local sur ton réseau.' : 'C\'est envoyé. Je demande son mot de passe wifi à la carte…'); if (!serie() && !rapide && !$('f-ssid').value) sonWifi = nom.replace('m', 'M');
+  } catch (x) { if (x?.annule) dire('Rien n\'a été envoyé.'); else if (x?.name !== 'NotFoundError') { rates++; log('Erreur : ' + (x?.message || x)); dire(x?.vierge ? 'Cette carte n\'a pas encore de visages. La première fois, utilise « Envoyer sur ma carte ».' : x?.nom ? 'Ce nom est déjà pris par une autre de tes cartes.' : 'L\'envoi a échoué, détail sous le bouton. Essaie en maintenant BOOT pendant le branchement.'); } }
   try { await tr?.disconnect(); } catch {}
   if (sonWifi) {
     const w = await lireWifi(port), m = w?.motDePasse ? 'mot de passe : ' + w.motDePasse : w?.ancien ? 'mot de passe : moktofaces' : 'mot de passe affiché sur son écran au démarrage';
     log('Son wifi : ' + (w?.reseau ?? sonWifi) + ', ' + m); dire('C\'est envoyé. Vise le code sur son écran avec ton téléphone, ou rejoins le wifi « ' + (w?.reseau ?? sonWifi) + ' » (' + m + '), puis ouvre http://192.168.4.1.');
   }
-  occupe = false; fini = Date.now(); majFlash(); majSerie(); if (suivi && !serie()) reprendreDirect(suivi);
+  occupe = false; fini = Date.now(); majFlash(); majSerie(); if (suite === 'recup') return recuperer(port); if (suivi && !serie()) reprendreDirect(suivi);
 }
 let fini = 0;
 $('flash').onclick = () => flasher(undefined, false); $('rapide').onclick = () => flasher(undefined, true);
@@ -1123,35 +1149,44 @@ async function lireAnnexe(a, lireA) {                 // a : l'en-tete ; lireA(p
   try { return JSON.parse(new TextDecoder().decode(await gz(await lireA(o, n)))); } catch { return null; }
 }
 // la moitie la plus recente de la memoire des visages : sa position, son en-tete, son annexe
-async function lireMoities(ch) {
+const lireDecoupage = async (ch, M) => M.decoupage(new Uint8Array(await ch.readFlash(M.TABLE, M.TAILLE_TABLE)));
+async function lireFirmware(puce) { const r = await fetch('firmware/' + puce + '.bin'); if (!r.ok) throw new Error('firmware introuvable'); return new Uint8Array(await r.arrayBuffer()); }
+// carte d'avant la 0.8 : l'envoi complet change le decoupage de sa memoire et efface ses reglages
+const prevenir = () => new Promise(ok => { const d = $('ancienne'); d.returnValue = ''; d.onclose = () => ok(d.returnValue); d.showModal(); });
+async function lireMoities(ch, { visages, moitie }) {
   const lireF = async (adr, n) => (await ch.readFlash(adr, n + 3 & ~3)).slice(0, n), moities = [];
-  for (const m of [0, MOITIE]) { const h = await lireF(VISAGES + m, 384); if (mot(h, 0, 4) === 'MKT2') moities.push({ m, h, x: await lireAnnexe(h, (o, n) => lireF(VISAGES + m + o, n)) }); }
+  for (const m of [0, moitie]) { const h = await lireF(visages + m, 384); if (mot(h, 0, 4) === 'MKT2') moities.push({ m, h, x: await lireAnnexe(h, (o, n) => lireF(visages + m + o, n)) }); }
   if (!moities.length) throw Object.assign(new Error('aucun visage trouvé sur cette carte'), { vierge: true });
   return moities.reduce((a, b) => (b.x?.t ?? 0) > (a.x?.t ?? 0) ? b : a);
 }
+// broches, couleurs, sens de l'image et deuxieme ecran, tels qu'ils etaient au dernier envoi
+function reprendreReglages(a, puce) {
+  const p = [...a.subarray(5, 11)], meme = k => MODELES[k][1] === puce, k = Object.keys(MODELES).find(k => meme(k) && MODELES[k][2].every((n, i) => n === p[i])) ?? (meme(cfg.modele) ? cfg.modele : Object.keys(MODELES).find(meme)); if (!k) return;
+  const f = u32(a, 188); regler({ modele: k, broches: { [k]: p }, inverse: !!a[11], rotation: a[110] & 3, deux: a[111] > 0, cs2: a[111] ? { [k]: a[111] - 1 } : {}, fondYeux: f === 0x2000000 ? '' : '#' + (f & 0xFFFFFF).toString(16).padStart(6, '0') }); majReglages(); ecrire('cfg', cfg);
+}
 // relit le paquet de la carte par l'USB : la moitie la plus recente (l'envoi par le wifi ecrit dans l'autre), ses visages, ses humeurs, son nom et son wifi
-async function recuperer() {
+async function recuperer(deja) {
   if (occupe) return; if (!usb) return dire('Pour relire ta carte, il faut Chrome ou Edge sur un ordinateur, et le câble USB.');
   const info = $('rc-info'), p = $('rc-prog'), texte = info.textContent; let tr; occupe = true; majFlash(); const suivi = await fermerDirect();
   try {
-    const port = suivi ?? await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js');
+    const port = deja ?? suivi ?? await navigator.serial.requestPort(), { ESPLoader, Transport } = await import('./esptool.js'), M = await import('./carte-memoire.js');
     tr = new Transport(port, false); const ch = new ESPLoader({ transport: tr, baudrate: 460800, terminal: { clean() {}, writeLine() {}, write() {} } });
     info.textContent = 'Connexion à la carte…'; await ch.main(); info.textContent = 'Lecture…';
-    const { m, h, x } = await lireMoities(ch), taille = u32(h, 152);
-    if (taille < 384 || taille > MOITIE * 2) throw new Error('paquet illisible');
-    p.hidden = false; const a = new Uint8Array(await ch.readFlash(VISAGES + m, taille + 3 & ~3, (_, lu) => { p.value = lu / taille; })).slice(0, taille);
+    const ici = await lireDecoupage(ch, M), { m, h, x } = await lireMoities(ch, ici), taille = u32(h, 152);
+    if (taille < 384 || taille > ici.taille - m) throw new Error('paquet illisible');
+    p.hidden = false; const a = new Uint8Array(await ch.readFlash(ici.visages + m, taille + 3 & ~3, (_, lu) => { p.value = lu / taille; })).slice(0, taille);
     const vus = Array.from({ length: a[4] }, (_, i) => F.deballer(a.subarray(u32(a, 256 + i * 4))));
     const vis = vus.map((v, i) => F.verifier(F.fermer({ coque: {}, auteur: '', ...(x?.visages?.[i] ?? {}), ...(x?.visages?.[i] ? { fond: v.fond, devant: v.devant } : v) }))).filter(Boolean);
     const nh = a[136], oh = u32(a, 140), oe = u32(a, 148), hum = F.deballerHumeurs(new Uint8Array([...a.subarray(oh, oh + nh * 64), ...a.subarray(oe, oe + a[138] * 16)]), nh);
     carte = vis.slice(0, MAX); hcarte = fichesH(x?.humeurs ?? hum); ecrire('carte3', carte); ecrire('hcarte', hcarte); majCarte(); majCarteH();
-    const nom = mot(a, 112, 20), ssid = mot(a, 12, 33), code = mot(a, 156, 16); if (nom) $('f-hote').value = nom; if (ssid) $('f-ssid').value = ssid; if (code) $('f-code').value = code; majNom(); majWifi();
-    dire('Récupéré : ' + carte.length + (carte.length > 1 ? ' visages' : ' visage') + (hcarte.length ? ' et ' + hcarte.length + (hcarte.length > 1 ? ' humeurs' : ' humeur') : '') + (x ? '.' : '. Envoyés avant la 0.2 : les yeux en template reviennent en œil classique.'));
+    const nom = mot(a, 112, 20), ssid = mot(a, 12, 33), code = mot(a, 156, 16); if (nom) $('f-hote').value = nom; if (ssid) $('f-ssid').value = ssid; if (code) $('f-code').value = code; reprendreReglages(a, NOMP[ch.chip.CHIP_NAME]); majNom(); majWifi();
+    dire('Récupéré : ' + carte.length + (carte.length > 1 ? ' visages' : ' visage') + (hcarte.length ? ' et ' + hcarte.length + (hcarte.length > 1 ? ' humeurs' : ' humeur') : '') + (x ? '.' : '. Envoyés avant la 0.2 : les yeux en template reviennent en œil classique.') + (ssid ? ' Retape le mot de passe de ton wifi avant un envoi complet.' : ''));
     await ch.after('hard_reset');
   } catch (e) { if (e?.name !== 'NotFoundError') dire('La lecture a échoué : ' + (e?.message || e) + '. Essaie en maintenant BOOT pendant le branchement.'); }
   try { await tr?.disconnect(); } catch {}
   info.textContent = texte; p.hidden = true; occupe = false; majFlash(); if (suivi) reprendreDirect(suivi);
 }
-$('recup').onclick = recuperer;
+$('recup').onclick = () => recuperer();
 // ---------- en direct : la carte branchee en USB dit ce qu'elle fait et obeit (docs/usb.md) ----------
 // Une commande a la fois ; sans reponse, on la renvoie : elles disent toutes un resultat (« visage 2 »), les repeter ne change rien.
 let direct = null, dQuarts = 0;                       // { port, ecrivain, lecteur, attente, file, etat, fin }
@@ -1199,9 +1234,9 @@ async function fermerDirect() {                       // rend le port, libre pou
 }
 // version.json : ecrit par outils/apercu.mjs a chaque publication. site : ce qui est en ligne ; programme : celui des firmwares proposes
 let enLigne = null; const nombre = v => String(v).split('+')[0].split('.').reduce((a, x) => a * 1000 + (+x || 0), 0), enRetard = v => !!enLigne && nombre(v) < nombre(enLigne.programme);
-fetch('version.json').then(r => r.json()).then(v => { enLigne = v; $('version').textContent = 'Version ' + v.site; $('version').hidden = false; majDirect(); }).catch(() => {});
+fetch('version.json').then(r => r.json()).then(v => { enLigne = v; $('version').textContent = 'Version ' + v.site; $('version').hidden = false; majDirect(); if (wifiPret) majWifi(); }).catch(() => {});
 function majDirect(tout) {
-  const d = direct, e = d?.etat; if (!e) return; $('d-oui').hidden = false; $('d-info').textContent = 'mokto-' + e.nom + ', version ' + e.version.split('+')[0] + (enRetard(e.version) ? '. La ' + enLigne.programme + ' est disponible : « Envoyer sur ma carte » l\'installe.' : enLigne ? ', à jour.' : '');
+  const d = direct, e = d?.etat; if (!e) return; $('d-oui').hidden = false; $('d-info').textContent = 'mokto-' + e.nom + ', version ' + e.version.split('+')[0] + (enRetard(e.version) ? '. La ' + enLigne.programme + ' est disponible : ' + (e.majWifi ? '« Par le wifi » l\'installe sans rien effacer.' : 'récupère ses visages, puis « Envoyer sur ma carte » l\'installe.') : enLigne ? ', à jour.' : '');
   for (const [k] of dStats) $('d-' + k).textContent = e[k] == null ? '–' : k === 'memoireLibre' ? Math.round(e[k] / 1024) + ' Ko' : k === 'ips' ? Math.round(e[k]) : Math.round(e[k]) + ' ms';
   const agir = (b, ligne, change) => b.onclick = async () => { try { await ordonner(d, ligne); Object.assign(e, change()); majDirect(); } catch (x) { if (direct === d) dire('Raté : ' + x.message + '.'); } };
   if (tout) {
@@ -1232,7 +1267,7 @@ $('t-usb').onclick = () => ongletEnvoi(false); $('t-wifi').onclick = () => ongle
 // Une fenetre s'ouvre sur la page du Mokto, qui recoit le paquet par postMessage puis l'envoie a la carte :
 // marche aussi depuis le site en https, qui ne peut pas parler directement a une adresse http.
 var wifiPret = false;                                 // var : majFlash peut etre appelee avant cette partie
-const CODE = /^[A-Za-z0-9_-]{4,15}$/, MOITIE = 0xF8000;      // la carte garde l'ancien paquet dans l'autre moitie de sa memoire
+const CODE = /^[A-Za-z0-9_-]{4,15}$/;
 const TABLE = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
 const crc32 = a => { let c = -1; for (const b of a) c = TABLE[(c ^ b) & 255] ^ c >>> 8; return (c ^ -1) >>> 0; };
 function adresseCarte(t) {                            // salon, mokto-salon.local, 192.168.1.20, http://… ; '' si invalide
@@ -1244,40 +1279,69 @@ $('f-code').value = lire('codeWifi', ''); $('w-adr').value = lire('adresseWifi',
 $('f-code').oninput = majWifi; $('w-adr').oninput = majWifi;
 function majWifi() {
   const code = $('f-code').value.trim();
-  $('w-envoi').disabled = occupe || heberge || !carte.length;
+  $('w-envoi').disabled = occupe || heberge || !carte.length; majProgramme();
   $('w-info').textContent = heberge ? "L'envoi par le wifi marche depuis la version installée sur ton propre site." : !code ? 'Choisis un code, puis fais un envoi par câble USB une fois : ensuite, plus besoin de câble.' : !CODE.test(code) ? 'Le code wifi : 4 à 15 lettres ou chiffres, sans accent ni espace.' : 'Ton ordinateur ou ton téléphone doit être sur le même wifi que ta carte. Une fenêtre s\'ouvre sur sa page le temps de l\'envoi.';
+}
+// ce que chaque carte a dit d'elle la derniere fois, par adresse : { nom, version, cible, majWifi }
+const cartes = lire('cartesWifi', {}), chezMoi = ['localhost', '127.0.0.1'].includes(location.hostname);
+function noterCarte(adr, d) { cartes[adr] = { nom: String(d.nom ?? ''), version: String(d.version ?? ''), cible: String(d.cible ?? ''), majWifi: d.majWifi === true }; ecrire('cartesWifi', cartes); majProgramme(); }
+function majProgramme() {                             // « Mettre a jour » : seulement si une version plus recente existe. En local, on peut aussi remettre la meme, pour essayer.
+  const c = cartes[adresseCarte($('w-adr').value)], v = c?.version.split('+')[0], retard = !!v && enRetard(c.version), peut = !!v && c.majWifi && !!enLigne;
+  $('w-verif').disabled = $('w-maj').disabled = occupe || heberge; $('w-maj').hidden = !(peut && (retard || chezMoi)); $('w-maj').textContent = retard || !peut ? 'Mettre à jour' : 'Réinstaller le programme';
+  $('w-prog-info').textContent = !c ? 'Regarde si une version plus récente existe pour ta carte.' : !v ? 'Cette carte a un programme d\'avant la 0.8. Un dernier envoi complet par USB est nécessaire : récupère d\'abord ses visages.' : 'mokto-' + c.nom + ', version ' + v + (!enLigne ? '.' : !retard ? ', à jour.' : c.majWifi ? '. La ' + enLigne.programme + ' est disponible.' : '. La ' + enLigne.programme + ' est disponible, par un envoi complet en USB.');
+}
+function ouvrirCarte() {                              // a appeler dans le clic : sinon le navigateur bloque la fenetre
+  const adr = adresseCarte($('w-adr').value); if (!adr) { dire('Indique l\'adresse de ta carte, par exemple mokto-salon.local.'); return null; }
+  const w = open(adr + '/?' + Date.now() + '#recevoir', 'mokto-envoi');      // une adresse neuve : la page se recharge meme si la fenetre est deja ouverte
+  if (!w) { dire('La fenêtre a été bloquée : autorise les fenêtres pour ce site, puis recommence.'); return null; }
+  ecrire('adresseWifi', $('w-adr').value.trim()); return { w, adr, origine: new URL(adr).origin };
+}
+// Attend que la page de la carte soit prete, puis lui donne ce que rend faire(infos) : un message, { erreur }, ou rien s'il n'y a rien a envoyer.
+async function parlerCarte({ w, adr, origine }, p, info, faire) {
+  occupe = true; majFlash(); p.hidden = false; p.removeAttribute('value'); info.textContent = 'Connexion au Mokto…';
+  const r = await new Promise(rendre => {
+    let parti = false, t; const fin = v => { clearTimeout(t); removeEventListener('message', ecoute); rendre(v); }, delai = (ms, erreur) => { clearTimeout(t); t = setTimeout(() => fin({ erreur }), ms); }, long = 'la carte n\'a pas répondu à temps';
+    const ecoute = async e => {
+      if (e.source !== w || e.origin !== origine || !e.data) return; const d = e.data;
+      if (d.type === 'mokto-pret') {
+        if (parti) return; parti = true; delai(180000, long); noterCarte(adr, d); info.textContent = 'Envoi…';
+        try { const m = await faire(d); if (!m || m.erreur) fin(m ?? { ok: true }); else w.postMessage(m, origine); } catch (x) { fin({ erreur: x?.message || 'erreur inconnue' }); }
+      } else if (d.type === 'mokto-attend') { delai(300000, long); p.removeAttribute('value'); info.textContent = String(d.texte ?? ''); }
+      else if (d.type === 'mokto-avance') { p.value = d.v; delai(180000, long); }
+      else if (d.type === 'mokto-fini') { if (d.version && !d.doute) noterCarte(adr, d); fin(d); }
+    };
+    addEventListener('message', ecoute); delai(12000, 'pas de réponse');
+  });
+  occupe = false; p.hidden = true; majFlash();
+  if (r.erreur === 'pas de réponse') { try { w.close(); } catch {} dire('Le Mokto ne répond pas. Vérifie l\'adresse et que tu es sur le même wifi. S\'il a un ancien programme, fais d\'abord un envoi par USB.'); }
+  else if (!r.ok) dire('Raté : ' + (r.erreur || 'erreur inconnue') + '.');
+  return r.ok && r;
 }
 async function envoyerWifi() {
   if (occupe || !carte.length) return;
-  const code = $('f-code').value.trim(), adr = adresseCarte($('w-adr').value);
-  if (!CODE.test(code)) return dire('Indique le code wifi de ta carte.');
-  if (!adr) return dire('Indique l\'adresse de ta carte, par exemple mokto-salon.local.');
+  const code = $('f-code').value.trim(); if (!CODE.test(code)) return dire('Indique le code wifi de ta carte.');
   const c = Object.fromEntries(BR.map((b, i) => [b, cfg.broches[cfg.modele][i]])); let a;      // le Mokto garde son cablage, son wifi, son nom et son code
   try { a = F.paquet(carte, { ...c, inverse: cfg.inverse, rotation: cfg.rotation }, hcarte); } catch (x) { return dire(x.message); }
-  if (a.length > MOITIE) return dire('Trop de personnages pour le wifi : ' + Math.ceil(a.length / 1024) + ' Ko sur ' + MOITIE / 1024 + '. Retires-en ou passe par l\'USB.');
-  const w = open(adr + '/#recevoir', 'mokto-envoi');  // tout de suite, dans le clic : sinon le navigateur bloque la fenetre
-  if (!w) return dire('La fenêtre a été bloquée : autorise les fenêtres pour ce site, puis recommence.');
-  a = await avecAnnexe(a, MOITIE);
-  const origine = new URL(adr).origin, p = $('w-prog');
-  occupe = true; majFlash(); majWifi(); p.hidden = false; p.removeAttribute('value'); $('w-info').textContent = 'Connexion au Mokto…';
-  ecrire('codeWifi', code); ecrire('adresseWifi', $('w-adr').value.trim());
-  const r = await new Promise(rendre => {
-    let parti = false, t = setTimeout(() => fin({ erreur: 'pas de réponse' }), 12000);
-    const fin = v => { clearTimeout(t); removeEventListener('message', ecoute); rendre(v); };
-    const ecoute = e => {
-      if (e.source !== w || e.origin !== origine || !e.data) return;
-      const d = e.data;
-      if (d.type === 'mokto-pret' && !parti) { parti = true; clearTimeout(t); t = setTimeout(() => fin({ erreur: 'la carte n\'a pas répondu à temps' }), 180000); $('w-info').textContent = 'Envoi…'; w.postMessage({ type: 'mokto-paquet', paquet: a.buffer, code, crc: crc32(a) }, origine); }
-      else if (d.type === 'mokto-avance') p.value = d.v;
-      else if (d.type === 'mokto-fini') fin(d);
-    };
-    addEventListener('message', ecoute);
-  });
-  occupe = false; p.hidden = true; majFlash(); majWifi();
-  if (r.ok) return dire('C\'est envoyé. Ta carte redémarre avec ses nouveaux visages.');
-  if (r.erreur === 'pas de réponse') { try { w.close(); } catch {} return dire('Le Mokto ne répond pas. Vérifie l\'adresse et que tu es sur le même wifi. S\'il a un ancien programme, fais d\'abord un envoi par USB.'); }
-  dire('Raté : ' + (r.erreur || 'erreur inconnue') + '.');
+  const v = ouvrirCarte(); if (!v) return; ecrire('codeWifi', code);
+  if (await parlerCarte(v, $('w-prog'), $('w-info'), async d => {
+    const place = d.place > 0 ? d.place : (await import('./carte-memoire.js')).ANCIENNE_MOITIE;      // la carte garde l'ancien paquet dans l'autre moitie de sa memoire
+    if (a.length > place) return { erreur: 'trop de personnages pour le wifi, ' + Math.ceil(a.length / 1024) + ' Ko sur ' + place / 1024 + '. Retires-en ou passe par l\'USB' };
+    a = await avecAnnexe(a, place); return { type: 'mokto-paquet', paquet: a.buffer, code, crc: crc32(a) };
+  })) dire('C\'est envoyé. Ta carte redémarre avec ses nouveaux visages.');
 }
+async function verifierCarte() {                      // la fenetre dit la version de la carte, rien n'est envoye
+  if (occupe) return; const v = ouvrirCarte(); if (v && await parlerCarte(v, $('w-maj-prog'), $('w-prog-info'), () => null)) { try { v.w.close(); } catch {} }
+}
+async function majCarteWifi() {                       // le programme seul : ni les visages, ni les reglages, ni la table de la memoire
+  if (occupe) return; const v = ouvrirCarte(); if (!v) return;
+  const r = await parlerCarte(v, $('w-maj-prog'), $('w-prog-info'), async d => {
+    if (d.majWifi !== true) return { erreur: 'cette carte demande un dernier envoi complet par USB' };
+    if (!Object.values(NOMP).includes(d.cible)) return { erreur: 'puce inconnue' };
+    if (!chezMoi && !enRetard(d.version)) return { erreur: 'ta carte est déjà à jour' };
+    const M = await import('./carte-memoire.js'), p = M.programme(await lireFirmware(d.cible), d.cible); return { type: 'mokto-programme', programme: p.buffer, sha256: await M.empreinte(p) };
+  }); if (r) dire(r.doute ? 'C\'est envoyé, mais la carte ne répond plus d\'ici. Reconnecte-toi à son wifi, puis « Vérifier ma carte ».' : 'Ta carte est à jour. Elle a gardé ses visages et ses réglages.');
+}
+$('w-verif').onclick = verifierCarte; $('w-maj').onclick = majCarteWifi;
 $('w-envoi').onclick = envoyerWifi; wifiPret = true; majWifi();
 // en serie : une carte branchee apres la fin du flash precedent demarre seule. Le redemarrage
 // de la carte qui vient d'etre flashee peut aussi la faire reapparaitre : il faut d'abord un debranchement net.
@@ -1292,8 +1356,48 @@ if (!heberge && 'serviceWorker' in navigator) navigator.serviceWorker.register('
 let invite; addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; $('installer').hidden = false; });
 $('installer').onclick = () => { invite?.prompt(); $('installer').hidden = true; };
 
-// la vitrine de l'accueil : un personnage qui passe d'une humeur a l'autre
-function vitrine() { if (!base.length) return; const d = base[1 + Math.floor(Math.random() * (base.length - 1))] ?? base[0]; perso($('vitrine'), d); const a = animer($('vitrine'), d); let i = 0; if (!calme) setInterval(() => { i = (i + 1) % Math.min(5, F.HUMEURS.length); a.humeur = i; }, 2600); }
+// ---------- accueil : un personnage qui change d'humeur, les quatre portes, et un apercu de la galerie ----------
+const tete = (d, h = 0) => { const c = el('canvas', { className: 'rond', ariaHidden: 'true' }), z = el('div', { className: 'z' }, c); perso(c, d); const a = animer(c, d); a.humeur = h; if (calme || h) a.figer(h); return z; };
+function vitrine() {
+  const f = n => base.find(d => d.ref === n) ?? base[0], d = f('Cyclopin'); if (!d) return;
+  perso($('vitrine'), d); const a = animer($('vitrine'), d); let i = 0; if (!calme) setInterval(() => { i = (i + 1) % Math.min(5, F.HUMEURS.length); a.humeur = i; }, 2600);
+  const cv = el('canvas', { ariaHidden: 'true' }), coque = x => { const z = el('div', { className: 'z' }); z.innerHTML = '<div class="perso"><i><svg viewBox="0 0 200 210" aria-hidden="true">' + F.coque(x.coque) + '<circle cx="100" cy="115" r="54" fill="#10101a"/></svg></i></div>'; return z; };      // une coque seule : l'ecran est eteint
+  $('p-v').append(tete(f('Rocaille')), tete(f('Ferraille'))); $('p-y').append(el('div', { className: 'h-yeux' }, cv)); animer(cv, yeuxSeuls(f('Moustique'))).humeur = 0;
+  $('p-h').append(tete(f('Mokto'), 1), tete(f('Mokto'), 2)); $('p-k').append(coque(f('Boulon')), coque(f('Cyclopin'))); ronde();
+}
+function ronde() {                                    // les derniers de la communaute (4 au plus) entre les notres, qui completent ; la derniere place invite a dessiner
+  if (!base.length) return; const c = com.slice(0, 4), n = ['Mokto', 'Boulon', 'Moustique', 'Potiron', 'Flocon', 'Rocaille', 'Bandelette'].map(r => base.find(d => d.ref === r && !d.cache)).filter(Boolean).slice(0, 7 - c.length), l = [];
+  for (let i = 0; i < 7; i++) l.push(...[n[i], c[i]].filter(Boolean));
+  const toi = el('a', { href: '#creer', className: 'toi' }); toi.innerHTML = '<div class="z"><svg viewBox="0 0 200 210" aria-hidden="true"><rect x="30" y="32" width="140" height="150" rx="46"/><path d="M100 82v50M75 107h50"/></svg></div>Et le tien ?';
+  oublier($('ronde')); $('ronde').replaceChildren(...l.map(d => el('button', { onclick: () => montrer(d, 1) }, tete(d), d.nom)), toi);
+  $('ap-t').textContent = c.length ? 'Nos personnages, et ceux que la communauté dessine.' : 'Nos personnages, et bientôt les tiens.'; $('ap-b').textContent = c.length ? 'Voir la communauté' : 'Voir la galerie'; $('ap-b').href = c.length ? '#communaute' : '#visages';
+}
+
+// ---------- le guide de montage : ce que montrent l'ecran, le telephone et le site, redessine d'apres le programme de la carte ----------
+function vuesMontage() {
+  if (!base.length || $('montage').hidden || $('montage').dataset.vues) return; $('montage').dataset.vues = 1;
+  const f = n => base.find(d => d.ref === n) ?? base[0], bloc = (c, h) => { const e = el('div', { className: c }); e.innerHTML = h; return e; }, visage = d => { const c = el('canvas', { className: 'rond' }); animer(c, d); return c; };
+  const b = (t, c = '') => '<span class="v-b ' + c + '">' + t + '</span>', l = (...x) => '<div class="v-l">' + x.join('') + '</div>';
+  const rond = (fond, dedans) => bloc('v-rond', '<svg viewBox="0 0 240 240" font-family="DM Sans,sans-serif" font-weight="600" text-anchor="middle"><rect width="240" height="240" fill="' + fond + '"/>' + dedans + '</svg>'), texte = (t, y, taille, c = '#21123a') => '<text x="120" y="' + y + '" font-size="' + taille + '" fill="' + c + '">' + t + '</text>';
+  // un faux QR code : les trois reperes et des cases au hasard, aucun lecteur n'y trouve rien
+  const qr = (n, vif) => { let h = 7, s = ''; const coin = (x, y) => '<path fill="#21123a" d="M' + x + ' ' + y + 'h7v7h-7z"/><path fill="#fff6dc" d="M' + (x + 1) + ' ' + (y + 1) + 'h5v5h-5z"/><path fill="' + vif + '" d="M' + (x + 2) + ' ' + (y + 2) + 'h3v3h-3z"/>';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { h = h * 1103515245 + 12345 & 0x7fffffff; if (!((x < 8 || x > n - 9) && y < 8 || x < 8 && y > n - 9) && h >> 16 & 1) s += 'M' + x + ' ' + y + 'h1v1h-1z'; } return '<path fill="#21123a" d="' + s + '"/>' + coin(0, 0) + coin(n - 7, 0) + coin(0, n - 7); };
+  const ecranQr = (titre, gros, vif) => rond('#fff6dc', '<g transform="translate(57.5 39.5) scale(5)">' + qr(25, vif) + '</g>' + texte(titre, 32, 18, vif) + texte(gros, 189, 18) + texte('salon', 212, 14) + '<circle cx="120" cy="120" r="117.5" fill="none" stroke="' + vif + '" stroke-width="4"/>');
+  const LOGO = [[0, 0, 4, 22, 0], [20, 0, 4, 22, 0], [4, 2, 2, 16, 0], [18, 2, 2, 16, 0], [6, 4, 2, 14, 0], [16, 4, 2, 14, 0], [8, 6, 2, 12, 0], [14, 6, 2, 12, 0], [10, 8, 4, 10, 0], [4, 8, 2, 6, 1], [6, 10, 4, 4, 1], [18, 8, 2, 6, 1], [14, 10, 4, 4, 1], [7, 11, 2, 2, 0], [15, 11, 2, 2, 0], [8, 18, 2, 2, 2], [14, 18, 2, 2, 2]].map(q => '<path fill="' + ['#21123a', '#ffcb2e', '#fff6dc'][q[4]] + '" d="M' + (48 + q[0] * 6) + ' ' + (56 + q[1] * 6) + 'h' + q[2] * 6 + 'v' + q[3] * 6 + 'h-' + q[2] * 6 + 'z"/>').join('');
+  const anime = d => { const z = el('div', { className: 'v-rond' }); z.append(visage(d)); return z; }, deux = (...x) => { const z = el('div', { className: 'v-deux' }); z.append(...x.map(anime)); return z; }, tel = h => bloc('v-tel', '<b>mokto-salon</b>' + h);
+  const mokto = f('Mokto'), v = F.ouvrir(mokto), carte1 = bloc('v-carte', l('Mokto', b('+', 'vise'))), page1 = tel(l(b('↻ Tourner l\'image'), b('Cerclage')) + l(b('Content'), b('Fâché'), b('Auto', 'on')));
+  carte1.prepend(tete(mokto)); page1.querySelector('b').after(visage(mokto));
+  const VUES_MT = {
+    envoi: [[carte1, 'Dans la galerie, touche le +.'], [bloc('v-site', '<b>Ma sélection</b><span>Son nom</span><div class="v-champ">salon</div><span>Ton wifi</span><div class="v-champ">facultatif, en 2,4 GHz</div>' + l(b('Envoyer sur ma carte', 'on'))), 'Le nom, le wifi si tu veux, puis l\'envoi.'], [bloc('v-site', '<b>Le site veut se connecter à un port série</b><div class="v-champ" style="background:#cfe6ff">USB JTAG/serial debug unit</div>' + l(b('Connexion', 'on'), b('Annuler'))), 'Le navigateur demande quelle carte : choisis-la, puis « Connexion ».']],
+    demarrage: [[rond('#ffcb2e', LOGO + texte('salon', 213, 17)), 'Au démarrage : le logo et son nom.'], [ecranQr('1. Wifi', 'exemple2', '#ee4438'), 'Vise-le pour rejoindre son wifi. Le mot de passe est dessous.'], [ecranQr('2. Ouvrir', '192.168.4.1', '#044248'), 'Vise-le pour ouvrir sa page.'], [anime(mokto), 'Et le visage s\'anime.']],
+    ecrans: [[deux(F.vue(v, -1), F.vue(v, 1)), '« Un œil par écran »'], [deux(mokto, mokto), '« Un seul visage »']],
+    code: [[tel('<p>Pour commander ce Mokto, autorise cet appareil une fois.</p>' + l(b('Afficher le code', 'on vise'))), 'Sur la page du Mokto.'], [rond('#fff6dc', texte('Code d\'accès', 80, 17) + texte('482 913', 138, 44, '#ee4438') + texte('salon', 178, 17) + '<path d="M222 61a117.5 117.5 0 1 1-102-58.5" fill="none" stroke="#ee4438" stroke-width="4"/>'), 'Son écran montre le code. L\'anneau est le temps qui reste.'], [tel('<p>Pour commander ce Mokto, autorise cet appareil une fois.</p>' + l('<span class="v-b" style="flex:1">482 913</span>', b('Valider', 'vise'))), 'Tape le code, puis « Valider ».'], [page1, 'C\'est ouvert : tu choisis visage et humeur.']],
+    ajouter: [[tel(l(b('Ajouter un appareil', 'vise')) + '<div class="v-qr"><svg viewBox="0 0 29 29">' + qr(29, '#21123a').replaceAll('#fff6dc', '#fff') + '</svg></div><p>Sinon, ouvre http://192.168.1.20 et tape ce code :</p><b class="v-code">730 264</b>'), 'Sur le téléphone déjà autorisé.'], [tel('<p><strong>Cet appareil est autorisé.</strong></p>'), 'Sur l\'autre, après avoir visé le QR code.']],
+    maj: [[bloc('v-site', '<b>Par le wifi</b><span>Adresse</span><div class="v-champ">mokto-salon.local</div>' + l(b('Vérifier ma carte'), b('Mettre à jour', 'on'))), 'Sur le site : vérifie, puis mets à jour.'], [tel('<p>Installer la version ' + ($('version').textContent.match(/\d+\.\d+\.\d+/)?.[0] ?? 'plus récente') + ' ? Il garde ses visages et ses réglages. Ne le débranche pas.</p>' + l(b('Installer', 'on vise'), b('Annuler'))), 'Sur la page du Mokto : confirme.']],
+  };
+  VUES_MT.ajouter[1][0].append(visage(mokto));
+  document.querySelectorAll('#montage .vues').forEach(z => z.append(...VUES_MT[z.dataset.vue].map(([image, t]) => { image.ariaHidden = 'true'; return el('figure', {}, image, el('figcaption', { textContent: t.replace(/ (?=[:»])|(?<=«) /g, '\u00a0') })); })));
+}
 
 // ---------- depuis du code : une recette (recette.js), ecrite a la main ou par une IA ----------
 let recetteV = null, rt = 0;
@@ -1313,17 +1417,16 @@ $('v-code').onclick = () => { $('r-texte').value = JSON.stringify(Recette.ecrire
 $('r-texte').value = lire('recette', '');
 
 // ---------- pages ----------
-const PAGES = ['galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'legal', 'montage'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer', montage: 'selection' };
+const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'legal', 'montage'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer', montage: 'selection' };
 function page() {
   const h = location.hash.slice(1); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
-  const p = PAGES.includes(h) ? h : 'galerie'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
-  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport();
-  if (p === 'galerie' && base?.length && colsG === 8) filtrer();
+  const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
+  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage();
+  if (p === 'galerie') { filtreG = VUES[h]; $('z-visages').append(...(h === 'communaute' ? [$('z-com'), $('z-base')] : [$('z-base'), $('z-com')])); filtrer(); }
 }
-addEventListener('resize', () => { const c = getComputedStyle($('g-base')).gridTemplateColumns; if (base.length && c !== 'none' && 2 * c.split(' ').length !== colsG) filtrer(); });
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = true; else $('publier').textContent = 'Proposer à la communauté';
 fetch('galerie/base.json').then(r => r.json()).then(l => {
-  base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); demarrerH(); lireRecette();
+  base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); vuesMontage(); demarrerH(); lireRecette();
   if (!lire('carte3', null)) { carte = base.slice(0, 4); } majCarte(); editer(F.verifier(lire('brouillon', null) || {}) || vierge(), lire('ident', null));
 }).catch(() => dire("Les visages de départ n'ont pas pu être chargés. Recharge la page."));
 connecter().then(d => { depot = d; }).catch(() => recevoir(null));

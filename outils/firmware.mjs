@@ -21,6 +21,7 @@ const CLIS = {
   'darwin-x64': ['macOS_64bit.tar.gz', 'a0ca73f7e599d33a532fb2b1f8af9260541d990a684988bf8208abb42be83ced'],
   'darwin-arm64': ['macOS_ARM64.tar.gz', '723f8ddaf4875e87a20380c88c15ff9d55916c3c80cb432f1f980ea32cec2341'] };
 const PUCES = { c3: ['esp32c3', 'FlashMode=dio,CDCOnBoot=cdc,PartitionScheme=custom'], s3: ['esp32s3', 'FlashMode=dio,CDCOnBoot=cdc,PartitionScheme=custom'], c6: ['esp32c6', 'FlashMode=dio,CDCOnBoot=cdc,PartitionScheme=custom'], esp32: ['esp32', 'FlashMode=dio,FlashFreq=40,PartitionScheme=custom'] };
+const PLACE_APP = 0x180000;                             // un emplacement de programme, comme dans partitions.csv ; verifier.mjs compare
 const INDEX = `https://github.com/espressif/arduino-esp32/releases/download/${COEUR}/package_esp32_index.json`;
 const finir = m => { console.error('\n' + m + '\n'); process.exit(1); };
 const windows = platform() === 'win32', cli = join(O, windows ? 'arduino-cli.exe' : 'arduino-cli');
@@ -62,7 +63,7 @@ writeFileSync('sources-firmware/moteur_js.h', '// Genere par outils/firmware.mjs
 copyFileSync('sources-firmware/moteur.h', 'moteur/src/MoktoFaces.h');
 const D = new Date(), n2 = v => String(v).padStart(2, '0'), version = readFileSync('VERSION', 'utf8').trim() + '+' + `${D.getFullYear()}.${n2(D.getMonth() + 1)}.${n2(D.getDate())}-${n2(D.getHours())}${n2(D.getMinutes())}`;
 const croquis = join(O, 'c', 'mokto'); rmSync(croquis, { recursive: true, force: true }); mkdirSync(croquis, { recursive: true });
-for (const f of ['moteur.h', 'moteur_js.h', 'partitions.csv']) copyFileSync('sources-firmware/' + f, join(croquis, f));
+for (const f of ['moteur.h', 'moteur_js.h', 'controles.h', 'partitions.csv']) copyFileSync('sources-firmware/' + f, join(croquis, f));
 const ino = readFileSync('sources-firmware/mokto.ino', 'utf8'), ino2 = ino.replace(/^#define VERSION .*$/m, `#define VERSION "${version}"`); if (ino === ino2) finir('La ligne « #define VERSION » manque dans mokto.ino.');
 writeFileSync(join(croquis, 'mokto.ino'), ino2);
 
@@ -71,8 +72,8 @@ for (const p of puces) {
   const [puce, options] = PUCES[p], b = join(O, 'b', puce); console.log(`\nCompilation pour ${puce}, plusieurs minutes la première fois...`);
   if (arduino('compile', '--fqbn', `esp32:esp32:${puce}:${options}`, '--build-path', b, '--warnings', 'none', croquis)) finir('La compilation a échoué pour ' + puce + '. Les erreurs sont juste au-dessus. Rien n\'a été remplacé.');
   const a = readFileSync(join(b, 'mokto.ino.merged.bin')), app = readFileSync(join(b, 'mokto.ino.bin')).length, fin = 0x10000 + app;
-  if (app > 0x200000) finir('Le programme est trop gros : ' + app + ' octets sur 2097152.');
+  if (app > PLACE_APP) finir('Le programme est trop gros : ' + app + ' octets sur ' + PLACE_APP + '.');
   if (a.length < fin || a.subarray(fin).some(x => x !== 255)) finir('Fichier compilé inattendu pour ' + puce + ', rien n\'a été remplacé.');
-  writeFileSync(`public/firmware/${puce}.bin`, a.subarray(0, fin)); console.log(`public/firmware/${puce}.bin : ${Math.round(fin / 1024)} Ko, version ${version}`);
+  writeFileSync(`public/firmware/${puce}.bin`, a.subarray(0, fin)); console.log(`public/firmware/${puce}.bin : programme de ${app} octets, il reste ${PLACE_APP - app} octets, version ${version}`);
 }
 console.log('\nPrêt. Recharge le site et fais un flash complet.' + (puces.length < 4 ? ' Avant de publier, pense à « npm run firmware -- tout ».' : ''));

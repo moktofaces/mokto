@@ -9,23 +9,32 @@
 #include <esp_partition.h>
 #include <nvs_flash.h>
 #include <esp_rom_crc.h>
+#include <esp_ota_ops.h>
+#include <esp_timer.h>
+#include <mbedtls/sha256.h>
 #include <lgfx/utility/lgfx_qrcode.h>
 #include "moteur.h"
+#include "controles.h"
 #include "moteur_js.h"                       // public/moteur.js compresse, genere par outils/moteur_js.mjs
 
 #define VERSION "essai"                       // remplacee par la date a la compilation
+
+extern const __attribute__((used, section(".rodata_custom_desc"))) Marque marque = { "MOKTO-PROGRAMME", CONFIG_IDF_TARGET, 1 };      // lue par controles.h et public/carte-memoire.js
+
+// Les sites qui ont le droit d'envoyer des visages ou un programme par la page de la carte (« /#recevoir »). Site heberge ailleurs : ajoute son adresse ici, puis npm run firmware.
+#define SITES "['https://moktofaces.com','http://localhost:8787']"
 
 class Ecran : public lgfx::LGFX_Device {
   lgfx::Panel_GC9A01 panel; lgfx::Bus_SPI bus;
 public:
   static int8_t br(uint8_t b) { return b == 255 ? -1 : (int8_t)b; }
-  void regler(const Pack &c, bool deux) {    // deux ecrans : les CS sont tenus par choisirEcran
+  void regler(const Pack &c, bool duo) {     // deux ecrans : les CS sont tenus par choisirEcran
     auto b = bus.config();
     b.spi_host = SPI2_HOST; b.spi_mode = 0; b.freq_write = 40000000; b.dma_channel = SPI_DMA_CH_AUTO;
     b.pin_sclk = br(c.sclk); b.pin_mosi = br(c.mosi); b.pin_miso = -1; b.pin_dc = br(c.dc);
     bus.config(b); panel.setBus(&bus);
     auto p = panel.config();
-    p.pin_cs = deux ? -1 : br(c.cs); p.pin_rst = br(c.rst); p.pin_busy = -1;
+    p.pin_cs = duo ? -1 : br(c.cs); p.pin_rst = br(c.rst); p.pin_busy = -1;
     p.panel_width = 240; p.panel_height = 240; p.invert = c.inverse; p.readable = false;
     panel.config(p); setPanel(&panel);
   }
@@ -104,6 +113,42 @@ void chercherVoisins() {                     // en tache de fond : l'animation n
 }
 
 void json(int code, const String &s) { web.sendHeader("Cache-Control", "no-store"); web.send(code, "application/json; charset=utf-8", s); }      // jamais garde par le navigateur
+
+// Qui a le droit : les regles sont dans controles.h, essayees sur ordinateur. Sur le wifi de la maison, un appareil s'autorise avec le code
+// montre par l'ecran, puis garde un jeton en cookie. Les scripts envoient la cle d'API, donnee seulement par le cable.
+char jeton[SECRET + 1] = "", cleApi[SECRET + 1] = "", motWifi[9] = ""; CodeAcces codeAcces; bool codeEcran = false;      // motWifi : vide si elle est sur le wifi de la maison ; codeEcran : un code demande par un appareil autorise ne prend pas l'ecran
+void lireSecret(const char *k, char *v) { const String s = prefs.isKey(k) ? prefs.getString(k, "") : ""; if (s.length() == SECRET) strcpy(v, s.c_str()); else v[0] = 0; }
+bool nouveauSecret(const char *k, char *v) {      // wifi allume : esp_fill_random est alors vraiment imprevisible
+  uint8_t h[SECRET / 2]; char t[SECRET + 1]; esp_fill_random(h, sizeof h); for (int i = 0; i < SECRET / 2; i++) snprintf(t + i * 2, 3, "%02x", h[i]);
+  if (prefs.putString(k, t) != SECRET) return false; strcpy(v, t); return true;
+}
+bool oublierAppareils() { if (prefs.isKey("jeton") && !prefs.remove("jeton")) return false; jeton[0] = 0; return true; }
+template <class R> R demande(R (*f)(const Demande &, const Gardien &)) {
+  const String u = web.uri(), h = web.header("Host"), o = web.header("Origin"), c = web.header("Cookie"), k = web.header("X-Mokto-Cle"), ip = (motWifi[0] ? WiFi.softAPIP() : WiFi.localIP()).toString();
+  return f({ u.c_str(), h.c_str(), o.c_str(), c.c_str(), k.c_str(), web.method() == HTTP_GET }, { hote, ip.c_str(), jeton, cleApi, motWifi[0] != 0 });
+}
+Refus refusDemande() { return demande<Refus>(refuser); }
+bool estAutorise() { return demande<bool>([](const Demande &d, const Gardien &g) { return autorise(d, g); }); }
+bool porte(WebServer &, Middleware::Callback suite) {      // devant toutes les routes
+  const Refus r = refusDemande(); if (!r.code) return suite();
+  if (r.code == 421) json(421, String("{\"erreur\":\"adresse inconnue : ouvre http://") + (motWifi[0] ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\"}");
+  else json(r.code, String("{\"erreur\":\"") + r.erreur + "\"}");
+  return true;
+}
+void recevoirCode() {                        // POST /code : montre un code a l'ecran ; avec essai=123456, l'echange contre le jeton
+  const uint32_t t = millis();
+  if (motWifi[0]) { json(200, "{\"ok\":true}"); return; }
+  auto attendre = [&] { json(429, "{\"erreur\":\"trop d'essais\",\"attente\":" + String((codeAcces.reste(t) + 999) / 1000) + "}"); };
+  if (!web.hasArg("essai")) { if (codeAcces.demander(t, esp_random())) codeEcran = true, json(200, "{\"duree\":" + String(codeAcces.reste(t) / 1000) + "}"); else attendre(); return; }
+  switch (codeAcces.essayer(t, web.arg("essai").c_str())) {
+    case CodeAcces::ATTENDRE: attendre(); return;
+    case CodeAcces::PERIME: json(410, "{\"erreur\":\"code perime, affiche-en un autre\"}"); return;
+    case CodeAcces::MAUVAIS: json(403, "{\"erreur\":\"mauvais code\",\"essais\":" + String(CodeAcces::ESSAIS - codeAcces.essais) + "}"); return;
+    case CodeAcces::BON: break;
+  }
+  if (!jeton[0] && !nouveauSecret("jeton", jeton)) { json(500, "{\"erreur\":\"la carte n'arrive pas a enregistrer\"}"); return; }
+  web.sendHeader("Set-Cookie", String("mokto=") + jeton + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"); json(200, "{\"ok\":true}");
+}
 
 void envoyerVoisins() {
   if (!recherche && (!derniereRecherche || millis() - derniereRecherche > 8000)) { recherche = mdns_query_async_new(nullptr, "_mokto", "_tcp", MDNS_TYPE_PTR, 2500, 20, nullptr); derniereRecherche = millis(); }
@@ -190,14 +235,14 @@ static const int CS2 = 13;
 #else
 static const int CS2 = 22;
 #endif
-bool deux = false; int cs2 = -1;
-void choisirEcran(int n) { if (deux) { digitalWrite(pack->cs, n & 1 ? LOW : HIGH); digitalWrite(cs2, n & 2 ? LOW : HIGH); } }      // 1, 2, ou 3 : les deux
+bool deux = false, duo = false; int cs2 = -1;      // deux : un oeil par ecran ; duo : la carte tient les deux CS, meme pour un seul visage, donc on passe de l'un a l'autre sans redemarrer
+void choisirEcran(int n) { if (duo) { digitalWrite(pack->cs, n & 1 ? LOW : HIGH); digitalWrite(cs2, n & 2 ? LOW : HIGH); } }      // 1, 2, ou 3 : les deux
 int brocheCs2() { return pack->cs2 ? pack->cs2 - 1 : CS2; }
 bool cs2Libre() { const int b = brocheCs2(); return GPIO_IS_VALID_OUTPUT_GPIO(b) && pack->cs != 255 && b != pack->cs && b != pack->sclk && b != pack->mosi && b != pack->dc && b != pack->rst && b != pack->bl; }
 void lireEcrans() {                          // le choix de l'envoi, ou celui fait depuis la carte. Un envoi qui change le cablage reprend la main.
   if (prefs.getUChar("cs2Envoi", 0) != pack->cs2) { prefs.putUChar("cs2Envoi", pack->cs2); prefs.remove("ecrans"); }
   deux = prefs.getUChar("ecrans", pack->cs2 ? 2 : 1) == 2 && cs2Libre();
-  if (!deux) { if (pack->cs2 && cs2Libre()) { pinMode(brocheCs2(), OUTPUT); digitalWrite(brocheCs2(), LOW); } return; }      // un seul visage : le deuxieme ecran montre le meme
+  duo = deux || (pack->cs2 && cs2Libre()); if (!duo) return;      // un seul visage : les deux ecrans montrent le meme
   cs2 = brocheCs2(); pinMode(pack->cs, OUTPUT); pinMode(cs2, OUTPUT); choisirEcran(3);
 }
 
@@ -247,16 +292,23 @@ void afficher(const Visage &v, int numero) {
 }
 
 const char PAGE[] PROGMEM = R"html(<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mokto</title>
-<style>body{margin:0;padding:20px;background:#ffcf33;color:#1d1233;font:17px system-ui}main{max-width:720px;margin:auto}#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
+<style>[hidden]{display:none!important}body{margin:0;padding:20px;background:#ffcf33;color:#1d1233;font:17px system-ui}main{max-width:720px;margin:auto}#g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
 button,input{font:inherit;border:0;background:#fff8;color:inherit;border-radius:14px;padding:10px;min-height:44px}button.on{background:#1d1233;color:#fff}
 canvas{width:100%;aspect-ratio:1;border-radius:50%;display:block;margin:0 auto 6px;background:#0002}#g canvas{max-width:120px}#grand,#grand2{max-width:min(240px,60vw);margin-bottom:18px;box-shadow:0 0 0 8px #1d1233}
-.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ec{gap:22px;margin:0}#ec.deux canvas{max-width:min(240px,36vw)}#ve{font-size:14px}#cs button,#cs label,#fo label{box-sizing:border-box;width:44px;height:44px;padding:0;border-radius:50%;border:3px solid #fff8;cursor:pointer}#cs label,#fo label{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#cs input,#fo input{opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}#cs label:focus-within,#fo label:focus-within{outline:2px solid}#cs .on,#fo label.on{border-color:#1d1233}</style>
-<main><h1 id="n">Mokto</h1><div id="v" class="l"></div><div id="ec" class="l" style="justify-content:center"><canvas id="grand"></canvas><canvas id="grand2" hidden></canvas></div><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button><button id="e" hidden></button><button id="c">Cerclage</button><span id="cs" class="l" style="margin:0"></span></div><div id="fo" class="l" style="justify-content:center;align-items:center" hidden></div><div id="h" class="l"></div><div id="g"></div>
-<form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><p id="m"></p><p id="ve"></p></main>
+.l{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}#v a{background:#1d1233;color:#fff;border-radius:14px;padding:10px 14px;text-decoration:none}h1{margin:0 0 14px;overflow-wrap:anywhere}#r{margin-top:24px}#r input{flex:1;min-width:130px}#m{min-height:1.5em;font-weight:600}#ec{gap:22px;margin:0}#ec.deux canvas{max-width:min(240px,36vw)}#ve{font-size:14px}#iv{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;background:#fff8;border-radius:22px;padding:16px;margin-bottom:20px}#iq{width:210px}#iq svg{display:block;background:#fff;border-radius:12px}#iv>div+div{flex:1 1 220px}#it{margin:0 0 8px}#ic{font-size:30px;letter-spacing:2px}#cs button,#cs label,#fo label{box-sizing:border-box;width:44px;height:44px;padding:0;border-radius:50%;border:3px solid #fff8;cursor:pointer}#cs label,#fo label{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#cs input,#fo input{opacity:0;width:100%;height:100%;min-height:0;padding:0;cursor:pointer}#cs label:focus-within,#fo label:focus-within{outline:2px solid}#cs .on,#fo label.on{border-color:#1d1233}</style>
+<main><h1 id="n">Mokto</h1><div id="cle" hidden><p>Pour commander ce Mokto, autorise cet appareil une fois : un code à six chiffres s'affiche sur son écran.</p><div class="l"><button id="cv" class="on">Afficher le code</button></div><form id="cf" class="l" hidden><input id="cn" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-label="Code à six chiffres" placeholder="123 456"><button>Valider</button></form></div><div id="tout" hidden><div id="v" class="l"></div><div id="ec" class="l" style="justify-content:center"><canvas id="grand"></canvas><canvas id="grand2" hidden></canvas></div><div class="l" style="justify-content:center"><button id="t">↻ Tourner l'image</button><button id="e" hidden></button><button id="c">Cerclage</button><span id="cs" class="l" style="margin:0"></span></div><div id="fo" class="l" style="justify-content:center;align-items:center" hidden></div><div id="h" class="l"></div><div id="g"></div>
+<form id="r" class="l"><input id="nom" maxlength="30" autocomplete="off" aria-label="Nouveau nom" placeholder="Nouveau nom, par exemple salon"><button>Renommer</button></form><div class="l"><button id="in" aria-expanded="false">Ajouter un appareil</button></div><div id="iv" hidden><div id="iq"></div><div><p id="it"></p><b id="ic"></b></div></div></div><div id="q" hidden><p></p><div class="l"><button class="on"></button><button>Annuler</button></div></div><p id="m"></p><p id="ve"></p></main>
 <script src="/moteur.js?)html" VERSION R"html("></script><script>
 const $=i=>document.getElementById(i),dit=t=>$('m').textContent=t,pause=ms=>new Promise(r=>setTimeout(r,ms));
-const lis=async u=>{const r=await fetch(u,{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.erreur);return j};
-const go=q=>lis('/set?'+q).then(e=>{dit('');dessine(e)}).catch(x=>dit('Raté : '+x.message));
+const lis=async(u,q)=>{const r=await fetch(u,{cache:'no-store',...(q==null?{}:{method:'POST',body:new URLSearchParams(q)})}),j=await r.json();if(r.status==401)verrou();if(!r.ok)throw Object.assign(Error(j.erreur),j);return j},regle=q=>lis('/set',q);
+// appareil pas encore autorise : le code a six chiffres, une fois. Le nom .local et l'adresse IP ont chacun leur cookie, donc chacun leur code.
+let ouvre,attente;function verrou(){if(attente)return attente;$('tout').hidden=true;$('cle').hidden=false;return attente=new Promise(ok=>ouvre=()=>{attente=0;$('cle').hidden=true;$('tout').hidden=!(e&&e.visages);$('m').textContent='';ok()})}
+const minutes=x=>x.attente?'Trop d\'essais. Attends '+Math.ceil(x.attente/60)+' min.':'Raté : '+x.message;
+$('cv').onclick=()=>lis('/code','').then(r=>{$('cf').hidden=false;$('cn').focus();dit('Le code est sur l\'écran du Mokto, pour '+(r.duree||90)+' secondes.')}).catch(x=>dit(minutes(x)));
+$('cf').onsubmit=async v=>{v.preventDefault();const c=$('cn').value.replace(/\D/g,'');if(c.length!=6)return dit('Le code a six chiffres.');try{await lis('/code','essai='+c)}catch(x){$('cn').value='';return dit(x.essais?'Mauvais code. Encore '+x.essais+(x.essais>1?' essais.':' essai.'):minutes(x))}
+$('cn').value='';const n=await lis('/etat').catch(()=>0);if(!n.autorise)return dit('Ton navigateur n\'a pas gardé l\'autorisation : accepte les cookies de cette page, puis recommence.');ouvre()};
+const confirme=(t,oui)=>new Promise(ok=>{const q=$('q'),[a,b]=q.querySelectorAll('button');q.firstChild.textContent=t;a.textContent=oui;q.hidden=false;q.scrollIntoView();a.onclick=()=>{q.hidden=true;ok(true)};b.onclick=()=>{q.hidden=true;ok(false)}});
+const go=q=>regle(q).then(e=>{dit('');dessine(e)}).catch(x=>dit('Raté : '+x.message));
 let e,dessins=[],petits=[],montre=-1,quarts=0;const grand=new Mokto.Acteur($('grand')),grand2=new Mokto.Acteur($('grand2'));grand2.maitre=grand;
 let fiches=[];const fiche=c=>fiches.find(f=>f.code==c)||Mokto.trouver(c)||Mokto.HUMEURS[0];
 function dessine(n){e=n;const d=(e.rotation-quarts)&3;quarts+=d==3?-1:d;for(const g of['grand','grand2'])$(g).style.transform='rotate('+quarts*90+'deg)';const deux=e.ecrans==2;$('grand2').hidden=!deux;$('ec').className='l'+(deux?' deux':'');$('e').hidden=e.cs2<0;$('e').textContent=deux?'Un seul visage':'Un œil par écran';$('n').textContent=document.title='mokto-'+e.nom;$('ve').textContent='Version '+e.version.split('+')[0];
@@ -271,23 +323,41 @@ async function charge(){const l=e.visages.map((_,i)=>i).sort((a,b)=>(b==e.visage
 for(const i of l){for(let k=0;k<3&&!dessins[i];k++)try{const r=await fetch('/dessin?v='+i+'&c='+e.dessins);if(!r.ok)throw 0;dessins[i]=Mokto.deballer(await r.arrayBuffer());petits[i].charger(dessins[i]);petits[i].humeur=1;petits[i].t=performance.now();petits[i].pc+=petits[i].t;dessine(e)}catch{await pause(500)}await pause(120)}}
 let der=0;const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function anime(t){if(t-der>(calme?1000:40)){der=t;for(const a of[grand,grand2,...petits])if(a&&a.v){const r=a.cv.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight)calme?a.figer((a.maitre||a).humeur):a.animer(t)}}requestAnimationFrame(anime)}requestAnimationFrame(anime);
-$('e').onclick=()=>lis('/set?e='+(e.ecrans==2?1:2)).then(()=>dit('Il redémarre…')).catch(x=>dit('Raté : '+x.message));
+$('e').onclick=()=>regle('e='+(e.ecrans==2?1:2)).then(n=>{dessine(n);dit(n.ecrans==2?'Un œil par écran.':'Un seul visage.')}).catch(x=>dit('Raté : '+x.message));
 $('c').onclick=()=>go('c='+(e.cercles[e.visage]?0:'auto'));
-$('t').onclick=()=>lis('/set?r='+(e.rotation+1)%4).then(n=>{if(!calme)for(const g of['grand','grand2'])$(g).style.transition='transform .3s';dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
+$('t').onclick=()=>regle('r='+(e.rotation+1)%4).then(n=>{if(!calme)for(const g of['grand','grand2'])$(g).style.transition='transform .3s';dessine(n);dit('Image tournée d\'un quart de tour.')}).catch(x=>dit('Raté : '+x.message));
 $('r').onsubmit=async v=>{v.preventDefault();const n=Mokto.nomCarte($('nom').value);if(!n)return dit('Utilise des lettres ou des chiffres.');if(n==e.nom)return dit('Il a déjà ce nom.');
-try{await lis('/set?nom='+n)}catch(x){return dit('Raté : '+x.message)}arret=1;const wifi=e.ip=='192.168.4.1';dit('Il redémarre…');await pause(5000);
+try{await regle('nom='+n)}catch(x){return dit('Raté : '+x.message)}arret=1;const wifi=e.ip=='192.168.4.1';dit('Il redémarre…');await pause(5000);
 if(wifi)return dit('Reconnecte-toi au wifi « Mokto-'+n+' », puis recharge cette page.');
 for(let k=0;k<20;k++){try{const q=await Promise.race([lis('/etat'),pause(3000).then(()=>{throw 0})]);if(q.nom==n){location.href='http://'+q.ip;return}if(k>3)return dit('La carte a redémarré avec son ancien nom. Code mémoire : '+q.memoireReglages+', démarrages : '+q.demarrages)}catch{}await pause(1500)}
 location.href='http://'+e.ip};
-let arret=0,tours=0;async function suit(){if(!arret&&!document.hidden)try{dessine(await lis('/etat'));if(tours++%6<2)$('v').replaceChildren(...(await lis('/voisins')).map(m=>{const a=document.createElement('a');a.href='http://'+m.ip;a.textContent=m.nom;return a}))}catch{}setTimeout(suit,2500)}
-lis('/etat').then(n=>{dessine(n);fetch('/humeurs').then(r=>r.ok?r.arrayBuffer():0).then(b=>{if(b){fiches=Mokto.deballerHumeurs(b,n.humeurs.length);grand.humeur=fiche(e.humeur)}}).catch(()=>{});charge();setTimeout(suit,1500)}).catch(()=>dit('La carte ne répond pas. Recharge la page.'))
-if(location.hash=='#recevoir'&&opener){let pris=0;const dis=(m,o)=>opener.postMessage(m,o||'*'),t=setInterval(()=>dis({type:'mokto-pret'}),300);
-addEventListener('message',m=>{const d=m.data;if(pris||m.source!=opener||!d||d.type!='mokto-paquet'||!(d.paquet instanceof ArrayBuffer))return;pris=1;clearInterval(t);dit('Réception du site…');
-const x=new XMLHttpRequest(),fin=(ok,erreur)=>dis({type:'mokto-fini',ok,erreur},m.origin);x.open('POST','/envoi');x.timeout=120000;
-[['Content-Type','application/octet-stream'],['X-Mokto-Code',d.code],['X-Mokto-Crc',d.crc],['X-Mokto-Taille',d.paquet.byteLength]].forEach(h=>x.setRequestHeader(h[0],String(h[1])));
-x.upload.onprogress=e=>e.total&&dis({type:'mokto-avance',v:e.loaded/e.total},m.origin);
-x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}const ok=x.status==200;fin(ok,j.erreur||(ok?'':'erreur '+x.status));if(!ok)return dit('Raté : '+(j.erreur||x.status));arret=1;dit('C\'est reçu. Il redémarre…');setTimeout(()=>location.replace('/'),9000)};
-x.onerror=x.ontimeout=()=>{fin(false,'connexion coupée');dit('Raté : connexion coupée')};x.send(d.paquet)})}</script></html>)html";
+// un autre appareil : la carte donne un code (ou son wifi) et un QR code, que cette page montre. Le code change des qu'il a servi ou expire ; ferme au bout de dix minutes.
+let inv=0,vuQr='';const ferme=()=>{inv=0;vuQr='';$('iv').hidden=true;$('in').textContent='Ajouter un appareil';$('in').setAttribute('aria-expanded',false)};
+const qr=b=>{const n=Math.sqrt(b.length);let d='';for(let i=0;i<b.length;i++)if(b[i]=='1')d+='M'+i%n+' '+(i/n|0)+'h1v1h-1z';return'<svg viewBox="-4 -4 '+(n+8)+' '+(n+8)+'" role="img" aria-label="QR code" shape-rendering="crispEdges"><path d="'+d+'"/></svg>'};
+async function invite(k,fin,q){if(k!=inv)return;if(Date.now()>fin)return ferme();if(!document.hidden)try{const r=await lis('/inviter',q);if(k!=inv)return;if(vuQr!=r.qr||$('iv').hidden){vuQr=r.qr;$('iq').innerHTML=r.qr?qr(r.qr):'';
+$('it').textContent=r.code?'Vise ce QR code avec l\'autre appareil, sur le même wifi : il est autorisé tout de suite. Sinon, ouvre http://'+r.adresse+' et tape ce code :':'Vise ce QR code avec l\'autre appareil pour rejoindre le wifi « '+r.reseau+' », puis ouvre http://'+r.adresse+'. Son mot de passe :';
+$('ic').textContent=r.code?r.code.slice(0,3)+' '+r.code.slice(3):r.motDePasse;if($('iv').hidden){$('iv').hidden=false;$('in').textContent='Fermer';$('in').setAttribute('aria-expanded',true);$('iv').scrollIntoView({block:'nearest'})}}}
+catch(x){if(x.attente||$('iv').hidden){ferme();return dit(minutes(x))}}setTimeout(()=>invite(k,fin,''),4000)}
+$('in').onclick=()=>{if(inv)return ferme();dit('');inv=Date.now();invite(inv,inv+600000,'debloque=1')};
+let arret=0,tours=0;async function suit(){if(!arret&&!document.hidden)try{const n=await lis('/etat');if(!n.autorise){await verrou();return setTimeout(suit,100)}dessine(n);if(tours++%6<2)$('v').replaceChildren(...(await lis('/voisins')).map(m=>{const a=document.createElement('a');a.href='http://'+m.ip;a.textContent=m.nom;return a}))}catch{}setTimeout(suit,2500)}
+function demarre(n){$('tout').hidden=false;dessine(n);fetch('/humeurs').then(r=>r.ok?r.arrayBuffer():0).then(b=>{if(b){fiches=Mokto.deballerHumeurs(b,n.humeurs.length);grand.humeur=fiche(e.humeur)}}).catch(()=>{});charge();setTimeout(suit,1500)}
+// ouverte par ce QR code : le code est dans l'adresse
+const recu=/^#code=(\d{6})$/.exec(location.hash);if(recu)history.replaceState(null,'','/');
+(recu?lis('/code','essai='+recu[1]).then(()=>dit('Cet appareil est autorisé.'),x=>dit(minutes(x))):Promise.resolve()).then(()=>lis('/etat')).then(async n=>{e=n;$('n').textContent=document.title='mokto-'+n.nom;$('ve').textContent='Version '+n.version.split('+')[0];if(!n.autorise){if(location.hash=='#recevoir'&&opener){$('cle').hidden=true;return}await verrou();n=await lis('/etat')}demarre(n)}).catch(x=>dit(x.erreur||'La carte ne répond pas. Recharge la page.'))
+// le site a ouvert cette page (« /#recevoir ») : il donne des visages ou un programme, que la page envoie a la carte
+if(location.hash=='#recevoir'&&opener){const SITES=)html" SITES R"html(;let pris=0;const dis=(m,o)=>(o?[o]:SITES).forEach(s=>opener.postMessage(m,s)),t=setInterval(()=>e&&dis({type:'mokto-pret',...infos()}),300),infos=()=>({nom:e.nom,version:e.version,cible:e.cible,majWifi:e.majWifi,place:e.place});
+const envoie=(u,h,corps,o)=>new Promise(ok=>{const x=new XMLHttpRequest();x.open('POST',u);x.timeout=240000;for(const k in h)x.setRequestHeader(k,String(h[k]));x.upload.onprogress=v=>v.total&&dis({type:'mokto-avance',v:v.loaded/v.total},o);
+x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}ok(x.status==200?'':j.erreur||'erreur '+x.status)};x.onerror=x.ontimeout=()=>ok('connexion coupée');x.send(corps)});
+async function visages(d,o){dit('Réception du site…');const x=await envoie('/envoi',{'Content-Type':'application/octet-stream','X-Mokto-Code':d.code,'X-Mokto-Crc':d.crc,'X-Mokto-Taille':d.paquet.byteLength},d.paquet,o);if(x)throw Error(x);arret=1;dit('C\'est reçu. Il redémarre…');setTimeout(()=>location.replace('/'),9000)}
+async function programme(d,o){const attend=texte=>dis({type:'mokto-attend',texte},o),v=(new TextDecoder('latin1').decode(d.programme).match(/(\d+\.\d+\.\d+)\+\d{4}\.\d\d\.\d\d-\d{4}/)||[])[1];let av=e.programme;if(!v)throw Error('ce n\'est pas un programme Mokto');
+if(!e.autorise){attend('Autorise d\'abord cet appareil, sur la page du Mokto.');await verrou();e=await lis('/etat');av=e.programme}
+attend('Confirme sur la page du Mokto.');if(!await confirme('Installer la version '+v+' ? Ce Mokto a la '+e.version.split('+')[0]+'. Il garde ses visages et ses réglages. Ne le débranche pas.','Installer'))throw Error('refusé sur la page du Mokto');
+arret=1;dit('Mise à jour en cours…');const x=await envoie('/firmware',{'Content-Type':'application/octet-stream','X-Mokto-Taille':d.programme.byteLength,'X-Mokto-Sha256':d.sha256},d.programme,o);if(x){arret=0;throw Error(x)}
+dit('C\'est reçu. Il redémarre…');attend('Il redémarre…');await pause(6000);
+for(let k=0;k<30;k++){try{const n=await Promise.race([lis('/etat'),pause(3000).then(()=>{throw 0})]);if(!n.essai){if(n.programme==av)throw Error('le nouveau programme n\'a pas démarré, il a gardé l\'ancien');e=n;setTimeout(()=>location.replace('/'),3000);return dit('Mis à jour : version '+n.version.split('+')[0]+'.')}}catch(x){if(x&&x.message&&x.message.startsWith('le nouveau'))throw x}await pause(2000)}
+dit('Il ne répond plus d\'ici. Reconnecte-toi à son wifi, puis recharge cette page.');return{doute:true}}
+addEventListener('message',async m=>{const d=m.data,o=m.origin;if(pris||m.source!=opener||!SITES.includes(o)||!d)return;const f=d.type=='mokto-paquet'&&d.paquet instanceof ArrayBuffer?visages:d.type=='mokto-programme'&&d.programme instanceof ArrayBuffer?programme:0;if(!f)return;pris=1;clearInterval(t);
+try{const r=await f(d,o);dis({type:'mokto-fini',ok:true,...infos(),...r},o)}catch(x){dit('Raté : '+x.message);dis({type:'mokto-fini',ok:false,erreur:x.message},o)}})}</script></html>)html";
 
 void logo() {                                // le M de Mokto au demarrage
   static const uint8_t r[][5] = {            // x, y, largeur, hauteur (unite 6 px), couleur
@@ -310,7 +380,7 @@ void texteJson(String &s, const char *t, int max) {
 }
 
 // Sans wifi enregistre, la carte cree le sien. Son mot de passe est tire au sort une fois, puis garde : un flash complet en donne un autre.
-char reseau[32] = "", motWifi[9] = "";
+char reseau[32] = "";
 void choisirMotWifi() {                      // a appeler wifi allume : c'est lui qui rend esp_random vraiment imprevisible
   static const char A[] = "abcdefghjkmnpqrstuvwxyz23456789";      // sans i, l, o, 0 ni 1, faciles a confondre
   const String s = prefs.getString("motWifi", "");
@@ -345,6 +415,20 @@ void montrerCode(const char *titre, const char *lien, const char *gros, const ch
   tft.fillArc(N / 2, N / 2, 116, 119, 0, 360, vif);      // le temps qui reste : cet anneau se vide
   tft.endWrite(); affiche = -1;
 }
+void anneau(float de, float a) { tft.fillArc(N / 2, N / 2, 115, 120, 270 + de, 270 + a, tft.color888(0xFF, 0xF6, 0xDC)); }      // en degres, la part du temps passe
+// Le code qui autorise un appareil, demande depuis la page. Meme regle que les QR codes : l'ecran est a lui tant que gererAcces renvoie true.
+bool gererAcces() {
+  static char vu[7] = ""; static float vide = 0; const uint32_t t = millis(); codeAcces.passer(t);
+  if (!codeAcces.chiffres[0]) codeEcran = false; if (!codeEcran) { if (vu[0]) { vu[0] = 0; affiche = -1; } return false; }
+  if (strcmp(vu, codeAcces.chiffres) || affiche != -2) {      // -2 : le code est a l'ecran ; un envoi ou une rotation l'efface, on le redessine
+    strcpy(vu, codeAcces.chiffres); vide = 0; const uint16_t rouge = tft.color888(0xEE, 0x44, 0x38);
+    tft.startWrite(); tft.fillScreen(tft.color888(0xFF, 0xF6, 0xDC)); ecrire("Code d'acces", 74); ecrire(nom, 172);
+    tft.setFont(&fonts::FreeSansBold24pt7b); tft.setTextColor(rouge); tft.drawString((String(vu).substring(0, 3) + " " + String(vu).substring(3)).c_str(), N / 2, 122);
+    tft.fillArc(N / 2, N / 2, 116, 119, 0, 360, rouge); tft.endWrite(); affiche = -2;
+  }
+  const float a = 360.0f - 360.0f * codeAcces.reste(t) / CodeAcces::DUREE; if (a - vide >= 1) { anneau(vide, a); vide = a; }
+  return true;
+}
 // Deux ecrans, l'un apres l'autre : 1, rejoindre le wifi ; 2, ouvrir la page, des qu'un telephone est entre, meme en retard.
 // Rien n'attend ici : loop() appelle gererCode a chaque tour, et laisse l'ecran au code tant qu'il renvoie true.
 int code = 0; bool pageProposee = false, visite = false; uint32_t debutCode = 0; float videCode = 0;      // visite : la page est ouverte, le code a fini son travail
@@ -362,8 +446,28 @@ bool gererCode() {
   if (!code) return false;
   const uint32_t t = millis() - debutCode; if (t >= DUREE_CODE[code]) { code = 0; return false; }
   const float a = 360.0f * t / DUREE_CODE[code];
-  if (a - videCode >= 1) { tft.fillArc(N / 2, N / 2, 115, 120, 270 + videCode, 270 + a, tft.color888(0xFF, 0xF6, 0xDC)); videCode = a; }
+  if (a - videCode >= 1) { anneau(videCode, a); videCode = a; }
   return true;
+}
+
+// Les cases d'un QR code, ligne par ligne, en 0 et 1. Lues dans sa memoire : lgfx_qrcode_getModule renvoie 1, 2, 4... 128 et pas vrai ou faux, ce qui ne marche que dans un « if ».
+String casesQr(const char *lien) {
+  static uint8_t m[128]; QRCode q; int ecc = 2; while (ecc >= 0 && lgfx_qrcode_initText(&q, m, 3, ecc, lien)) ecc--;
+  String s; if (ecc >= 0) for (int i = 0; i < q.size * q.size; i++) s += (char)('0' + (q.modules[i >> 3] >> (7 - (i & 7)) & 1));
+  return s;
+}
+// POST /inviter, depuis un appareil autorise : de quoi en ajouter un autre, montre par la page. Sur le wifi de la maison, un code et un QR code qui l'emporte
+// (« /#code=123456 » : ce qui suit # reste dans le navigateur) ; sur son propre wifi, le QR code du reseau. debloque=1 : l'appareil a touche le bouton.
+void inviter() {
+  const uint32_t t = millis(); const String ip = (motWifi[0] ? WiFi.softAPIP() : WiFi.localIP()).toString(); String s = "{\"adresse\":\"" + ip + "\"", lien;
+  if (motWifi[0]) { lien = String("WIFI:T:WPA;S:") + reseau + ";P:" + motWifi + ";;"; s += String(",\"reseau\":\"") + reseau + "\",\"motDePasse\":\"" + motWifi + "\""; }
+  else {
+    if (web.hasArg("debloque")) codeAcces.debloquer();
+    if (!codeAcces.demander(t, esp_random())) { json(429, "{\"erreur\":\"trop d'essais\",\"attente\":" + String((codeAcces.reste(t) + 999) / 1000) + "}"); return; }
+    lien = "http://" + ip + "/#code=" + codeAcces.chiffres; s += String(",\"code\":\"") + codeAcces.chiffres + "\"";
+  }
+  s += ",\"qr\":\"" + casesQr(lien.c_str());
+  json(200, s + "\"}");
 }
 
 // Le sens de l'image : celui de l'envoi, ou celui choisi depuis la page. Un envoi qui change le sens reprend la main.
@@ -396,13 +500,19 @@ bool choisirFond(const char *t) {            // "noir", "perso", ou une couleur 
   uint32_t f; if (!strcmp(t, "noir")) f = FOND_NOIR; else if (!strcmp(t, "perso")) f = FOND_PERSO; else { if (strlen(t) != 6 || strspn(t, "0123456789abcdefABCDEF") != 6) return false; f = FOND_NOIR | strtoul(t, nullptr, 16); }
   if (f != fondYeux) { fondYeux = f; prefs.putUInt("fondYeux", f); vuesPretes = false; affiche = -1; } return true;
 }
-const char *choisirEcrans(int n) {           // 1 ou 2, puis la carte redemarre ; renvoie ce qui ne va pas
+const char *choisirEcrans(int n) {           // 1 ou 2 ; renvoie ce qui ne va pas
   if (n != 1 && n != 2) return "ecrans : 1 ou 2"; if (n == 2 && !cs2Libre()) return "la broche CS du deuxieme ecran est deja prise";
-  if (n != (deux ? 2 : 1)) { prefs.putUChar("ecrans", n); redemarrage = millis() + 800; } return nullptr;
+  if (n == (deux ? 2 : 1)) return nullptr; prefs.putUChar("ecrans", n);
+  if (duo) { deux = n == 2; choisirEcran(3); vuesPretes = false; affiche = -1; visite = true; } else redemarrage = millis() + 800; return nullptr;      // le deuxieme ecran n'etait pas declare : ses broches se reglent au demarrage
 }
 
+// Le programme a deux emplacements : une mise a jour par le wifi ecrit celui qui ne sert pas. nullptr : ancien decoupage, un seul emplacement.
+const esp_partition_t *emplacementLibre() { const esp_partition_t *p = esp_ota_get_next_update_partition(nullptr); return p && p != esp_ota_get_running_partition() ? p : nullptr; }
+
+bool aLessai = false; uint32_t pretDepuis = 0;      // aLessai : programme tout juste installe, pas encore valide
+
 String etat() {
-  String s = String("{\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"rotation\":" + String(rotation) + ",\"ecrans\":" + String(deux ? 2 : 1) + ",\"cs2\":" + String(deux || pack->cs2 ? brocheCs2() : -1) + ",\"visages\":[";
+  String s = String("{\"autorise\":true,\"nom\":\"") + nom + "\",\"visage\":" + String(actuel) + ",\"humeur\":\"" + moteur.fiche().code + "\",\"auto\":" + (autoHumeur ? "true" : "false") + ",\"ips\":" + String(ips, 1) + ",\"msImage\":" + String(msImage, 1) + ",\"puce\":\"" + ESP.getChipModel() + "\",\"version\":\"" VERSION "\",\"ip\":\"" + (WiFi.getMode() == WIFI_AP ? WiFi.softAPIP() : WiFi.localIP()).toString() + "\",\"dessins\":\"" + String(empreinte, HEX) + "\",\"demarrages\":" + String(demarrages) + ",\"memoireReglages\":" + String(erreurMemoire) + ",\"visageEnregistre\":" + String(prefs.getInt("visage", -1)) + ",\"memoireLibre\":" + String(ESP.getFreeHeap()) + ",\"cible\":\"" CONFIG_IDF_TARGET "\",\"majWifi\":" + (emplacementLibre() ? "true" : "false") + ",\"programme\":\"" + esp_ota_get_running_partition()->label + "\",\"essai\":" + (aLessai ? "true" : "false") + ",\"majRatee\":" + (esp_ota_get_last_invalid_partition() ? "true" : "false") + ",\"place\":" + String(moitieTaille) + ",\"envoiWifi\":" + String(etatEnvoi()) + ",\"moitie\":" + String(moitie) + ",\"rotation\":" + String(rotation) + ",\"ecrans\":" + String(deux ? 2 : 1) + ",\"cs2\":" + String(deux || pack->cs2 ? brocheCs2() : -1) + ",\"visages\":[";
   for (int i = 0; i < pack->nb; i++) {
     if (i) s += ',';
     texteJson(s, VISAGE(i).nom, 31);
@@ -418,7 +528,10 @@ String etat() {
   }
   return s + "]}";
 }
-void envoyerEtat() { json(200, etat()); }
+void envoyerEtat() {                         // sans autorisation : de quoi reconnaitre la carte et savoir si elle se met a jour, rien d'autre
+  if (estAutorise()) { json(200, etat()); return; }
+  json(200, String("{\"autorise\":false,\"nom\":\"") + nom + "\",\"version\":\"" VERSION "\",\"puce\":\"" + ESP.getChipModel() + "\",\"cible\":\"" CONFIG_IDF_TARGET "\",\"majWifi\":" + (emplacementLibre() ? "true" : "false") + ",\"place\":" + String(moitieTaille) + "}");
+}
 
 void choisirVisage(int v) { if (v >= 0 && v < pack->nb && v != actuel) { actuel = v; prefs.putInt("visage", v); } }
 void choisirHumeur(int hu) {                 // -1 : automatique
@@ -427,7 +540,8 @@ void choisirHumeur(int hu) {                 // -1 : automatique
   const char *c = autoHumeur ? "auto" : moteur.fiche().code; if (prefs.getString("humeur", "auto") != c) prefs.putString("humeur", c);
 }
 
-void regler() {                              // /set?v=2&h=content, c=auto, h=1, h=k7x2p9 ou h=auto ; sinon=content : a la place, si h est inconnue
+void regler() {                              // POST /set, v=2&h=content, c=auto, h=1, h=k7x2p9 ou h=auto ; sinon=content : a la place, si h est inconnue
+  if (web.method() != HTTP_POST) { json(405, "{\"erreur\":\"/set demande POST\"}"); return; }
   int hu = -1; const bool automatique = web.arg("h") == "auto";
   if (web.hasArg("h") && !automatique) {
     hu = trouverHumeur(web.arg("h").c_str()); if (hu < 0 && web.hasArg("sinon")) hu = trouverHumeur(web.arg("sinon").c_str());
@@ -501,7 +615,12 @@ void commandeUsb(char *l) {
     if (motWifi[0]) { s += ",\"reseau\":"; texteJson(s, reseau, 31); s += ",\"motDePasse\":"; texteJson(s, motWifi, 8); s += ",\"telephones\":" + String(WiFi.softAPgetStationNum()) + ",\"ecran\":" + String(code); }
     direUsb(s + "}"); return;
   }
-  if (!strcmp(l, "mesure")) {                // mesure 1000 : toutes les 1000 ms ; mesure 0 : arret
+  if (!strcmp(l, "cle") && (!*a || !strcmp(a, "nouvelle"))) {      // seulement par le cable : /etat ne donne jamais la cle
+    if ((cleApi[0] && !*a) || nouveauSecret("cle", cleApi)) { direUsb(String("{\"type\":\"cle\",\"cle\":\"") + cleApi + "\"}"); return; }
+    erreur = "la carte n'arrive pas a enregistrer";
+  } else if (!strcmp(l, "cle")) erreur = "cle, ou cle nouvelle";
+  else if (!strcmp(l, "oublier")) { if (!oublierAppareils()) erreur = "la carte n'arrive pas a enregistrer"; }
+  else if (!strcmp(l, "mesure")) {                // mesure 1000 : toutes les 1000 ms ; mesure 0 : arret
     if (*a && !nombre) erreur = "duree en millisecondes attendue";
     else { const int n = *a ? atoi(a) : 1000; periodeUsb = n ? constrain(n, 200, 60000) : 0; images = dureeRendu = renduMax = 0; debutMesure = millis(); }
   } else if (!strcmp(l, "visage")) { if (nombre && atoi(a) < pack->nb) choisirVisage(atoi(a)); else erreur = "visage inconnu"; }
@@ -539,6 +658,14 @@ void envoyerHumeurs() {                      // les fiches puis leurs etapes, po
   web.sendContent_P((PGM_P)moteur.fiches, a); if (b) web.sendContent_P((PGM_P)moteur.etapes, b);
 }
 
+// Le serveur web lit le corps d'un envoi avant tout le reste : c'est ici qu'on refuse, des le premier morceau. La reponse, elle, part de la porte (setup).
+// Un formulaire n'a pas de contenu brut : rien a lire.
+template <void (*SUITE)(HTTPRaw &)> void garde() {
+  static bool ok = false; if (web.header("Content-Type").startsWith("multipart")) return;
+  HTTPRaw &r = web.raw(); if (r.status == RAW_START) ok = !refusDemande().code;
+  if (ok) SUITE(r);
+}
+
 // Envoi par wifi : POST /envoi, le paquet en binaire ; en-tetes X-Mokto-Code, X-Mokto-Crc et X-Mokto-Taille.
 // Le paquet arrive par morceaux de 1436 octets, range par secteurs de 4 Ko : efface, ecrit, relu.
 struct { String erreur; uint32_t taille, crc, attendu, ecrit, n; int dest; bool actif; } envoi;
@@ -565,8 +692,7 @@ void annulerEnvoi() {                        // rate : la carte garde la moitie 
     esp_partition_erase_range(partVisages, 0, 4096); prefs.putUInt("crc0", crcDebut()); prefs.putBool("ecrit0", false);
   }
 }
-void recevoir() {
-  HTTPRaw &r = web.raw();
+void recevoir(HTTPRaw &r) {
   if (r.status == RAW_START) {
     envoi.erreur = ""; envoi.crc = envoi.ecrit = envoi.n = 0; envoi.actif = false;
     envoi.taille = web.header("X-Mokto-Taille").toInt(); envoi.attendu = strtoul(web.header("X-Mokto-Crc").c_str(), nullptr, 10); envoi.dest = 1 - moitie;
@@ -613,6 +739,67 @@ void finEnvoi() {
   json(200, "{\"ok\":true}"); envoi.actif = false; redemarrage = millis() + 800;
 }
 
+// Mise a jour par wifi : POST /firmware, le programme seul (sans bootloader ni table) ; en-tetes X-Mokto-Taille et X-Mokto-Sha256.
+// Il va dans l'emplacement libre. La carte ne bascule dessus qu'apres avoir tout verifie : au moindre echec, rien ne change.
+const uint32_t PROGRAMME_MIN = 65536;
+struct { String erreur; uint32_t taille, ecrit, n; char somme[65]; const esp_partition_t *dest; esp_ota_handle_t h; bool actif, ouvert, pret; } maj;
+mbedtls_sha256_context majSomme;
+void viderProgramme() {                      // le secteur en cours part dans l'emplacement libre
+  if (!maj.n || maj.erreur.length()) return;
+  if (!maj.ouvert) {
+    const char *x = mauvaisProgramme(secteur, CONFIG_IDF_TARGET, CONFIG_IDF_FIRMWARE_CHIP_ID); if (x) { maj.erreur = x; return; }
+    if (esp_ota_begin(maj.dest, OTA_WITH_SEQUENTIAL_WRITES, &maj.h)) { maj.erreur = "la carte n'arrive pas a preparer sa memoire"; return; }
+    maj.ouvert = true;
+  }
+  mbedtls_sha256_update(&majSomme, secteur, maj.n);
+  if (esp_ota_write(maj.h, secteur, maj.n)) maj.erreur = "la carte n'arrive pas a ecrire sa memoire";
+  maj.ecrit += maj.n; maj.n = 0; barre(maj.ecrit, maj.taille); delay(1);      // laisse souffler le reste : le chien de garde redemarre une puce occupee plus de 5 s
+}
+void annulerProgramme() { maj.actif = false; mbedtls_sha256_free(&majSomme); if (maj.ouvert) { esp_ota_abort(maj.h); maj.ouvert = false; } logo(); ecrire("Rate", 206); delay(1500); }
+void recevoirProgramme(HTTPRaw &r) {
+  if (r.status == RAW_START) {
+    maj.erreur = ""; maj.ecrit = maj.n = 0; maj.actif = maj.ouvert = maj.pret = false; maj.dest = emplacementLibre();
+    maj.taille = web.header("X-Mokto-Taille").toInt(); const String s = web.header("X-Mokto-Sha256");
+    if (!maj.dest) maj.erreur = "ancien decoupage : fais un envoi complet par USB";
+    else if (maj.taille < PROGRAMME_MIN || maj.taille > maj.dest->size) maj.erreur = "taille du programme refusee";
+    else if (s.length() != 64 || strspn(s.c_str(), "0123456789abcdef") != 64) maj.erreur = "somme SHA-256 absente";
+    if (maj.erreur.length()) return;
+    strcpy(maj.somme, s.c_str()); mbedtls_sha256_init(&majSomme); mbedtls_sha256_starts(&majSomme, 0);
+    maj.actif = true; logo(); ecrire("Mise a jour", 206); barre(0, 1);
+  } else if (!maj.actif) return;
+  else if (r.status == RAW_WRITE) {
+    for (size_t i = 0; i < r.currentSize && !maj.erreur.length(); ) {
+      if (maj.ecrit + maj.n + (r.currentSize - i) > maj.taille) { maj.erreur = "programme plus long que prevu"; break; }
+      const size_t k = min((size_t)(r.currentSize - i), (size_t)(sizeof secteur - maj.n));
+      memcpy(secteur + maj.n, r.buf + i, k); maj.n += k; i += k; if (maj.n == sizeof secteur) viderProgramme();
+    }
+  } else if (r.status == RAW_END) {
+    viderProgramme();
+    if (!maj.erreur.length() && maj.ecrit != maj.taille) maj.erreur = "programme incomplet";
+    if (!maj.erreur.length()) {
+      uint8_t s[32]; char t[65]; mbedtls_sha256_finish(&majSomme, s); for (int i = 0; i < 32; i++) snprintf(t + i * 2, 3, "%02x", s[i]);
+      if (strcmp(t, maj.somme)) maj.erreur = "programme abime en route";
+    }
+    if (!maj.erreur.length()) { maj.ouvert = false; if (esp_ota_end(maj.h)) maj.erreur = "programme refuse par la carte"; }      // relit tout l'emplacement
+    if (!maj.erreur.length() && esp_ota_set_boot_partition(maj.dest)) maj.erreur = "la carte n'arrive pas a basculer";
+    if (maj.erreur.length()) annulerProgramme(); else { maj.pret = true; maj.actif = false; mbedtls_sha256_free(&majSomme); }
+  } else if (r.status == RAW_ABORTED) { maj.erreur = "connexion coupee"; annulerProgramme(); }
+}
+void finProgramme() {
+  if (!maj.pret) { String s = "{\"erreur\":"; texteJson(s, maj.erreur.length() ? maj.erreur.c_str() : "rien recu", 120); json(400, s + "}"); return; }
+  maj.pret = false; logo(); ecrire("Il redemarre", 206); json(200, "{\"ok\":true}"); redemarrage = millis() + 800;
+}
+
+// Le nouveau programme est a l'essai jusqu'a ce que tout marche. S'il plante ou se fige avant, la carte redemarre et le bootloader remet l'ancien.
+extern "C" bool verifyRollbackLater() { return true; }      // sinon Arduino le valide des l'allumage
+void commencerEssai() {
+  asm volatile("" :: "r"(&marque));          // sans cet usage, l'editeur de liens retire la marque
+  esp_ota_img_states_t e; aLessai = esp_ota_get_state_partition(esp_ota_get_running_partition(), &e) == ESP_OK && e == ESP_OTA_IMG_PENDING_VERIFY; if (!aLessai) return;
+  static esp_timer_handle_t t; esp_timer_create_args_t a = {}; a.callback = [](void *) { if (aLessai) esp_restart(); }; a.name = "essai";
+  if (!esp_timer_create(&a, &t)) esp_timer_start_once(t, 60000000);
+}
+void finirEssai() { if (aLessai && pretDepuis && millis() - pretDepuis > 3000) { aLessai = false; esp_ota_mark_app_valid_cancel_rollback(); Serial.println("Mokto : nouveau programme valide."); } }
+
 void envoyerImage() {                        // vignette en BMP
   int v = web.arg("v").toInt();
   if (v < 0 || v >= pack->nb) { web.send(404, "text/plain", "?"); return; }
@@ -640,18 +827,22 @@ void setup() {
 #if ARDUINO_USB_CDC_ON_BOOT
   Serial.setTxTimeoutMs(20);                 // cable debranche ou port ferme : on n'attend pas
 #endif
+  commencerEssai();
   ouvrirMemoire();                           // avant les visages : elle dit quelle moitie lire
   if (ouvrirVisages()) { const int m = choisirMoitie(); moitie = chargerPack(m) ? m : chargerPack(1 - m) ? 1 - m : -1; } else moitie = -1;
   if (moitie >= 0 && !erreurMemoire && prefs.getUChar("moitie", 0) != moitie) prefs.putUChar("moitie", moitie);
+  if (moitie < 0 && aLessai) esp_ota_mark_app_invalid_rollback_and_reboot();      // il ne sait pas lire les visages : retour a l'ancien
   if (moitie < 0) { while (true) { Serial.println("Mokto : aucun visage, reflashe depuis le site."); delay(2000); } }
   if (pack->bl != 255) { pinMode(pack->bl, OUTPUT); digitalWrite(pack->bl, HIGH); }
-  lireEcrans(); tft.regler(*pack, deux); tft.init(); lireRotation(); tft.setRotation(rotation); tft.setColorDepth(16);
-  choisirNom();
+  lireEcrans(); tft.regler(*pack, duo); tft.init(); lireRotation(); tft.setRotation(rotation); tft.setColorDepth(16);
+  choisirNom(); lireSecret("jeton", jeton); lireSecret("cle", cleApi);
   uint32_t bout = pack->humeurs && pack->humeurs < taillePack ? pack->humeurs : taillePack; empreinte = esp_rom_crc32_le(0, (const uint8_t *)pack, bout);
   logo(); ecrire(nom, 208); delay(1200);
   for (int i = 0; i < pack->nb; i++) lireCercle(i); lireFond(); mesurerCoins();
   actuel = prefs.getInt("visage", 0); if (actuel < 0 || actuel >= pack->nb) actuel = 0;
   String hu = prefs.getString("humeur", "auto"); int nh = trouverHumeur(hu.c_str()); if (hu != "auto" && nh >= 0) { autoHumeur = false; moteur.humeur = nh; }
+
+  if (aLessai) { moteur.animer(millis()); afficher(VISAGE(actuel), actuel); }      // un visage dessine en entier, avant de valider
 
   bool ok = false;
 #if CONFIG_IDF_TARGET_ESP32C3
@@ -669,20 +860,23 @@ void setup() {
   Serial.printf("%s.local %s\n", hote, ip.c_str());
   if (ok) { logo(); ecrire(nom, 206); ecrire(ip.c_str(), 226); delay(2500); }      // l'adresse a taper, le temps de la lire
   if (MDNS.begin(hote)) { MDNS.setInstanceName(hote); MDNS.addService("mokto", "tcp", 80); MDNS.addService("http", "tcp", 80); }
-  web.on("/", [] { visite = true; web.sendHeader("Cache-Control", "no-store"); web.send_P(200, "text/html; charset=utf-8", PAGE); });
+  // La porte protege toute route ajoutee ici ; les exceptions sont dans controles.h. Une route qui recoit un contenu brut passe par garde<...>.
+  web.addMiddleware(porte); web.on("/code", HTTP_POST, recevoirCode); web.on("/inviter", HTTP_POST, inviter);
+  web.on("/", [] { visite = true; web.sendHeader("Cache-Control", "no-store"); web.sendHeader("X-Frame-Options", "DENY"); web.sendHeader("Content-Security-Policy", "frame-ancestors 'none'"); web.send_P(200, "text/html; charset=utf-8", PAGE); });
   web.on("/moteur.js", [] { web.sendHeader("Content-Encoding", "gzip"); web.sendHeader("Cache-Control", "max-age=31536000, immutable"); web.send_P(200, "text/javascript", (PGM_P)MOTEUR_JS, sizeof MOTEUR_JS); });
   web.on("/etat", envoyerEtat); web.on("/set", regler); web.on("/img", envoyerImage); web.on("/dessin", envoyerDessin); web.on("/humeurs", envoyerHumeurs); web.on("/voisins", envoyerVoisins);
-  web.on("/envoi", HTTP_POST, finEnvoi, recevoir);
-  const char *entetes[] = { "X-Mokto-Code", "X-Mokto-Crc", "X-Mokto-Taille" }; web.collectHeaders(entetes, 3);
-  web.begin();
+  web.on("/envoi", HTTP_POST, finEnvoi, garde<recevoir>);
+  web.on("/firmware", HTTP_POST, finProgramme, garde<recevoirProgramme>);
+  const char *entetes[] = { "X-Mokto-Code", "X-Mokto-Crc", "X-Mokto-Taille", "X-Mokto-Sha256", "Content-Type", "Host", "Origin", "Cookie", "X-Mokto-Cle" }; web.collectHeaders(entetes, 9);
+  web.begin(); pretDepuis = millis();
   if (!ok) lancerCode(1);
 }
 
 void loop() {
-  web.handleClient(); chercherVoisins(); ecouterUsb();
+  web.handleClient(); chercherVoisins(); ecouterUsb(); finirEssai();
   uint32_t m = millis();
   if (redemarrage && (int32_t)(m - redemarrage) > 0) ESP.restart();
-  if (gererCode()) { delay(5); return; }
+  if (gererAcces() || gererCode()) { delay(5); return; }
   if (autoHumeur && (int32_t)(m - prochHumeur) > 0) {
     int total = 0; for (int i = 0; i < moteur.nbFiches; i++) total += moteur.fiches[i].poids;      // chaque fiche dit ses chances et sa duree
     int r = total ? esp_random() % total : 0, i = 0; while (i < moteur.nbFiches - 1 && (r -= moteur.fiches[i].poids) >= 0) i++;

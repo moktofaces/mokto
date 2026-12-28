@@ -1,5 +1,33 @@
 # Ce qui change
 
+## 0.8.0, 28 décembre 2026
+
+**À lire avant de mettre à jour :**
+
+- **Un dernier envoi complet par USB est nécessaire.** La mémoire de la carte change d'organisation pour garder deux programmes. Ensuite, les mises à jour passent par le wifi.
+- **Sauve d'abord tes visages** : dans Ma sélection, branche la carte puis « Les récupérer ». Si tu l'oublies, le site le propose avant d'écrire. Retape le mot de passe de ton wifi, puis « Envoyer sur ma carte ». L'envoi complet efface les réglages gardés par la carte (cerclages, nom ou rotation choisis sur sa page) et change le mot de passe du wifi qu'elle crée.
+- **`/set` change (cassant)** : il demande POST et une autorisation. En GET, il répond 401. Scripts et domotique : lis la clé de la carte par USB (`cle`) et envoie-la dans l'en-tête `X-Mokto-Cle`. `/etat`, `/voisins` et les dessins demandent aussi une autorisation ; sans elle, `/etat` ne donne que le nom, la version, la puce et la mise à jour par wifi possible.
+
+Le détail :
+
+- Mise à jour du programme par le wifi : « Vérifier ma carte », puis « Mettre à jour », dans l'onglet « Par le wifi ». Les visages, le nom, le wifi et les réglages sont gardés. La carte vérifie tout avant de basculer et remet l'ancien programme si le nouveau ne démarre pas.
+- La page du Mokto est protégée sur le wifi de la maison : un code à six chiffres s'affiche sur son écran, une fois par appareil. Sur le wifi que le Mokto crée, son mot de passe suffit.
+- « Ajouter un appareil », sur la page du Mokto : un QR code autorise un autre téléphone sans passer par l'écran ni attendre. Sur le wifi que le Mokto crée, il fait rejoindre ce wifi.
+- Les autres sites ouverts dans ton navigateur ne peuvent plus commander la carte, et seuls moktofaces.com et `localhost:8787` peuvent lui envoyer des visages ou un programme (`SITES` dans `mokto.ino` pour un site auto-hébergé).
+- Avec deux écrans, passer de « Un œil par écran » à « Un seul visage » ne redémarre plus la carte : ni logo, ni QR codes. Avec un seul visage, sa page ne montre plus un deuxième rond vide.
+- USB : `cle`, `cle nouvelle` et `oublier` (`docs/usb.md`).
+- Place pour les visages : 960 Ko au lieu de 1 984, dont 480 par le wifi. 24 visages de la galerie en prennent moins de 400.
+- Le site lit la table de mémoire de la carte avant d'écrire : l'envoi rapide et « Les récupérer » marchent avec l'ancienne organisation et la nouvelle. « Les récupérer » reprend aussi les broches, la rotation et le deuxième écran.
+- « Monter ton Mokto » explique comment autoriser son téléphone, en ajouter un autre, changer les visages sans câble et mettre à jour, avec les pannes courantes et des images simulées de l'écran, du téléphone et du site. Nouvelle doc : `docs/acces.md`.
+- La galerie montre les votes des visages et des humeurs de la communauté : un pouce levé, un pouce baissé et leur nombre, sur la carte et la fiche.
+- Quand la modération retire un visage ou une humeur, son auteur lit comment proposer à nouveau sa création : la modifier nettement.
+- Nouvel accueil, à part de la galerie et deux fois plus court : quatre portes (Visages, Yeux, Humeurs, Coques), un aperçu de la galerie avec les derniers visages de la communauté, et le guide de montage.
+- La galerie s'ouvre sur les visages, avec un onglet par type et des cartes plus simples. Le cœur est dans la fiche. Une recherche compte les résultats de chaque onglet.
+- Une couleur par type de carte : visages en crème, yeux en bleu, humeurs en rose. Les filtres de la galerie ont les mêmes.
+- « Ma collection » : l'état de chaque création est une étiquette de couleur, et le motif d'un retrait est mis à part, en toutes lettres.
+- « Modifier » une humeur depuis « Ma collection » ouvre bien l'éditeur.
+- `npm run verifier` contrôle le découpage de la mémoire et la taille des programmes, et essaie sans carte les règles d'accès.
+
 ## 0.7.1, 27 décembre 2026
 
 - « Monter ton Mokto » explique comment ajouter un deuxième écran : pièces, schéma, réglages et pannes courantes.
