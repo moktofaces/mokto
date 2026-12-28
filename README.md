@@ -39,7 +39,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 
 Une carte peut aussi piloter deux écrans, un œil sur chacun : branchement et réglage dans `docs/mode-eyes.md`. Essayé sur un ESP32-C3 SuperMini avec deux GC9A01.
 
-Projet en bêta : seul l'ESP32-C3 SuperMini a été essayé, avec un ou deux écrans GC9A01. Avec deux écrans, 20 à 57 images par seconde selon le visage (mesures dans `docs/mode-eyes.md`). Pour les autres cartes, le firmware compile mais reste à valider. Les cotes des coques aussi. La mise à jour par wifi et l'accès par code (0.8) sont nouveaux.
+Projet en bêta : seul l'ESP32-C3 SuperMini a été essayé, avec un ou deux écrans GC9A01. Avec deux écrans, 20 à 57 images par seconde selon le visage (mesures dans `docs/mode-eyes.md`). Pour les autres cartes, le firmware compile mais reste à valider. Les cotes des coques aussi. Nouveau dans la 0.8 : le QR code d'« Ajouter un appareil » a été essayé sur le C3 SuperMini ; la mise à jour par wifi et le code à six chiffres restent à valider sur une carte.
 
 ## Essayer sur son ordinateur
 
