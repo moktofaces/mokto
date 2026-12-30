@@ -13,6 +13,15 @@ Onglet « Yeux et bouche », pour chaque œil :
 
 Dans un visage, un œil en template a un champ en plus : `"modele": { "tpl": "Chat", "reglages": { ... } }`. Ses autres champs restent ceux de l'œil classique, que dessine une carte dont le programme est trop ancien.
 
+### Yeux selon l'humeur
+
+Un œil peut avoir en plus `"humeurs": { "content": { "tpl": "Amoureux", "reglages": {} }, "dodo": null }` : d'autres yeux pour ces humeurs, `null` pour l'œil classique. Les clés sont des codes d'humeur, officielles ou customs, 12 au plus, jamais `neutre` ni `auto`. `lireHumeurs` (`pont.js`) et `humeursOeil` (`serveur/index.js`) suivent la même règle.
+
+- Choix : le code de l'humeur, sinon celui de son officielle de secours (`base`), sinon les yeux de tous les jours (`Mokto.cleYeux`).
+- Le changement attend le milieu d'un clignement, lancé exprès (110 ms). Même règle dans `pont.js` et `moteur.h`.
+- Sur la carte : `Visage.jeux` donne la position d'une table, un nombre puis des `JeuC` (code de l'humeur, position des quatre yeux). Le site écrit une ligne par humeur du paquet qui a ses yeux, la règle de secours déjà appliquée. Deux yeux pareils partagent un bloc. Une carte d'avant la 0.9 ignore cette table.
+- Une humeur dont les yeux dépassent 256 arêtes garde ceux de tous les jours sur la carte.
+
 Comment c'est branché : `public/yeux/pont.js`, chargé après `moteur.js` et avant `app.js`.
 - Il étend `Mokto.verifier` pour garder `modele` (même règle que `modeleOeil` dans `serveur/index.js`, qui le garde aussi à l'enregistrement).
 - Il étend `Mokto.Acteur` : `charger` retire les yeux en template de la liste classique, `dessiner` les pose par-dessus l'image de l'Acteur (sauf sur les pixels `devant`). Partout où le site montre un visage (éditeur, aperçu, galerie, humeurs), les yeux en template apparaissent.
@@ -81,7 +90,7 @@ Tout est gardé dans le `localStorage` du navigateur, clés `proto-yeux:*` : `et
   - `Ecran.dessiner(M, yeux, fond, etat, base)` dessine un écran 240 × 240. `base` = `{ px, masque }` pour dessiner sur un visage : ses pixels, et son calque `devant` qui passe devant les yeux.
   - `Anim` gère l'humeur, les transitions, les saccades du regard et les clignements.
 - `public/yeux/modeles.js` :
-  - `MODELES`, les 5 templates : Réaliste (4 pupilles au choix, cils), Robot (rectangle ou rond), Mécanique, Pixel (rond ou carré), Chat ;
+  - `MODELES`, les 23 templates, chacun avec son `genre` (le classement de « Tous les yeux »). Humeurs : Étourdi, Amoureux, Émerveillé, K.O., En larmes, Furieux, Rieur, Fatigué, Émotif (sa pupille change avec l'humeur, par des `liens` sur `opacite`). Les autres : Réaliste, Manga, Robot, Mécanique, Viseur, Pixel, Chat, Dragon, Grenouille, Hibou, Insecte, Galaxie, Lanterne, Bouton. `npm run verifier` contrôle que chacun tient sur la carte ;
   - `CONSIGNE`, le texte pour une IA, qui sert aussi de **description complète du format**. Garder ce fichier et la consigne d'accord.
 - `public/yeux/dessin.js` : les yeux dessinés au crayon (voir plus haut).
 - `public/yeux/pont.js` : le branchement sur `moteur.js` et l'éditeur (voir plus haut).

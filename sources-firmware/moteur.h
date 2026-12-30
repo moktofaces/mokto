@@ -13,7 +13,7 @@ static const int N = 240;
 #pragma pack(push, 1)
 struct Oeil   { uint8_t x, y, rx, ry; int8_t cote; uint8_t ri, fente, lueur; uint32_t blanc, iris, paup, trt; };   // 24 octets, unites de 2 pixels
 struct Bouche { uint8_t x, y, w, style, actif, lueur, ep, haut; uint32_t trt, dedans, dent, langue; };             // 24 octets ; actif : 0 sans bouche, 1 oui, 50 a 200 oui et taille des dents en % ; ep, haut : epaisseur et hauteur en %, 0 = 100
-struct Visage { char nom[32]; uint32_t pal[32]; uint8_t nbYeux, grain, res0[2]; Oeil yeux[4]; Bouche bouche; uint32_t fond, devant, calques[4], cercle[2], res1; };  // 320 octets ; cercle : couleurs du cerclage, celle du personnage puis une autre, + 0x1000000 si elles sont donnees ; calques : position des yeux en calques (YeuxC), 0 = oeil classique ; grain : taille des pixels des yeux et de la bouche, 1, 2, 4 ou 8
+struct Visage { char nom[32]; uint32_t pal[32]; uint8_t nbYeux, grain, res0[2]; Oeil yeux[4]; Bouche bouche; uint32_t fond, devant, calques[4], cercle[2], jeux; };  // 320 octets ; cercle : couleurs du cerclage, celle du personnage puis une autre, + 0x1000000 si elles sont donnees ; calques : position des yeux en calques (YeuxC) ; jeux : position des yeux qui changent avec l'humeur (un nombre, puis des JeuC), 0 = aucun, 0 = oeil classique ; grain : taille des pixels des yeux et de la bouche, 1, 2, 4 ou 8
 struct Humeur {                              // une humeur est une fiche de reglages, officielle ou custom : 64 octets
   char code[16], nom[24];                    // code : "content" ou "k7x2p9" ; nom affiche
   uint8_t num, base, drapeaux, forme;        // num : 255 = custom ; base : officielle de secours ; forme de pupille : 0 ronde, 1 coeur
@@ -66,19 +66,25 @@ struct CalqueC {                             // 88 octets
   uint8_t forme, drapeaux; int8_t dans; uint8_t nbLiens; uint16_t n, h;      // n, h : nombre de points, ou cases en largeur et en hauteur
   float x, y, rot, op, suit, pas, halo, etx, ety, a, b, c, ext, demi, ep; uint32_t coul, cont, deg, liens, donnees;
 };
+struct JeuC { char code[16]; uint32_t calques[4]; };      // 32 octets : les yeux d'une humeur, ranges comme dans Visage ; 0 = classique
 struct LienC { uint8_t si, alors, res[2]; float fois, autour; };      // 12 octets : propriete += fois * (variable - autour)
 #pragma pack(pop)
-static_assert(sizeof(YeuxC) == 60 && sizeof(CalqueC) == 88 && sizeof(LienC) == 12, "format");
+static_assert(sizeof(YeuxC) == 60 && sizeof(CalqueC) == 88 && sizeof(LienC) == 12 && sizeof(JeuC) == 32, "format");
 enum { C_ROND, C_RECT, C_ANNEAU, C_POLY, C_PIXELS };
 enum { C_PAUPIERE = 1, C_MIROIR = 2, C_LUEUR = 4, C_CONTOUR = 8, C_DEGRADE = 16, C_RADIAL = 32, C_LARGE = 64 };
 static const int MAXC = 16, MAXARETES = 256;      // calques par oeil, aretes de polygone par visage
 
-static inline const YeuxC *yeuxC(const Visage &v, int i, const Visage &source) { const uint32_t o = v.calques[i]; const YeuxC *c = (const YeuxC *)((const uint8_t *)&source + o); return o && c->version == 1 ? c : nullptr; }
+static inline const JeuC *trouverJeu(const Visage &v, const char *code) {      // les yeux de cette humeur, ou rien : ceux de tous les jours. Le site a deja range chaque humeur du paquet sous son code.
+  if (!v.jeux) return nullptr; const uint8_t *p = (const uint8_t *)&v + v.jeux; const JeuC *j = (const JeuC *)(p + 4);
+  for (uint32_t n = *(const uint32_t *)p; n--; j++) if (!strncmp(j->code, code, 16)) return j;
+  return nullptr;
+}
+static inline const YeuxC *yeuxC(uint32_t o, const Visage &source) { const YeuxC *c = (const YeuxC *)((const uint8_t *)&source + o); return o && c->version == 1 ? c : nullptr; }
 // les blocs d'un visage sont-ils entiers ? reste : octets lisibles depuis le debut du visage
-static inline bool calquesValides(const Visage &v, uint32_t reste) {
+static inline bool jeuValide(const Visage &v, const uint32_t *calques, uint32_t reste) {
   uint32_t aretes = 0;
   for (int i = 0; i < 4; i++) {
-    const uint32_t o = v.calques[i]; if (!o) continue;
+    const uint32_t o = calques[i]; if (!o) continue;
     if (o & 3 || o < sizeof(Visage) || o > reste || reste - o < sizeof(YeuxC)) return false;
     const YeuxC &y = *(const YeuxC *)((const uint8_t *)&v + o); if (y.version != 1) continue;      // un format plus recent : l'oeil classique
     const uint32_t T = y.taille; if (T > reste - o || !y.nb || y.nb > MAXC || T < sizeof(YeuxC) + y.nb * sizeof(CalqueC) || y.base >= y.nb || y.dernier >= y.nb || !(y.brx >= 1 && y.bry >= 1)) return false;
@@ -93,6 +99,13 @@ static inline bool calquesValides(const Visage &v, uint32_t reste) {
     }
   }
   return aretes <= MAXARETES;
+}
+static inline bool calquesValides(const Visage &v, uint32_t reste) {
+  if (!jeuValide(v, v.calques, reste)) return false; if (!v.jeux) return true;
+  if (v.jeux & 3 || v.jeux < sizeof(Visage) || v.jeux > reste - 4) return false;
+  const uint8_t *p = (const uint8_t *)&v + v.jeux; const uint32_t n = *(const uint32_t *)p; const JeuC *j = (const JeuC *)(p + 4); if (n > 64 || reste - v.jeux - 4 < n * sizeof(JeuC)) return false;
+  for (uint32_t i = 0; i < n; i++) if (!jeuValide(v, j[i].calques, reste)) return false;
+  return true;
 }
 
 struct Couches {                             // calcule une fois par image ; alloue au premier visage qui en a besoin
@@ -122,14 +135,14 @@ struct Racine {                              // racine entiere (n < 2^31), en pa
 };
 
 // ---- deux ecrans, un oeil sur chacun : le visage agrandi autour d'un oeil. Meme calcul que vue dans moteur.js ----
-struct Vue { Visage v; const Visage *source; int pas; uint32_t fond; uint8_t X[N], Y[N]; };      // v : les yeux deplaces et agrandis ; X, Y : quel pixel du visage montre chaque pixel d'ecran
+struct Vue { Visage v; const Visage *source; int pas; uint32_t fond; uint8_t X[N], Y[N], de[4]; };      // v : les yeux deplaces et agrandis ; X, Y : quel pixel du visage montre chaque pixel d'ecran ; de : le numero de chaque oeil dans le visage
 static inline bool faireVue(Vue &u, const Visage &s, int cote, uint32_t fond = FOND_NOIR) {      // faux si le visage n'a pas d'yeux : il se montre en entier
   const int nb = s.nbYeux > 4 ? 4 : s.nbYeux; bool cc = false; for (int i = 0; i < nb; i++) if (s.yeux[i].cote == cote) cc = true;
   if (!nb) return false;
-  int x0 = 999, x1 = -999, y0 = 999, y1 = -999, n = 0; bool calques = false; u.v = s; u.source = &s; u.fond = fond; memset(u.v.calques, 0, sizeof u.v.calques);
+  int x0 = 999, x1 = -999, y0 = 999, y1 = -999, n = 0; bool calques = s.jeux != 0; u.v = s; u.source = &s; u.fond = fond; memset(u.v.calques, 0, sizeof u.v.calques);
   for (int i = 0; i < nb; i++) {
     const Oeil &e = s.yeux[i]; if (cc && e.cote != cote) continue; if (e.x - e.rx < x0) x0 = e.x - e.rx; if (e.x + e.rx > x1) x1 = e.x + e.rx; if (e.y - e.ry < y0) y0 = e.y - e.ry; if (e.y + e.ry > y1) y1 = e.y + e.ry;
-    u.v.yeux[n] = e; u.v.calques[n++] = s.calques[i]; if (s.calques[i]) calques = true;
+    u.v.yeux[n] = e; u.de[n++] = i; if (s.calques[i]) calques = true;
   }
   const int cx = x0 + x1, cy = y0 + y1, w = x1 - x0 > y1 - y0 ? x1 - x0 : y1 - y0; int pas = w * 65536 / (calques ? 76 : 84); if (pas < 16384) pas = 16384; if (pas > 65536) pas = 65536;
   auto d = [&](int k) { k = (k * 65536 + (pas >> 1)) / pas; return (uint8_t)(k > 255 ? 255 : k); };
@@ -149,6 +162,7 @@ struct Moteur {
   struct PB { int style, x, y0, y1, xa, xb, pas, n, r; int16_t haut[N], bas[N], dh[N], db[N], lg[N], oh[N], ob[N], lh[N], lb[N], lc[N]; int16_t hy[9], hh[9], hx[9]; uint32_t trt, dedans, dent, langue, rose; float fx; int fx16; bool tire; } b;
   int hp = 0, hc = 0;                        // humeurs de base, d'avant et du moment : couleur des lumieres pleines
   uint32_t cercle = 0;                       // cerclage de couleur au bord de l'ecran, + 0x1000000 ; 0 = plein ecran
+  const Visage *vu = nullptr; const JeuC *jeu = nullptr; const Humeur *jeuDe = nullptr;      // les yeux du moment, choisis par l'humeur ; vu : remis a zero si les visages changent de place
   const Vue *vue = nullptr; int zoom = 0;    // un seul oeil, agrandi
   mutable uint8_t vd[N]; mutable uint32_t vs[N]; mutable bool vdv = false; mutable int vy = -1, vx0 = 0, vx1 = 0;      // la derniere ligne du visage, depliee, agrandie et en couleurs : elle sert souvent deux ou trois fois de suite
   int nb = 0, nbC = 0; bool enCalques[4] = {}; bool aBouche = false; const Bouche *bFaite = nullptr; float bP[6]; uint8_t bD = 0;      // bouche deja calculee, et avec quels reglages
@@ -170,6 +184,7 @@ struct Moteur {
   void calculer(const Visage &v) {           // calculs faits une fois par image
     const Humeur &fi = fiche(); const int gr = v.grain == 2 || v.grain == 4 || v.grain == 8 ? v.grain : 1, zo = vue ? vue->pas : 0;
     if (g != gr || zoom != zo) { g = gr; zoom = zo; for (int i = 0; i < N; i++) cx[i] = (i - i % g) * 16 + g * 8; bord = zo ? 2228224 / zo : 34; if (bord > 56) bord = 56; if (bord < g * 8) bord = g * 8; trait = zo ? 2359296 / zo : 36; if (trait > 140) trait = 140; if (trait < g * 12) trait = g * 12; bFaite = nullptr; }
+    const Visage &src = vue ? *vue->source : v; if (vu != &src || (jeuDe != &fi && t - debut >= 110)) { vu = &src; jeuDe = &fi; jeu = trouverJeu(src, fi.code); }      // les yeux changent quand les paupieres sont fermees
     nb = v.nbYeux > 4 ? 4 : v.nbYeux; X0 = Y0 = N; X1 = Y1 = 0; nbZones = 0; nbC = 0;
     for (int i = 0; i < nb; i++) {
       if ((enCalques[i] = preparerCalques(v, i))) continue;
@@ -398,7 +413,7 @@ struct Moteur {
   static uint32_t fonce(uint32_t k, float l) { return l >= 1 ? k : mix(0, k, ent(l * 256)); }
 
   bool preparerCalques(const Visage &v, int j) {     // un oeil ; faux s'il est classique
-    const YeuxC *Y = yeuxC(v, j, vue ? *vue->source : v); if (!Y) return false; Couches *c = couches(); if (!c) return false;
+    const Visage &src = vue ? *vue->source : v; const YeuxC *Y = yeuxC((jeu ? jeu->calques : src.calques)[vue ? vue->de[j] : j], src); if (!Y) return false; Couches *c = couches(); if (!c) return false;
     if (!nbC) c->nbAr = 0;
     const Oeil &e = v.yeux[j]; const CalqueC *L = (const CalqueC *)(Y + 1); Couches::Yeux &o = c->o[j];
     const float s0 = e.rx * 2 / Y->brx, s1 = e.ry * 2 / Y->bry, s = s0 < s1 ? s0 : s1, cote = e.cote, mir = cote > 0 ? -1 : 1, cx = e.x * 2, cy = e.y * 2, T = (t % 3600000) * .001f;
@@ -724,7 +739,7 @@ struct Moteur {
   static void bouge(const Humeur &, float *c) { c[10] = c[11] = c[12] = 0; }      // seules les etapes font bouger la bouche
   static void bouge(const Etape &e, float *c) { c[10] = e.bx * .01f; c[11] = e.coin * .01f; c[12] = e.tire * .01f; }
   template <class F> static void cible(const F &f, float *c) { c[0] = f.haut * .01f; c[1] = f.bas * .01f; c[2] = f.incl * .01f; c[3] = f.sourire * .1f; c[4] = f.ouvert * .1f; c[5] = f.large * .01f; c[6] = f.pupille * .01f; c[7] = f.oeil * .01f; c[8] = f.rx * .01f; c[9] = f.ry * .01f; bouge(f, c); }
-  void figer(int h) { humeur = h; float c[13]; cible(fiche(), c); memcpy(p, c, sizeof p); memcpy(mv, c + 10, sizeof mv); gx = c[8]; gy = c[9]; clin = 0; jouee = nullptr; hp = hc = teinte(); }      // pose fixe, sans animation
+  void figer(int h) { humeur = h; float c[13]; cible(fiche(), c); memcpy(p, c, sizeof p); memcpy(mv, c + 10, sizeof mv); gx = c[8]; gy = c[9]; clin = 0; jouee = nullptr; vu = nullptr; hp = hc = teinte(); }      // pose fixe, sans animation
   bool anime(const Humeur &f) const { return f.nbEtapes > 1 && etapes && f.etape + f.nbEtapes <= nbEtapes; }
   void jouer(const Humeur &f, uint32_t ms, float *c) const {      // la pose d'une humeur animee, ms apres son debut : meme calcul que dans moteur.js
     static const float MINI[13] = { 0, 0, -1, -10, 0, .2f, .15f, -1, -1, -1, -1, -1, 0 }, MAXI[13] = { 1, .6f, 1, 10, 20, 1.5f, .9f, 1, 1, 1, 1, 1, 1 };
@@ -738,7 +753,7 @@ struct Moteur {
   }
 
   void animer(uint32_t ms) {
-    const Humeur &f = fiche(); if (&f != jouee) { jouee = &f; debut = ms; hp = hc; hc = teinte(); }
+    const Humeur &f = fiche(); if (&f != jouee) { jouee = &f; debut = ms; hp = hc; hc = teinte(); if (vu && trouverJeu(*vu, f.code) != jeu) finClin = ms + 220; }      // d'autres yeux : un clignement cache le changement
     float c[13]; const bool an = anime(f); if (an) jouer(f, ms - debut, c); else cible(f, c);
     float dt = (ms - t) * .001f; if (dt > .1f) dt = .1f;
     t = ms;

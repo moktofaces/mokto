@@ -182,6 +182,7 @@ int etatEnvoi() {                            // 0 : pas de code, 1 : pret, 2 : i
   return moitie == 0 && (!pack->taille || pack->taille > moitieTaille) ? 2 : 1;
 }
 bool chargerPack(int m) {
+  moteur.vu = nullptr; moteur.jeu = nullptr;
   pack = (const Pack *)(baseVisages + (m ? moitieTaille : 0));
   taillePack = m ? moitieTaille : partVisages->size;
   if (memcmp(pack->magie, "MKT2", 4) || !pack->nb || pack->nb > 24) return false;

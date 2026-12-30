@@ -45,7 +45,7 @@
     const q = champs(r.coque ?? {}, ['forme', 'couleur', 'accent', 'lien'], 'coque', notes), lc = COQUES();
     const coque = { type: q.forme === undefined ? 0 : lc.indexOf(parmi(q.forme, lc, 'coque.forme')), couleur: q.couleur === undefined ? peau : couleur(q.couleur, 'coque.couleur'), accent: q.accent === undefined ? '#ee4438' : couleur(q.accent, 'coque.accent'), modele: typeof q.lien === 'string' ? q.lien : '' };
     // yeux
-    const Y = champs(r.yeux ?? {}, ['modele', 'reglages', 'dessin', 'nombre', 'y', 'ecart', 'rx', 'ry', 'centre', 'iris', 'blanc', 'contour', 'paupiere', 'fente', 'lueur'], 'yeux', notes), d = DEFAUT.yeux;
+    const Y = champs(r.yeux ?? {}, ['modele', 'reglages', 'dessin', 'nombre', 'y', 'ecart', 'rx', 'ry', 'centre', 'iris', 'blanc', 'contour', 'paupiere', 'fente', 'lueur', 'humeurs'], 'yeux', notes), d = DEFAUT.yeux;
     const lt = templates().map(t => t.nom), mod = Y.modele === undefined ? CLASSIQUE : parmi(Y.modele, [CLASSIQUE, ...lt, DESSINE], 'yeux.modele');
     const nb = Y.nombre === undefined ? 2 : parmi(Y.nombre, [1, 2], 'yeux.nombre');
     const oeil = { y: Y.y === undefined ? d.y : nombre(Y.y, 10, 110, 'yeux.y'), rx: Y.rx === undefined ? d.rx : nombre(Y.rx, 3, 36, 'yeux.rx'), ry: Y.ry === undefined ? (Y.rx ?? d.rx) + 1 : nombre(Y.ry, 3, 36, 'yeux.ry'),
@@ -59,8 +59,18 @@
     } else if (mod !== CLASSIQUE) modele = { tpl: mod, reglages: reglages(templates().find(t => t.nom === mod), Y.reglages ?? {}, 'yeux.reglages', notes) };
     else if (Y.reglages !== undefined) notes.push('yeux.reglages sert aux yeux en template : ignoré avec "Classique".');
     if (Y.dessin !== undefined && mod !== DESSINE) notes.push('yeux.dessin sert seulement avec yeux.modele "' + DESSINE + '" : ignoré.');
+    let humeurs = null;                                // d'autres yeux pour certaines humeurs
+    if (Y.humeurs !== undefined) {
+      if (!Y.humeurs || typeof Y.humeurs !== 'object' || Array.isArray(Y.humeurs)) faute('yeux.humeurs', 'un objet { "content": { "modele": ... } }');
+      const l = {}; for (const [k, h] of Object.entries(Y.humeurs)) {
+        const ou = 'yeux.humeurs.' + k, H = champs(h, ['modele', 'reglages', 'dessin'], ou, notes), m = parmi(H.modele, [CLASSIQUE, ...lt, DESSINE], ou + '.modele');
+        if (!/^[a-z][a-z0-9]{2,14}$/.test(k) || k === 'neutre' || k === 'auto') { notes.push(ou + ' : pas le code d\'une humeur, ignoré.'); continue; }
+        l[k] = m === CLASSIQUE ? null : m === DESSINE ? F.lireModele({ tpl: DESSINE, reglages: {}, dessin: H.dessin }) ?? faute(ou + '.dessin', 'dessin illisible') : { tpl: m, reglages: reglages(templates().find(t => t.nom === m), H.reglages ?? {}, ou + '.reglages', notes) };
+      }
+      humeurs = F.lireHumeurs(l) ?? null;
+    }
     const ecart = Y.ecart === undefined ? d.ecart : nombre(Y.ecart, 0, 100, 'yeux.ecart');
-    const yeux = (nb === 1 ? [{ x: 60, cote: 0 }] : [{ x: 60 - ecart / 2, cote: -1 }, { x: 60 + ecart / 2, cote: 1 }]).map(p => ({ ...oeil, x: Math.round(p.x), cote: p.cote, ...(modele ? { modele: structuredClone(modele) } : {}) }));
+    const yeux = (nb === 1 ? [{ x: 60, cote: 0 }] : [{ x: 60 - ecart / 2, cote: -1 }, { x: 60 + ecart / 2, cote: 1 }]).map(p => ({ ...oeil, x: Math.round(p.x), cote: p.cote, ...(modele ? { modele: structuredClone(modele) } : {}), ...(humeurs ? { humeurs: structuredClone(humeurs) } : {}) }));
     // bouche
     let bouche = null;
     if (r.bouche !== null) {
@@ -83,7 +93,8 @@
     if (o) {
       const deux = v.yeux.length >= 2;
       r.yeux = { modele: m ? m.tpl : CLASSIQUE, ...(m && m.tpl !== DESSINE ? { reglages: m.reglages } : {}), ...(m?.tpl === DESSINE ? { dessin: m.dessin } : {}), nombre: deux ? 2 : 1, y: o.y, ...(deux ? { ecart: Math.abs(v.yeux[1].x - o.x) } : {}),
-        rx: o.rx, ry: o.ry, centre: o.ri, iris: o.iris, blanc: o.blanc, contour: o.trt, ...(o.paup !== peau ? { paupiere: o.paup } : {}), fente: !!o.fente, lueur: o.lueur === 2 ? 'pleine' : !!o.lueur };
+        rx: o.rx, ry: o.ry, centre: o.ri, iris: o.iris, blanc: o.blanc, contour: o.trt, ...(o.paup !== peau ? { paupiere: o.paup } : {}), fente: !!o.fente, lueur: o.lueur === 2 ? 'pleine' : !!o.lueur,
+        ...(o.humeurs ? { humeurs: Object.fromEntries(Object.entries(o.humeurs).map(([k, m]) => [k, m ? { modele: m.tpl, ...(m.dessin ? { dessin: m.dessin } : { reglages: m.reglages }) } : { modele: CLASSIQUE }])) } : {}) };
     }
     const b = v.bouche; r.bouche = b ? { style: BOUCHES[b.style] ?? BOUCHES[1], y: b.y, largeur: b.w, contour: b.trt, interieur: b.dedans, dents: b.dent, langue: b.langue, lueur: !!b.lueur, ...(b.ep ? { epaisseur: b.ep } : {}), ...(b.haut ? { hauteur: b.haut } : {}), ...(b.dents ? { tailleDents: b.dents } : {}) } : null;
     return r;
@@ -114,6 +125,7 @@ Format (tous les champs sont facultatifs, sauf ceux de l'exemple qui t'intéress
     "centre": 1 à 30,                     rayon de l'iris (yeux "${CLASSIQUE}")
     "iris", "blanc", "contour", "paupiere": "#rrggbb",
     "fente": true/false, "lueur": true/false/"pleine" (pleine : lampe de la couleur "blanc", sans iris ni paupière, qui change de couleur selon l'humeur)
+    "humeurs": { "content": { "modele": ..., "reglages": { ... } }, ... }   facultatif : d'autres yeux pour certaines humeurs, parmi ${F.HUMEURS.slice(1).map(h => '"' + h.code + '"').join(', ')}
   },
   "bouche": null, ou { "style": ${BOUCHES.map(b => '"' + b + '"').join(', ')}, "y": 10 à 115, "largeur": 4 à 45,
              "contour", "interieur", "dents", "langue": "#rrggbb", "lueur": true/false,

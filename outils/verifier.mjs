@@ -46,5 +46,16 @@ const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serv
 for (const f of js) voir(!spawnSync(process.execPath, ['--check', f]).status, 'erreur de syntaxe dans ' + f);
 JSON.parse(texte('public/galerie/base.json'));
 
+// Chaque template d'yeux doit se dessiner avec tous ses réglages extrêmes, et tenir sur la carte : 16 calques par œil, 256 arêtes pour deux yeux.
+const { MODELES, Calques, CarteYeux } = new Function(['calques', 'carte', 'modeles'].map(f => texte(`public/yeux/${f}.js`)).join('\n') + '\nreturn { MODELES, Calques, CarteYeux };')();
+voir(new Set(MODELES.map(t => t.nom)).size === MODELES.length, 'modeles.js : deux templates ont le même nom');
+for (const t of MODELES) {
+  const choix = t.params.filter(p => p.type === 'choix').reduce((l, p) => l.flatMap(r => p.options.map(o => ({ ...r, [p.id]: o }))), [{}]);
+  for (const c of choix) for (const bout of [null, 'min', 'max']) {
+    const r = { ...c }; if (bout) for (const p of t.params) if (p.type === 'nombre') r[p.id] = p[bout]; else if (p.type === 'oui') r[p.id] = bout === 'max';
+    try { const M = Calques.preparer(Calques.resoudre(t, r, '#808080').modele); voir(CarteYeux.aretes(M) * 2 <= CarteYeux.MAXARETES, `yeux « ${t.nom} » : trop d'arêtes pour la carte, avec ${JSON.stringify(r)}`); } catch (e) { soucis.push(`yeux « ${t.nom} », avec ${JSON.stringify(r)} : ${e.message}`); }
+  }
+}
+
 if (soucis.length) { console.error('À corriger avant de publier :\n- ' + soucis.join('\n- ')); process.exit(1); }
 console.log(`Mokto ${version} : tout est cohérent (${js.length} scripts, 4 firmwares).\nProgrammes : ${marges.join(' ; ')}.` + (sansCarte.carte ? '' : '\nPas de compilateur C++ ici : les contrôles de la carte (controles.h) ne sont pas essayés.'));
