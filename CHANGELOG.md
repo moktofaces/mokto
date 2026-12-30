@@ -3,9 +3,10 @@
 ## 0.9.0, 30 décembre 2026
 
 - **D'autres yeux selon l'humeur** : dans l'éditeur, « D'autres yeux selon l'humeur » donne à un visage des yeux différents quand il est content, fâché, surpris, endormi, ou dans une humeur que tu as créée. « Yeux expressifs partout » les choisit en un clic. Le changement se fait pendant un clignement.
-- **Pour les voir sur la carte, mets à jour son programme** (« Vérifier ma carte » puis « Mettre à jour », par le wifi). Une carte en 0.8 garde les yeux de tous les jours. Les nouveaux modèles d'yeux, eux, marchent dès la 0.6.
+- **Pour les voir sur la carte, comme les nouvelles bouches, mets à jour son programme** (« Vérifier ma carte » puis « Mettre à jour », par le wifi). Une carte en 0.8 garde les yeux de tous les jours. Les nouveaux modèles d'yeux, eux, marchent dès la 0.6.
 - 18 nouveaux modèles d'yeux. Humeurs : Étourdi (spirales et étoiles), Amoureux, Émerveillé, K.O., En larmes, Furieux, Rieur, Fatigué et Émotif, dont la pupille devient un cœur, une flamme ou une spirale selon l'humeur. Les autres : Manga, Dragon, Grenouille, Hibou, Insecte, Viseur, Galaxie, Lanterne et Bouton.
-- 13 points de départ de plus pour créer une humeur : Étourdi, Amoureux, Triste, En pleurs, Furieux, Paniqué, Émerveillé, Méfiant, Coquin, Fatigué, Gêné, Blasé et Mort de rire.
+- 9 nouvelles bouches : Cœur, Lèvres, Cousue, Dents serrées, Lapin, Vague, Requin, Grand rire et En coin. Une carte pas encore à jour les montre en « Petite ronde ».
+- 27 points de départ de plus pour créer une humeur : Étourdi, Amoureux, Triste, En pleurs, Furieux, Paniqué, Émerveillé, Méfiant, Coquin, Fatigué, Gêné, Blasé, Mort de rire, Fier, Excité, Boudeur, Curieux, Rêveur, Malade, Choqué, Taquin, Concentré, Dégoûté, Zen, Affamé, Frigorifié et Bisou.
 - « Tous les yeux » a deux genres de plus : Humeurs et Fantastiques. L'éditeur montre d'abord les modèles les plus courants.
 
 ## 0.8.3, 30 décembre 2026

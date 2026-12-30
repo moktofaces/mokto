@@ -204,7 +204,7 @@ struct Moteur {
     }
     const Bouche &m = v.bouche; aBouche = m.actif; if (!aBouche) return;
     const float E = (m.ep ? m.ep : 100) / 100.0f, HT = (m.haut ? m.haut : 100) / 100.0f, D = (m.actif > 1 ? m.actif : 100) / 100.0f;      // reglages de forme
-    b.style = m.style; b.fx = m.x * 2 + mv[0] * m.w; b.x = ent(b.fx); b.fx16 = ent(b.fx * 16); const int db1 = mv[0] != 0; b.tire = false; b.rose = m.langue != m.dedans ? m.langue : 0xFF7088; b.trt = m.style == 4 || m.style == 5 || m.style == 10 ? lueur(m.trt, m.lueur) : m.trt; b.dedans = lueur(m.dedans, m.lueur); b.dent = m.dent; b.langue = m.langue;
+    b.style = m.style; b.fx = m.x * 2 + mv[0] * m.w; b.x = ent(b.fx); b.fx16 = ent(b.fx * 16); const int db1 = mv[0] != 0; b.tire = false; b.rose = m.langue != m.dedans ? m.langue : 0xFF7088; b.trt = m.style == 4 || m.style == 5 || m.style == 10 || m.style == 17 ? lueur(m.trt, m.lueur) : m.trt; b.dedans = lueur(m.dedans, m.lueur); b.dent = m.dent; b.langue = m.langue;
     float op = p[4] * 2 * HT, cour = p[3] * 2 * HT, Y = m.y * 2;
     if (m.style == 4 || m.style == 5) {                      // 4 = charbons, 5 = barres LED
       bFaite = nullptr;
@@ -224,12 +224,13 @@ struct Moteur {
     float rond = op > 8 ? 1 - fabsf(p[3]) / 4 : 0; if (rond < 0) rond = 0;
     int lo = N * 16, hi = 0;
     if (m.style > 5 && m.style != 9) {       // les formes a part, meme calcul dans moteur.js
+      const bool abso = m.style < 14 || m.style == 16;       // dh et db : des hauteurs sur l'ecran, ou des tailles de dents
       for (int x = 0; x < N; x++) {
-        b.oh[x] = 1; b.ob[x] = 0; b.dh[x] = 32; b.db[x] = -32; b.lg[x] = 0; b.haut[x] = b.bas[x] = 0; if (!forme(m.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen)) continue;
+        b.oh[x] = 1; b.ob[x] = 0; b.dh[x] = 32; b.db[x] = -32; b.lg[x] = 0; b.haut[x] = b.bas[x] = 0; if (!(m.style > 11 ? forme2(m.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen) : forme(m.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen))) continue;
         if (b.tire) { const int l = tirer(m.style, x, w, ep, op, HT, Y + cour * .25f, pen); if (l > hi) hi = l; }
         if (x < b.xa) b.xa = x; b.xb = x + 1;
         if (b.oh[x] < b.ob[x]) { if (b.oh[x] < lo) lo = b.oh[x]; if (b.ob[x] > hi) hi = b.ob[x]; }
-        if (b.dh[x] < b.db[x]) { if (b.dh[x] < lo) lo = b.dh[x]; if (b.db[x] > hi) hi = b.db[x]; }
+        if (abso && b.dh[x] < b.db[x]) { if (b.dh[x] < lo) lo = b.dh[x]; if (b.db[x] > hi) hi = b.db[x]; }
       }
       b.y0 = (lo / 16 - 2) & -g; b.y1 = (hi / 16 + 1 + g) & -g; zone(b.x - ent(w) - 6 - ex, b.y0, b.x + ent(w) + 6 + ex, b.y1); return;
     }
@@ -252,7 +253,7 @@ struct Moteur {
   }
   // une colonne de la langue tiree : lh son haut, lb son bas, lc le bas de son contour ; toujours sortie pour le style 9, ailleurs c'est l'humeur qui la sort
   int tirer(int st, int x, float w, float ep, float op, float HT, float Y, float pen) {
-    const float tire = mv[2], a = abs(cx[x] - b.fx16), tw = w * (st == 8 || st >= 11 ? .3f : .4f), r = st == 9 || tire > .25f ? 1 : tire * 4, tl = tw * (.7f + (op < 20 ? op : 20) * .02f) * HT * 1.1f * (st == 9 ? 1 + .6f * tire : 1.3f * tire), v = a / ent(tw * 16), z = a / ent((tw + ep * r) * 16); const int h = b.haut[x], s = b.bas[x], j = st == 6 || st == 10 ? ent((Y + pen * limite((cx[x] / 16.0f - b.fx) / w)) * 16) : s;      // j : d'ou pend la langue ; une ligne droite sous les levres en vagues
+    const float tire = mv[2], a = abs(cx[x] - b.fx16), tw = w * (st == 8 || st == 11 || st == 12 ? .3f : .4f), r = st == 9 || tire > .25f ? 1 : tire * 4, tl = tw * (.7f + (op < 20 ? op : 20) * .02f) * HT * 1.1f * (st == 9 ? 1 + .6f * tire : 1.3f * tire), v = a / ent(tw * 16), z = a / ent((tw + ep * r) * 16); const int h = b.haut[x], s = b.bas[x], j = st == 6 || st == 10 || st == 14 || st == 15 || st == 17 ? ent((Y + pen * limite((cx[x] / 16.0f - b.fx) / w)) * 16) : s;      // j : d'ou pend la langue ; une ligne droite sous les levres en vagues
     b.lh[x] = s - ent((s - h) * .5f * r); b.lb[x] = b.lc[x] = -32;
     if (v < 1) { const int l = j + ent(tl * 16 * sqrtf(1 - v * v)); b.lb[x] = l > s ? l : s; }
     if (z < 1) { const int l = j + ent((tl + ep * r) * 16 * sqrtf(1 - z * z)); b.lc[x] = l > s ? l : s; }
@@ -285,6 +286,52 @@ struct Moteur {
     }
     b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16);
     if (st == 7) { b.oh[x] = (b.haut[x] < b.dh[x] ? b.haut[x] : b.dh[x]) - ent(e * 16); b.ob[x] = (b.bas[x] > b.db[x] ? b.bas[x] : b.db[x]) + ent(e * 16); } else { b.oh[x] = ent((H - e) * 16); b.ob[x] = ent((B + e) * 16); }
+    return true;
+  }
+  // les bouches 12 a 20 : 12 coeur, 13 levres, 14 cousue, 15 dents serrees, 16 lapin, 17 vague, 18 requin, 19 grand rire, 20 en coin
+  static int imin(int a, int b) { return a < b ? a : b; }
+  static int imax(int a, int b) { return a > b ? a : b; }
+  bool forme2(int st, int x, float w, float ep, float op, float cour, float Y, float HT, float D, bool lang, float pen) {
+    const float d = cx[x] / 16.0f - b.fx, a = fabsf(d), w1 = w + ep, c = fminf(a, w), u = c / w, q = u * u, t = limite(d / w); Y += pen * t;
+    float H = Y, B = Y, eh = 0, eb = 0, lg = 0, pente = 0; if (a > w1) return false;
+    const float bout = a > w + .001f ? sqrtf(ep * ep - (a - w) * (a - w)) : (float)0, s = cour * (.5f - q), rd = sqrtf(fmaxf((float)0, 1 - q)), z1 = a / w1, rd1 = sqrtf(fmaxf((float)0, 1 - z1 * z1));
+    if (st == 12) {                          // coeur
+      const float RW = fmaxf(6.0f, w * .5f), rh = fmaxf(5.0f, w * .42f * HT + op * .35f), r1 = RW + ep; if (a > r1) return false;
+      const float k = fminf(a, RW) / RW, k1 = a / r1, v = 2 * k - 1, v1 = 2 * k1 - 1, y = Y - rh * .15f + cour * .2f * (.5f - k * k);      // le contour est le meme coeur, plus grand
+      H = y - rh * .55f * sqrtf(1 - v * v); B = y + rh * (1 - k) * (1 + .55f * k);
+      eh = fmaxf(ep * (1 - k), H - y + (rh * .55f + ep) * sqrtf(fmaxf(0.0f, 1 - v1 * v1))); eb = fmaxf(0.0f, y + (rh + ep * 1.5f) * (1 - k1) * (1 + .55f * k1) - B);
+      if (lang && k < .6f) lg = rh * .45f * sqrtf(1 - k * k / .36f);
+    } else if (st == 13) {                   // levres (dh, db), fendues comme le bec
+      const float k = fminf((float)1, u * 3.5f), arc = .7f + .3f * k * k * (3 - 2 * k); H = Y + cour * .5f * (.5f - q); B = H + op * .7f * (1 - q);
+      b.dh[x] = ent((H - w * .27f * HT * (1 - q) * arc) * 16); b.db[x] = ent((B + w * .34f * HT * (1 - q)) * 16); pente = .6f * HT * u;
+      eh = eb = bout > 0 ? bout : ep * sqrtf(1 + pente * pente);
+    } else if (st == 14) {                   // cousue : une ligne et des points de couture
+      const float per = fmaxf((float)9, 20 * D), z = fmodf(d + per * 60.5f, per) - per * .5f, l = Y + s, o = op * .35f * (1 - q), e1 = fmaxf(ep * .7037f, g * .5337f); pente = fabsf(cour * 2 * u / w); eh = eb = bout > 0 ? bout : ep * sqrtf(1 + pente * pente);
+      if (fabsf(z) <= e1 && a < w) { H = B = l; eh = eb = o + ep * .5f + 7 * HT * (.6f + .4f * sqrtf(1 - z * z / (e1 * e1 + .001f))); } else { H = l - o; B = l + o; }
+    } else if (st == 15) {                   // dents serrees : un rectangle arrondi, dents du haut et du bas
+      const float q4 = q * q * q * q, z2 = z1 * z1, z4 = z2 * z2 * z2 * z2, h0 = 8 * HT, rh = h0 + op * .3f, k = sqrtf(fmaxf((float)0, 1 - q4)), i = a < w ? rh * k : (float)0, o = (rh + ep) * sqrtf(fmaxf((float)0, 1 - z4)), l = Y + s * .7f, per = fmaxf((float)8, 14 * D), z = fmodf(d + per * 60.5f, per) - per * .5f;
+      if (fabsf(z) <= fmaxf(1.0337f, g * .5337f)) { H = B = l; eh = eb = o; } else { H = l - i; B = l + i; eh = eb = o - i; }
+      b.dh[x] = b.db[x] = ent(fmaxf((float)0, h0 * k - 1) * 16);
+    } else if (st == 16) {                   // lapin : deux grandes dents (dh, db) sous la levre
+      const float l = Y + s, tw = fmaxf((float)5, w * .26f * D), th = fmaxf((float)6, w * .34f * HT); pente = fabsf(cour * 2 * u / w); H = l - op * .15f * (1 - q); B = l + op * .65f * (1 - q); eh = eb = bout > 0 ? bout : ep * sqrtf(1 + pente * pente);
+      if (lang && u < .62f) lg = op * .35f * sqrtf(1 - q / .3844f);
+      if (a < tw + ep) { const float v = fminf((float)1, a / tw), y = H + eh * .6f, f = y + th * (1 - .22f * v * v * v * v), k = a > tw ? sqrtf(fmaxf((float)0, ep * ep - (a - tw) * (a - tw))) - th * .12f * (a - tw) / ep : ep; eb = fmaxf(eb, f + k - B); if (a < tw && a > (g > 2 ? 0 : g * .7f)) { b.dh[x] = ent(y * 16); b.db[x] = ent(f * 16); } }
+    } else if (st == 17) {                   // vague
+      const float n = 6.2832f / (44 * D), l = Y + s * .6f + 6 * HT * sinf(d * n), o = op * .35f * (1 - q); H = l - o; B = l + o; pente = 6 * HT * n * fabsf(cosf(d * n)); eh = eb = bout > 0 ? bout : ep * sqrtf(1 + pente * pente);
+    } else if (st == 18) {                   // requin : des dents pointues qui s'emboitent
+      const float rh = 8 * HT + op * .4f, i = rh * rd, l = Y + s * .8f, per = fmaxf((float)8, 17 * D), z = fmodf(d + per * 60, per) / per, k = z < .5f ? 2 * z : 2 - 2 * z, m = fminf(i * 1.5f, 13 * D); H = l - i; B = l + i; eh = eb = (rh + ep) * rd1 - i;
+      b.dh[x] = ent(m * k * 16); b.db[x] = ent(m * (1 - k) * 16);
+    } else if (st == 19) {                   // grand rire : plat en haut ; plat en bas quand il est triste ou fache
+      const float rh = w * .24f * HT + op * .55f, f = fmaxf((float)0, fminf((float)1, (cour + 6) / 12)), i = rh * rd, y = Y - (2 * f - 1) * rh * .4f, plat = bout > 0 ? bout : a > w ? (float)0 : ep, e = fmaxf(plat, (rh + ep) * rd1 - i);
+      H = y - i * (1 - f); B = y + i * f; eh = plat + (e - plat) * (1 - f); eb = plat + (e - plat) * f; b.dh[x] = ent(rh * .3f * D * 16);
+      if (lang && u < .62f) lg = rh * .42f * sqrtf(1 - q / .3844f);
+    } else {                                 // en coin : un seul cote remonte, avec sa fossette
+      const float k = (t + 1) * .5f, l = Y + s * .5f + w * HT * (.1f - .3f * k * k), o = op * .55f * (1 - q), v = (d - w) / ep; H = l - o * .3f; B = l + o; pente = .3f * HT * k + fabsf(cour * u / w);
+      eh = eb = bout > 0 ? bout : ep * sqrtf(1 + pente * pente); if (fabsf(v) < 1) { const float f = 6 * HT * sqrtf(1 - v * v); eh += f; eb += f; }
+      if (lang && u < .62f) lg = o * .5f * sqrtf(1 - q / .3844f);
+    }
+    b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16); b.oh[x] = ent((H - eh) * 16); b.ob[x] = ent((B + eb) * 16);
+    if (st == 13) { b.oh[x] = imin(b.haut[x], b.dh[x]) - ent(eh * 16); b.ob[x] = imax(b.bas[x], b.db[x]) + ent(eb * 16); }
     return true;
   }
   void zone(int x0, int y0, int x1, int y1) { x0 &= -g; y0 &= -g; x1 = (x1 + g - 1) & -g; y1 = (y1 + g - 1) & -g; if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > N) x1 = N; if (y1 > N) y1 = N; if (x0 < X0) X0 = x0; if (y0 < Y0) Y0 = y0; if (x1 > X1) X1 = x1; if (y1 > Y1) Y1 = y1;
@@ -383,18 +430,18 @@ struct Moteur {
         int dx = X - b.hx[i], dy = abs(Y - b.hy[i]) - b.hh[i]; if (b.style == 5 && dy < 0) dy = 0;
         s[x - x0] = mel(k, b.trt, disque(b.r * b.r - dx * dx - dy * dy, 2 * b.r)); continue;
       }
-      int poil = 0; if (b.style == 8) { const int u = couv(Y - b.dh[x]), v = couv(b.db[x] - Y); poil = u < v ? u : v; }
+      int poil = 0; if (b.style == 8 || b.style == 16) { const int u = couv(Y - b.dh[x]), v = couv(b.db[x] - Y); poil = u < v ? u : v; }
       if (b.ob[x] < b.oh[x] || poil == 256) { if (poil) s[x - x0] = mel(k, b.dent, poil); continue; }
       const int h = b.haut[x], g = b.bas[x], dd = couv(Y - h), ds = couv(g - Y), in = g - h < 24 ? 0 : dd < ds ? dd : ds;
       if (in < 256) { int a = couv(Y - b.oh[x]), c = couv(b.ob[x] - Y); k = mel(k, b.trt, a < c ? a : c); }
-      if (b.style == 7) {
+      if (b.style == 7 || b.style == 13) {
         int u = couv(Y - b.dh[x]), v = couv(b.db[x] - Y); k = mel(k, b.dent, u < v ? u : v); u = couv(Y - h + 24); v = couv(g + 24 - Y); k = mel(k, b.trt, u < v ? u : v);
       }
       if (in) {
         uint32_t q = mel(b.dedans, 0x100810, 96 - (Y - h));
         if (b.lg[x]) q = mel(q, b.langue, couv(Y - (g - b.lg[x])));
-        if (b.dh[x] && b.style < 4) q = mel(q, b.dent, couv(h + b.dh[x] - Y));
-        if (b.db[x] && b.style == 3) q = mel(q, b.dent, couv(Y - (g - b.db[x])));
+        if (b.dh[x] && (b.style < 4 || b.style == 15 || b.style == 18 || b.style == 19)) q = mel(q, b.dent, couv(h + b.dh[x] - Y));
+        if (b.db[x] && (b.style == 3 || b.style == 15 || b.style == 18)) q = mel(q, b.dent, couv(Y - (g - b.db[x])));
         k = mel(k, q, in);
       }
       if (b.style == 2 && b.db[x]) { int u = couv(Y - (g - b.db[x])); k = mel(k, b.dent, u < ds ? u : ds); }
