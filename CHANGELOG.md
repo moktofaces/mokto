@@ -1,5 +1,11 @@
 # Ce qui change
 
+## 0.8.3, 30 décembre 2026
+
+- Dans l'éditeur, choisir une bouche la montre ouverte. Avant, l'aperçu gardait la bouche fermée, et « Simple », « Dents » et « Citrouille » donnaient le même trait.
+- Les humeurs sous l'aperçu (Content, Fâché, Surpris, Dodo) et le bouton qui les fait défiler changent bien le grand visage. Avant, ils n'agissaient que dans l'onglet « Coque ».
+- Le programme de la carte ne change pas, à part son numéro.
+
 ## 0.8.2, 28 décembre 2026
 
 - L'administrateur et les modérateurs peuvent publier un visage, des yeux ou une humeur sans attendre les votes, avec un motif obligatoire. L'auteur voit ce motif dans « Ma collection », et l'administrateur retrouve ces publications, avec qui les a faites, dans la page Compte. Un modérateur ne peut pas publier ses propres créations.
