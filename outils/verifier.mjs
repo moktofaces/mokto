@@ -60,7 +60,7 @@ const sansCarte = essais(); soucis.push(...sansCarte.soucis);
   voir(A.length === K.length && A.every(f => texte('public/coques/personnages.js').includes(`\n  ${f}: () =>`)), 'FORMES (editeur.js) : il faut une forme de personnages.js par coque, dans l\'ordre de moteur.js');
 }
 
-const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
+const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'public/lecteur', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
 for (const f of js) voir(!spawnSync(process.execPath, ['--check', f]).status, 'erreur de syntaxe dans ' + f);
 JSON.parse(texte('public/galerie/base.json'));
 
@@ -74,6 +74,13 @@ for (const t of MODELES) {
     try { const M = Calques.preparer(Calques.resoudre(t, r, '#808080').modele); voir(CarteYeux.aretes(M) * 2 <= CarteYeux.MAXARETES, `yeux « ${t.nom} » : trop d'arêtes pour la carte, avec ${JSON.stringify(r)}`); } catch (e) { soucis.push(`yeux « ${t.nom} », avec ${JSON.stringify(r)} : ${e.message}`); }
   }
 }
+
+// le lecteur : le fichier genere marche sans page autour de lui, et la page hors ligne a tout ce qu'il lui faut
+try {
+  let vu = null; const g = { HTMLElement: class {}, customElements: { get: () => null, define: (n, c) => { vu = [n, c]; } } }; new Function('globalThis', ...Object.keys(g), texte('public/lecteur/mokto-lecteur.js'))(g, ...Object.values(g));
+  voir(vu?.[0] === 'mokto-visage' && g.MoktoLecteur?.ETATS.includes('ecoute'), 'lecteur : <mokto-visage> n\'est pas défini'); voir(g.MoktoLecteur?.formes('Bonjour, ça va ?').length > 5, 'lecteur : un texte ne donne pas de formes de bouche');
+} catch (e) { soucis.push('lecteur : ' + e.message + ' (lance « node outils/apercu.mjs »)'); }
+for (const f of ['lecteur/', 'lecteur/page.js', 'lecteur/mokto-lecteur.js']) voir(texte('public/sw.js').includes(`'${f}'`), `sw.js : ${f} manque hors ligne`);
 
 if (soucis.length) { console.error('À corriger avant de publier :\n- ' + soucis.join('\n- ')); process.exit(1); }
 console.log(`Mokto ${version} : tout est cohérent (${js.length} scripts, 4 firmwares).\nProgrammes : ${marges.join(' ; ')}.` + (sansCarte.carte ? '' : '\nPas de compilateur C++ ici : les contrôles de la carte (controles.h) ne sont pas essayés.'));

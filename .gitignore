@@ -4,3 +4,4 @@ node_modules
 .claude/
 serveur/moteur.genere.js
 public/version.json
+public/lecteur/mokto-lecteur.js

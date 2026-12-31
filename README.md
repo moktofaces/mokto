@@ -10,6 +10,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | `public/` | Le site : accueil, galerie (visages, yeux, humeurs), éditeur, envoi sur la carte. Sans compilation, installable, utilisable hors ligne |
 | `docs/` | Les docs ci-dessous |
 | `public/coques/` | L'atelier 3D : la coque de chaque personnage, ou un STL à soi. L'écran et l'ESP32 y sont placés tout seuls, à la taille du matériel choisi, puis on ajuste à la main et on télécharge les pièces |
+| `public/lecteur/` | Le lecteur : un visage qui bouge avec le son, à intégrer dans une page, une appli ou un assistant |
 | `moteur/` | **MoktoFaces**, le moteur de visages en bibliothèque Arduino, réutilisable seul |
 | `sources-firmware/` | Le firmware Mokto (Arduino, bibliothèque LovyanGFX) |
 | `coques/` | Les coques à imprimer, en OpenSCAD, et une [boîte de dev](coques/boite-dev/) pour deux écrans |
@@ -22,6 +23,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 - [Commander un Mokto par le wifi](docs/acces.md) : autorisations, clé d'API, adresses, domotique
 - [Parler à la carte par USB](docs/usb.md)
 - [Deux écrans, un œil sur chacun](docs/mode-eyes.md)
+- [Mettre un Mokto dans son assistant, son site ou son appli](docs/lecteur.md)
 - [Les humeurs](docs/humeurs.md), [les yeux en calques](docs/yeux-calques.md), [l'atelier des coques](docs/atelier-coques.md)
 - [Ce qui change à chaque version](CHANGELOG.md)
 
