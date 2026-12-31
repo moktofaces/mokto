@@ -71,9 +71,10 @@ Quand l'appareil demande moins de mouvements, les yeux bougent moins. Hors de l'
 
 ## Licences
 
-- `mokto-lecteur.js` : AGPL-3.0, comme le reste du code. Une appli qui l'intègre et que tu distribues doit donc publier son code sous une licence compatible.
-- Les visages de Mokto et les dessins de coque : CC BY-NC-SA 4.0, sans usage commercial.
-- Ta création est à toi. Celle d'un autre reste à lui.
+- `mokto-lecteur.js` : [MPL 2.0](../LICENSE-LECTEUR.txt), une licence open source. Tu peux l'intégrer partout, même dans un produit fermé ou vendu. Garde l'en-tête du fichier. Si tu le modifies et que tu le distribues, publie ta version modifiée sous la même licence.
+- Les visages de Mokto et les dessins de coque : CC BY-NC-SA 4.0, en citant Mokto et sans usage commercial. Un produit commercial peut contenir le fichier entier, mais ne montre ni l'attribut `coque`, ni un visage de Mokto sans accord : contact@moktofaces.com.
+- Le nom et le logo Mokto ne sont pas compris.
+- Ta création est à toi. Celle d'un autre reste à lui : elle s'exporte depuis le site seulement si son auteur l'a accepté, pour un usage gratuit, en citant son nom. Un remix suit le choix de l'auteur de l'original.
 - Les personnages connus ne s'exportent pas : aucune licence n'est donnée dessus.
 
 ## Le modifier

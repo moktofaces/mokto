@@ -195,6 +195,13 @@ async function api(rq, env, a) {
   const libre = async () => { for (;;) { const c = codeCustom(); if (!await un('SELECT 1 FROM humeurs WHERE code=? UNION SELECT 1 FROM humeurs_alias WHERE de=?', c, c)) return c; } };
   const mien = async () => await un('SELECT * FROM visages WHERE id=? AND compte=?', id, uid) ?? refus('visage introuvable', 404);
   const pasRetire = async f => { if ((await f()).statut === 'retire') refus('retiré par la modération : tu peux seulement le supprimer ou enregistrer une copie', 403); };
+  // l'accord de l'auteur pour que d'autres le fassent parler ailleurs (docs/lecteur.md) : range dans le json du visage, jamais accepte tel quel d'un envoi (verifier l'enleve)
+  const parlable = async j => {
+    const v = JSON.parse(j), s = v.source; if (v.tags?.includes('Pop culture')) refus('un personnage connu ne peut pas être proposé pour « Faire parler »'); if (!s) return;
+    if (s.id) { const o = await un("SELECT compte, statut, json_extract(json,'$.parle') parle FROM visages WHERE id=?", s.id); if (!o || (o.compte !== uid && !(o.statut === 'public' && o.parle))) refus('« ' + s.nom + ' », dont il part, est de ' + s.auteur + ', qui n\'a pas accepté cette utilisation'); return; }
+    const b = await (await env.ASSETS.fetch(new URL('/galerie/base.json', rq.url))).json(), o = b.find(x => x.nom === s.nom); if (!o || o.tags?.includes('Pop culture')) refus('il part de « ' + s.nom + ' », un personnage connu : il ne peut pas être proposé pour « Faire parler »');
+  };
+  const mettreParle = oui => q(`UPDATE visages SET json=${oui ? "json_set(json,'$.parle',1)" : "json_remove(json,'$.parle')"} WHERE id=? AND compte=?`, id, uid);
   const vider = () => [q('DELETE FROM votes WHERE visage=?', id), q('DELETE FROM signalements WHERE visage=?', id)];
   // Refus (vote ou moderation) : la version refusee est notee par compte. Une copie ou une nouvelle version trop proche ne repasse pas au vote.
   const noter = (table, genre) => q(`INSERT INTO refus(compte,genre,json,cree) SELECT compte, ?, json, ? FROM ${table} x WHERE id=? AND statut IN ('refuse','retire') AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre=? AND r.json=x.json)`, genre, t, id, genre);
@@ -259,9 +266,10 @@ async function api(rq, env, a) {
     case 'soumettre':
       await pasRetire(mien);
       if (!['prive', 'refuse'].includes((await mien()).statut)) refus('déjà soumis');
-      await nouveau('visage', (await mien()).json);
+      await nouveau('visage', (await mien()).json); if (d.parle === true) await parlable((await mien()).json);
       if (await val("SELECT COUNT(*) FROM visages WHERE compte=? AND statut='attente'", uid) >= 10) refus('10 visages en attente maximum');
-      await env.DB.batch([...vider(), q("UPDATE visages SET statut='attente', maj=? WHERE id=? AND statut IN ('prive','refuse')", t, id)]); return rendre({ ok: true });
+      await env.DB.batch([...vider(), ...(typeof d.parle === 'boolean' ? [mettreParle(d.parle)] : []), q("UPDATE visages SET statut='attente', maj=? WHERE id=? AND statut IN ('prive','refuse')", t, id)]); return rendre({ ok: true });
+    case 'parler': { const f = await mien(); if (d.oui === true) { await pasRetire(mien); await parlable(f.json); } await mettreParle(d.oui === true).run(); return rendre({ parle: d.oui === true }); }
     case 'retirer': await pasRetire(mien); await q("UPDATE visages SET statut='prive' WHERE id=? AND statut<>'retire'", id).run(); return rendre({ ok: true });
     case 'supprimer': await mien(); await q('DELETE FROM visages WHERE id=?', id).run(); return rendre({ ok: true });
     case 'voter': {
