@@ -10,6 +10,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | `public/` | Le site : accueil, galerie (visages, yeux, humeurs), éditeur, envoi sur la carte. Sans compilation, installable, utilisable hors ligne |
 | `docs/` | Les docs ci-dessous |
 | `public/coques/` | L'atelier 3D : la coque de chaque personnage, ou un STL à soi. L'écran et l'ESP32 y sont placés tout seuls, à la taille du matériel choisi, puis on ajuste à la main et on télécharge les pièces |
+| `public/lecteur/` | Le lecteur : un visage qui bouge avec le son, à intégrer dans une page, une appli ou un assistant |
 | `moteur/` | **MoktoFaces**, le moteur de visages en bibliothèque Arduino, réutilisable seul |
 | `sources-firmware/` | Le firmware Mokto (Arduino, bibliothèque LovyanGFX) |
 | `coques/` | Les coques à imprimer, en OpenSCAD, et une [boîte de dev](coques/boite-dev/) pour deux écrans |
@@ -22,6 +23,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 - [Commander un Mokto par le wifi](docs/acces.md) : autorisations, clé d'API, adresses, domotique
 - [Parler à la carte par USB](docs/usb.md)
 - [Deux écrans, un œil sur chacun](docs/mode-eyes.md)
+- [Mettre un Mokto dans son assistant, son site ou son appli](docs/lecteur.md)
 - [Les humeurs](docs/humeurs.md), [les yeux en calques](docs/yeux-calques.md), [l'atelier des coques](docs/atelier-coques.md)
 - [Ce qui change à chaque version](CHANGELOG.md)
 
@@ -143,13 +145,16 @@ En bref : **imprime, offre, modifie, mais ne vends pas ce que tu n'as pas créé
 
 Vendre, c'est aussi vendre un objet imprimé, un kit ou un fichier, ou s'en servir pour faire la promotion d'un commerce. Pour un usage commercial d'une création de Mokto, demande d'abord : contact@moktofaces.com.
 
-- **Le code** (site, serveur, firmware, moteur, outils) : [AGPL-3.0](LICENSE), sauf les créations ci-dessous. Tu peux l'utiliser, le modifier et même vendre ce que tu en fais, à condition de publier tes modifications sous la même licence, y compris si tu en fais un site.
-- **Les créations de Mokto** : [CC BY-NC-SA 4.0](LICENSE-CREATIONS.txt), et pas l'AGPL. Tu peux les imprimer, les partager et les modifier en citant Mokto, mais pas les vendre. Cette partie n'est donc pas « open source » au sens strict. Ce sont :
-  - les coques : `coques/`, `public/coques/stl/`, `public/coques/personnages.js`, les dessins de coque de `public/moteur.js` (`COQUES` et `coque()`), et toutes les pièces que l'atelier 3D en tire ;
+- **Le code** (site, serveur, firmware, bibliothèque Arduino, outils) : [AGPL-3.0](LICENSE), sauf le lecteur et les créations ci-dessous. Tu peux l'utiliser, le modifier et même vendre ce que tu en fais, à condition de publier tes modifications sous la même licence, y compris si tu en fais un site.
+- **Le lecteur et le moteur de dessin du site** (`public/lecteur/`, `public/moteur.js`, `public/yeux/` et le fichier `mokto-lecteur.js` qui en sort) : [MPL 2.0](LICENSE-LECTEUR.txt), sauf les dessins de coque ci-dessous. Tu peux les intégrer partout, même dans un produit fermé ou vendu. Si tu modifies ces fichiers et que tu les distribues, publie tes modifications de ces fichiers sous la même licence. Le reste de ton projet garde la tienne.
+- **Les créations de Mokto** : [CC BY-NC-SA 4.0](LICENSE-CREATIONS.txt), ni l'AGPL ni la MPL. Tu peux les imprimer, les partager et les modifier en citant Mokto, mais pas les vendre. Cette partie n'est donc pas « open source » au sens strict. Ce sont :
+  - les coques : `coques/`, `public/coques/stl/`, `public/coques/personnages.js`, les dessins de coque de `public/moteur.js` (`COQUES` et `coque()`), et toutes les pièces que l'atelier 3D en tire. Une exception : `mokto-lecteur.js` contient ces dessins, et peut être distribué entier dans un produit commercial tant qu'aucune coque de Mokto n'y est montrée ;
   - les 45 personnages originaux de `outils/visages.js` et `public/galerie/base.json` : Mokto, Boulon, Potiron, Cyclopin, Moustique, Flocon, Bandelette, Rocaille, Papi Noël, Ferraille, Bambou, Croquette, Coasse, Hulotte, Bigorneau, Drapinou, Vladou, Grumdur, Babou, Sonar, Fraisie, Braisou, Mygalette, Cosmo, Gontran, Grimaude, Tisonnin, Capucin, Filou, Gaspard, Igloo, Quenotte, Butine, Paillette, Raptou, Zibulon, Orbite, Girolle, Piko, Ananou, Majesté, Muffinet, Octave, Ampère et Pixou.
 - **Les créations de la communauté** (visages, yeux, humeurs) restent à leurs auteurs. Mokto n'en donne aucun droit de vente.
 - **Les personnages connus** de la galerie (Pikachu, Spider-Man, etc.) sont des hommages de fans, non officiels et sans lien avec les ayants droit. Leurs noms et leurs personnages appartiennent à leurs titulaires : aucune licence n'est donnée dessus. Un ayant droit peut demander un retrait en ouvrant un ticket.
 - **Le nom et le logo Mokto** ne sont pas couverts par ces licences.
+
+Un Mokto sur mesure pour ta marque, ou un personnage de Mokto dans ton produit ? Écris à contact@moktofaces.com.
 
 ## Composants tiers
 
