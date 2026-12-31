@@ -40,6 +40,13 @@ function modeleOeil(m) {
   const d = dessinOeil(m.dessin); if (d) return { tpl: m.tpl, reglages: r, dessin: d };
 }
 
+// D'autres yeux selon l'humeur (public/yeux/pont.js, meme regle) : { code: modele, ou null pour l'oeil classique }
+function humeursOeil(h) {
+  if (!h || typeof h !== 'object' || Array.isArray(h)) return; const r = {};
+  for (const [k, m] of Object.entries(h).slice(0, 12)) if (/^[a-z][a-z0-9]{2,14}$/.test(k) && k !== 'neutre' && k !== 'auto') { if (m === null) r[k] = null; else { const x = modeleOeil(m); if (x) r[k] = x; } }
+  if (Object.keys(r).length && JSON.stringify(r).length <= 300000) return r;
+}
+
 const TAGS = ['Monstres', 'Animaux', 'Robots', 'Héros', 'Pop culture', 'Fêtes', 'Mignons', 'Pixel art'], lesTags = l => [...new Set(l.filter(t => TAGS.includes(t)))].slice(0, 4);
 // Ne garde que les champs connus, avec des valeurs valides.
 function verifier(d) {
@@ -50,11 +57,11 @@ function verifier(d) {
   const m = d.bouche, k = d.coque && typeof d.coque === 'object' ? d.coque : {};
   return {
     nom: propre(d.nom, 24) || 'Sans nom', pal: d.pal.map(c), fond: l(d.fond), devant: l(d.devant), grain: [2, 4, 8].includes(d.grain) ? d.grain : 1,
-    yeux: d.yeux.map(o => o && typeof o === 'object' ? { x: n(o.x, 0, 119), y: n(o.y, 0, 119), rx: n(o.rx, 2, 40), ry: n(o.ry, 2, 40), cote: n(o.cote, -1, 1), ri: n(o.ri, 1, 38), fente: +!!o.fente, lueur: o.lueur === 2 ? 2 : +!!o.lueur, blanc: c(o.blanc), iris: c(o.iris), paup: c(o.paup), trt: c(o.trt), ...(modeleOeil(o.modele) ? { modele: modeleOeil(o.modele) } : {}) } : refus('format inconnu')),
+    yeux: d.yeux.map(o => o && typeof o === 'object' ? { x: n(o.x, 0, 119), y: n(o.y, 0, 119), rx: n(o.rx, 2, 40), ry: n(o.ry, 2, 40), cote: n(o.cote, -1, 1), ri: n(o.ri, 1, 38), fente: +!!o.fente, lueur: o.lueur === 2 ? 2 : +!!o.lueur, blanc: c(o.blanc), iris: c(o.iris), paup: c(o.paup), trt: c(o.trt), ...(modeleOeil(o.modele) ? { modele: modeleOeil(o.modele) } : {}), ...(humeursOeil(o.humeurs) ? { humeurs: humeursOeil(o.humeurs) } : {}) } : refus('format inconnu')),
     coque: { type: n(k.type ?? 0, 0, 7), couleur: c(k.couleur ?? d.pal[0]), accent: c(k.accent ?? '#ffcb2e'), modele: lien(k.modele) },
     ...(d.source && typeof d.source === 'object' && propre(d.source.nom, 24) ? { source: { ...(Number.isInteger(d.source.id) && d.source.id > 0 ? { id: d.source.id } : {}), nom: propre(d.source.nom, 24), auteur: propre(d.source.auteur, 24) || 'Anonyme' } } : {}),      // remix : d'apres quel visage
     ...(Array.isArray(d.tags) ? (t => t.length ? { tags: t } : {})(lesTags(d.tags)) : {}),      // categories, meme liste que public/app.js
-    bouche: m && typeof m === 'object' ? { x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 11), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) } : null
+    bouche: m && typeof m === 'object' ? { x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 20), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) } : null
   };
 }
 

@@ -26,6 +26,10 @@ Les bornes sont dans `REGLAGES`, dans `public/moteur.js` et `serveur/index.js` (
 | `drapeaux` | 1 : pupille jamais fendue, 2 : la bouche lumineuse peut se fermer, 4 : l'animation joue une seule fois |
 | `base` | numéro de l'officielle de secours ; donne aussi la couleur des yeux « lumière pleine » (`TEINTES`, dans `moteur.js` et `moteur.h`) |
 
+## Des yeux propres à une humeur
+
+Un visage peut changer d'yeux selon l'humeur. Le choix est dans le visage, pas dans l'humeur : voir « Yeux selon l'humeur » dans [yeux-calques.md](yeux-calques.md). Une custom sans yeux à elle prend ceux de son officielle de secours (`base`) : une humeur partie de « Étourdi » (base 3) prend les yeux de « surpris ».
+
 ## Animation
 
 Une humeur peut avoir de 2 à 6 `etapes`, jouées en boucle. Chaque étape a sa pose (les champs de `POSE` dans `moteur.js`), puis :
@@ -43,6 +47,8 @@ La première étape est toujours la même que la pose de la fiche : un firmware 
 ## Dans le site
 
 La page « Créer une humeur » (`#humeurs`, ouverte depuis l'éditeur) règle une fiche, l'enregistre, la soumet et l'ajoute à la carte. Sans compte, les humeurs restent dans le navigateur avec un code de la même forme ; en les enregistrant une fois connecté, elles passent dans le compte avec le code du serveur. Une humeur publiée ne change plus : la modifier enregistre une copie.
+
+Les points de départ qui ne sont pas des officielles (Étourdi, Triste, Coquin…) sont dans `DEPARTS`, dans `app.js` : des fiches ordinaires, sans numéro. Une officielle du même nom prend la place du sien.
 
 ## D'une custom à une officielle
 

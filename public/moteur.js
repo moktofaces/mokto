@@ -24,6 +24,9 @@ const Mokto = (() => {
     for (const [de, vers] of Object.entries(alias ?? {})) if (/^[a-z][a-z0-9]{2,14}$/.test(de) && HUMEURS.some(h => h.code === vers)) ALIAS[de] = vers;
   }
   const trouver = (c, plus = []) => { const s = String(c).toLowerCase(); return (/^\d+$/.test(s) ? HUMEURS.find(h => h.num === +s) : [...HUMEURS, ...plus].find(h => h.code === s) ?? HUMEURS.find(h => h.code === ALIAS[s])) ?? null; };
+  // des yeux propres a une humeur : la cle qui convient a cette fiche, parmi les codes prevus par le visage, ou '' pour ceux de tous les jours.
+  // Une humeur sans yeux a elle prend ceux de son officielle de secours (base) : « Etourdi », bati sur surpris, a les yeux de surpris.
+  const cleYeux = (cles, f) => { if (!cles.length) return ''; const c = x => cles.includes(x) ? x : cles.find(k => ALIAS[k] === x); return c(f.code) ?? c(HUMEURS.find(h => h.num === f.base)?.code) ?? ''; };
   const cible = f => [f.haut / 100, f.bas / 100, f.incl / 100, f.sourire / 10, f.ouvert / 10, f.large / 100, f.pupille / 100, f.oeil / 100, f.rx / 100, f.ry / 100, (f.bx ?? 0) / 100, (f.coin ?? 0) / 100, (f.tire ?? 0) / 100], MINI = [0, 0, -1, -10, 0, .2, .15, -1, -1, -1, -1, -1, 0], MAXI = [1, .6, 1, 10, 20, 1.5, .9, 1, 1, 1, 1, 1, 1];
   function jouer(f, ms) {                            // la pose d'une humeur animee, ms apres son debut
     const l = f.etapes, n = l.length; let total = 0; for (const e of l) total += (e.tenue + e.passage) * 100; const bout = total - l[0].passage * 100; let u, i = 0, x = 1;
@@ -93,7 +96,7 @@ const Mokto = (() => {
           ix: ent(this.gx * (RX - ri * .6)), iy: ent(this.gy * (RY - ri * .6)), h0, hk, sl, b0: ent(bas + (h0 - bas) * s), bk: ent(bk + (-hk - bk) * s), seul: !e.cote, plein: e.lueur === 2, nu, blanc: this.lueur(e.lueur === 2 ? this.lampe(e.blanc) : e.blanc, e.lueur), iris: e.iris, sombre: mix(e.iris, 0x08060C, 130), paup: e.paup, trt: e.trt };
       });
       const m = this.bo; this.b = null; if (!m) return; const E = (m.ep ?? 100) / 100, HT = (m.haut ?? 100) / 100, D = (m.dents ?? 100) / 100;      // reglages de forme : epaisseur, hauteur, taille des dents
-      const bx = p[10], b = this.b = { style: m.style, x: m.x * 2 + bx * m.w, trt: m.style === 4 || m.style === 5 || m.style === 10 ? this.lueur(m.trt, m.lueur) : m.trt, dedans: this.lueur(m.dedans, m.lueur), dent: m.dent, langue: m.langue, tire: 0, rose: m.langue !== m.dedans ? m.langue : 0xFF7088 }, bi = ent(b.x), db1 = bx ? 1 : 0, Y = m.y * 2, cour = p[3] * 2 * HT; let op = p[4] * 2 * HT;
+      const bx = p[10], b = this.b = { style: m.style, x: m.x * 2 + bx * m.w, trt: m.style === 4 || m.style === 5 || m.style === 10 || m.style === 17 ? this.lueur(m.trt, m.lueur) : m.trt, dedans: this.lueur(m.dedans, m.lueur), dent: m.dent, langue: m.langue, tire: 0, rose: m.langue !== m.dedans ? m.langue : 0xFF7088 }, bi = ent(b.x), db1 = bx ? 1 : 0, Y = m.y * 2, cour = p[3] * 2 * HT; let op = p[4] * 2 * HT;
       if (m.style === 4 || m.style === 5) {
         const pas = m.w * .5 * p[5]; let mx = 0; b.hx = []; b.hy = []; b.hh = [];
         for (let i = -4; i <= 4; i++) { const q = i * i / 16, h = m.style === 5 ? (p[4] > 2 ? abs(sin(this.t * .006 + i * 1.7)) * op * .45 : 0) + 2 : op * .5 * (1 - q); b.hx.push(ent((b.x + i * pas) * 16)); b.hy.push(ent((Y + cour * .8 * (.5 - q) + p[11] * .35 * pas * i) * 16)); b.hh.push(ent(h * 16)); mx = max(mx, ent(h * 16)); }
@@ -104,7 +107,8 @@ const Mokto = (() => {
       b.tire = m.style === 9 || p[12] > .02;
       for (const k of ['haut', 'bas', 'dh', 'db', 'lg', 'oh', 'ob', 'lh', 'lb', 'lc']) b[k] = new Int16Array(N);
       if (m.style > 5 && m.style !== 9) {                // les formes a part, meme calcul dans moteur.h
-        for (let x = 0; x < N; x++) { b.oh[x] = 1; b.dh[x] = 32; b.db[x] = -32; if (this.forme(m.style, b, x, w, ep, op, cour, Y, HT, D, m.langue !== m.dedans, pen)) { if (b.tire) hi = max(hi, this.tirer(m.style, b, x, w, ep, op, HT, p[12], Y + cour * .25, pen)); lo = min(lo, b.oh[x] < b.ob[x] ? b.oh[x] : lo, b.dh[x] < b.db[x] ? b.dh[x] : lo); hi = max(hi, b.oh[x] < b.ob[x] ? b.ob[x] : 0, b.dh[x] < b.db[x] ? b.db[x] : 0); } }
+        const abso = m.style < 14 || m.style === 16;       // dh et db : des hauteurs sur l'ecran, ou des tailles de dents
+        for (let x = 0; x < N; x++) { b.oh[x] = 1; b.dh[x] = 32; b.db[x] = -32; if (this[m.style > 11 ? 'forme2' : 'forme'](m.style, b, x, w, ep, op, cour, Y, HT, D, m.langue !== m.dedans, pen)) { if (b.tire) hi = max(hi, this.tirer(m.style, b, x, w, ep, op, HT, p[12], Y + cour * .25, pen)); lo = min(lo, b.oh[x] < b.ob[x] ? b.oh[x] : lo, abso && b.dh[x] < b.db[x] ? b.dh[x] : lo); hi = max(hi, b.oh[x] < b.ob[x] ? b.ob[x] : 0, abso && b.dh[x] < b.db[x] ? b.db[x] : 0); } }
         b.y0 = tr(lo / 16) - 2 & -this.g; b.y1 = tr(hi / 16) + 1 + this.g & -this.g; this.zone(bi - ent(w) - 6 - ex, b.y0, bi + ent(w) + 6 + ex, b.y1); return;
       }
       for (let x = 0; x < N; x++) {
@@ -124,7 +128,7 @@ const Mokto = (() => {
     }
     // une colonne de la langue tiree : lh son haut, lb son bas, lc le bas de son contour ; toujours sortie pour le style 9, ailleurs c'est l'humeur qui la sort
     tirer(st, b, x, w, ep, op, HT, tire, Y, pen) {
-      const a = abs(this.cx[x] - ent(b.x * 16)), tw = w * (st === 8 || st === 11 ? .3 : .4), r = st === 9 ? 1 : min(1, tire * 4), tl = tw * (.7 + min(op, 20) * .02) * HT * 1.1 * (st === 9 ? 1 + .6 * tire : 1.3 * tire), v = a / ent(tw * 16), z = a / ent((tw + ep * r) * 16), h = b.haut[x], s = b.bas[x], j = st === 6 || st === 10 ? ent((Y + pen * max(-1, min(1, (this.cx[x] / 16 - b.x) / w))) * 16) : s;      // j : d'ou pend la langue ; une ligne droite sous les levres en vagues
+      const a = abs(this.cx[x] - ent(b.x * 16)), tw = w * (st === 8 || st === 11 || st === 12 ? .3 : .4), r = st === 9 ? 1 : min(1, tire * 4), tl = tw * (.7 + min(op, 20) * .02) * HT * 1.1 * (st === 9 ? 1 + .6 * tire : 1.3 * tire), v = a / ent(tw * 16), z = a / ent((tw + ep * r) * 16), h = b.haut[x], s = b.bas[x], j = st === 6 || st === 10 || st === 14 || st === 15 || st === 17 ? ent((Y + pen * max(-1, min(1, (this.cx[x] / 16 - b.x) / w))) * 16) : s;      // j : d'ou pend la langue ; une ligne droite sous les levres en vagues
       b.lh[x] = s - ent((s - h) * .5 * r); b.lb[x] = v < 1 ? max(s, j + ent(tl * 16 * sqrt(1 - v * v))) : -32; return b.lc[x] = z < 1 ? max(s, j + ent((tl + ep * r) * 16 * sqrt(1 - z * z))) : -32;
     }
     // une colonne des bouches a part : 6 chat, 7 bec, 8 moustache, 10 zigzag, 11 ronde ; faux si elle est vide
@@ -156,6 +160,50 @@ const Mokto = (() => {
       if (st === 7) { b.oh[x] = min(b.haut[x], b.dh[x]) - ent(eh * 16); b.ob[x] = max(b.bas[x], b.db[x]) + ent(eb * 16); } else { b.oh[x] = ent((H - eh) * 16); b.ob[x] = ent((B + eb) * 16); }
       return true;
     }
+    // les bouches 12 a 20 : 12 coeur, 13 levres, 14 cousue, 15 dents serrees, 16 lapin, 17 vague, 18 requin, 19 grand rire, 20 en coin
+    forme2(st, b, x, w, ep, op, cour, Y, HT, D, lang, pen) {
+      const d = this.cx[x] / 16 - b.x, a = abs(d), w1 = w + ep, c = min(a, w), u = c / w, q = u * u, t = max(-1, min(1, d / w)); Y += pen * t;
+      let H = Y, B = Y, eh = 0, eb = 0, lg = 0, pente = 0; if (a > w1) return false;
+      const bout = a > w + .001 ? sqrt(ep * ep - (a - w) * (a - w)) : 0, s = cour * (.5 - q), rd = sqrt(max(0, 1 - q)), z1 = a / w1, rd1 = sqrt(max(0, 1 - z1 * z1));
+      if (st === 12) {                          // coeur
+        const RW = max(6, w * .5), rh = max(5, w * .42 * HT + op * .35), r1 = RW + ep; if (a > r1) return false;
+        const k = min(a, RW) / RW, k1 = a / r1, v = 2 * k - 1, v1 = 2 * k1 - 1, y = Y - rh * .15 + cour * .2 * (.5 - k * k);      // le contour est le meme coeur, plus grand
+        H = y - rh * .55 * sqrt(1 - v * v); B = y + rh * (1 - k) * (1 + .55 * k);
+        eh = max(ep * (1 - k), H - y + (rh * .55 + ep) * sqrt(max(0, 1 - v1 * v1))); eb = max(0, y + (rh + ep * 1.5) * (1 - k1) * (1 + .55 * k1) - B);
+        if (lang && k < .6) lg = rh * .45 * sqrt(1 - k * k / .36);
+      } else if (st === 13) {                   // levres (dh, db), fendues comme le bec
+        const k = min(1, u * 3.5), arc = .7 + .3 * k * k * (3 - 2 * k); H = Y + cour * .5 * (.5 - q); B = H + op * .7 * (1 - q);
+        b.dh[x] = ent((H - w * .27 * HT * (1 - q) * arc) * 16); b.db[x] = ent((B + w * .34 * HT * (1 - q)) * 16); pente = .6 * HT * u;
+        eh = eb = bout > 0 ? bout : ep * sqrt(1 + pente * pente);
+      } else if (st === 14) {                   // cousue : une ligne et des points de couture
+        const per = max(9, 20 * D), z = ((d + per * 60.5) % per) - per * .5, l = Y + s, o = op * .35 * (1 - q), e1 = max(ep * .7037, this.g * .5337); pente = abs(cour * 2 * u / w); eh = eb = bout > 0 ? bout : ep * sqrt(1 + pente * pente);
+        if (abs(z) <= e1 && a < w) { H = B = l; eh = eb = o + ep * .5 + 7 * HT * (.6 + .4 * sqrt(1 - z * z / (e1 * e1 + .001))); } else { H = l - o; B = l + o; }
+      } else if (st === 15) {                   // dents serrees : un rectangle arrondi, dents du haut et du bas
+        const q4 = q * q * q * q, z2 = z1 * z1, z4 = z2 * z2 * z2 * z2, h0 = 8 * HT, rh = h0 + op * .3, k = sqrt(max(0, 1 - q4)), i = a < w ? rh * k : 0, o = (rh + ep) * sqrt(max(0, 1 - z4)), l = Y + s * .7, per = max(8, 14 * D), z = ((d + per * 60.5) % per) - per * .5;
+        if (abs(z) <= max(1.0337, this.g * .5337)) { H = B = l; eh = eb = o; } else { H = l - i; B = l + i; eh = eb = o - i; }
+        b.dh[x] = b.db[x] = ent(max(0, h0 * k - 1) * 16);
+      } else if (st === 16) {                   // lapin : deux grandes dents (dh, db) sous la levre
+        const l = Y + s, tw = max(5, w * .26 * D), th = max(6, w * .34 * HT); pente = abs(cour * 2 * u / w); H = l - op * .15 * (1 - q); B = l + op * .65 * (1 - q); eh = eb = bout > 0 ? bout : ep * sqrt(1 + pente * pente);
+        if (lang && u < .62) lg = op * .35 * sqrt(1 - q / .3844);
+        if (a < tw + ep) { const v = min(1, a / tw), y = H + eh * .6, f = y + th * (1 - .22 * v * v * v * v), k = a > tw ? sqrt(max(0, ep * ep - (a - tw) * (a - tw))) - th * .12 * (a - tw) / ep : ep; eb = max(eb, f + k - B); if (a < tw && a > (this.g > 2 ? 0 : this.g * .7)) { b.dh[x] = ent(y * 16); b.db[x] = ent(f * 16); } }
+      } else if (st === 17) {                   // vague
+        const n = 6.2832 / (44 * D), l = Y + s * .6 + 6 * HT * sin(d * n), o = op * .35 * (1 - q); H = l - o; B = l + o; pente = 6 * HT * n * abs(Math.cos(d * n)); eh = eb = bout > 0 ? bout : ep * sqrt(1 + pente * pente);
+      } else if (st === 18) {                   // requin : des dents pointues qui s'emboitent
+        const rh = 8 * HT + op * .4, i = rh * rd, l = Y + s * .8, per = max(8, 17 * D), z = ((d + per * 60) % per) / per, k = z < .5 ? 2 * z : 2 - 2 * z, m = min(i * 1.5, 13 * D); H = l - i; B = l + i; eh = eb = (rh + ep) * rd1 - i;
+        b.dh[x] = ent(m * k * 16); b.db[x] = ent(m * (1 - k) * 16);
+      } else if (st === 19) {                   // grand rire : plat en haut ; plat en bas quand il est triste ou fache
+        const rh = w * .24 * HT + op * .55, f = max(0, min(1, (cour + 6) / 12)), i = rh * rd, y = Y - (2 * f - 1) * rh * .4, plat = bout > 0 ? bout : a > w ? 0 : ep, e = max(plat, (rh + ep) * rd1 - i);
+        H = y - i * (1 - f); B = y + i * f; eh = plat + (e - plat) * (1 - f); eb = plat + (e - plat) * f; b.dh[x] = ent(rh * .3 * D * 16);
+        if (lang && u < .62) lg = rh * .42 * sqrt(1 - q / .3844);
+      } else {                                 // en coin : un seul cote remonte, avec sa fossette
+        const k = (t + 1) * .5, l = Y + s * .5 + w * HT * (.1 - .3 * k * k), o = op * .55 * (1 - q), v = (d - w) / ep; H = l - o * .3; B = l + o; pente = .3 * HT * k + abs(cour * u / w);
+        eh = eb = bout > 0 ? bout : ep * sqrt(1 + pente * pente); if (abs(v) < 1) { const f = 6 * HT * sqrt(1 - v * v); eh += f; eb += f; }
+        if (lang && u < .62) lg = o * .5 * sqrt(1 - q / .3844);
+      }
+      b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16); b.oh[x] = ent((H - eh) * 16); b.ob[x] = ent((B + eb) * 16);
+      if (st === 13) { b.oh[x] = min(b.haut[x], b.dh[x]) - ent(eh * 16); b.ob[x] = max(b.bas[x], b.db[x]) + ent(eb * 16); }
+      return true;
+    }
     pxOeil(q, x, y, fond) {
       const dx = this.cx[x] - q.x, dy = this.cx[y] - q.y; if (abs(dx) > q.rx + 64 || abs(dy) > q.ry + 64) return fond;
       const ux = sh(dx * dx * q.ax, 12), F = ux + sh(dy * dy * q.ay, 12), e = sh((65536 - F) * q.rm, 17), co = couv(e + this.bord); if (!co) return fond; if (q.plein) return mix(fond, q.blanc, co);
@@ -180,13 +228,13 @@ const Mokto = (() => {
         const X = this.cx[x], i = max(0, min(8, tr((X - b.hx[0] + (b.pas >> 1)) / b.pas))), dx = X - b.hx[i]; let dy = abs(Y - b.hy[i]) - b.hh[i];
         const r = b.r; if (b.style === 5) dy = max(0, dy); return mix(k, b.trt, couv(tr((r * r - dx * dx - dy * dy) / (2 * r))));
       }
-      const poil = b.style === 8 ? min(couv(Y - b.dh[x]), couv(b.db[x] - Y)) : 0;
+      const poil = b.style === 8 || b.style === 16 ? min(couv(Y - b.dh[x]), couv(b.db[x] - Y)) : 0;
       if (b.ob[x] < b.oh[x]) return mix(k, b.dent, poil);
       k = mix(k, b.trt, min(couv(Y - b.oh[x]), couv(b.ob[x] - Y))); const h = b.haut[x], s = b.bas[x], n = s - h < 24 ? 0 : min(couv(Y - h), couv(s - Y));
-      if (b.style === 7) { k = mix(k, b.dent, min(couv(Y - b.dh[x]), couv(b.db[x] - Y))); k = mix(k, b.trt, min(couv(Y - h + 24), couv(s + 24 - Y))); }
+      if (b.style === 7 || b.style === 13) { k = mix(k, b.dent, min(couv(Y - b.dh[x]), couv(b.db[x] - Y))); k = mix(k, b.trt, min(couv(Y - h + 24), couv(s + 24 - Y))); }
       if (n) {
         let q = mix(b.dedans, 0x100810, borne(Y - h < 96 ? 96 - (Y - h) : 0));
-        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); if (b.dh[x] && b.style < 4) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && b.style === 3) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
+        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); const st = b.style; if (b.dh[x] && (st < 4 || st === 15 || st === 18 || st === 19)) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && (st === 3 || st === 15 || st === 18)) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
       }
       if (b.style === 2 && b.db[x]) k = mix(k, b.dent, min(couv(Y - (s - b.db[x])), couv(s - Y)));
       if (b.tire && b.lc[x] > 0) {                       // la langue passe par-dessus la levre
@@ -227,7 +275,7 @@ const Mokto = (() => {
   function vue(v, cote, fond = '#000000') {
     let l = v.yeux.filter(e => e.cote === cote); if (!l.length) l = v.yeux; if (!l.length) return v;
     const x0 = min(...l.map(e => e.x - e.rx)), x1 = max(...l.map(e => e.x + e.rx)), y0 = min(...l.map(e => e.y - e.ry)), y1 = max(...l.map(e => e.y + e.ry)), cx = x0 + x1, cy = y0 + y1;      // en pixels
-    const pas = max(16384, min(65536, tr(max(x1 - x0, y1 - y0) * 65536 / (l.some(e => e.modele || e.calques) ? 76 : 84)))), d = n => tr((n * 65536 + (pas >> 1)) / pas);      // pas : pixels du visage par pixel d'ecran, en 1/65536
+    const pas = max(16384, min(65536, tr(max(x1 - x0, y1 - y0) * 65536 / (l.some(e => e.modele || e.calques || e.humeurs || e.calquesH) ? 76 : 84)))), d = n => tr((n * 65536 + (pas >> 1)) / pas);      // pas : pixels du visage par pixel d'ecran, en 1/65536
     const src = c => Uint8Array.from({ length: N }, (_, i) => max(0, min(N - 1, cx0(c, i)))), cx0 = (c, i) => c * 65536 + (2 * i + 1 - N) * (pas >> 1) >> 16, X = src(cx), Y = src(cy);
     const plan = a => { const r = new Uint8Array(N * N); for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++) r[i++] = a[Y[y] * N + X[x]]; return r; };
     return { ...v, zoom: pas, bouche: null, grain: v.grain > 1 ? min(8, v.grain * (pas <= 21845 ? 4 : pas <= 43690 ? 2 : 1)) : 1, ...(fond ? { pal: [...v.pal, fond], fond: new Uint8Array(N * N).fill(v.pal.length), devant: new Uint8Array(N * N) } : { fond: plan(v.fond), devant: plan(v.devant) }),
@@ -251,7 +299,7 @@ const Mokto = (() => {
         nom: t(d.nom, 24) || 'Sans nom', auteur: t(d.auteur, 24) || 'Anonyme', pal: d.pal.map(c), fond: l(d.fond), devant: l(d.devant), grain: [2, 4, 8].includes(d.grain) ? d.grain : 1,
         yeux: d.yeux.map(o => ({ x: n(o.x, 0, 119), y: n(o.y, 0, 119), rx: n(o.rx, 2, 40), ry: n(o.ry, 2, 40), cote: n(o.cote, -1, 1), ri: n(o.ri, 1, 38), fente: +!!o.fente, lueur: o.lueur === 2 ? 2 : +!!o.lueur, blanc: c(o.blanc), iris: c(o.iris), paup: c(o.paup), trt: c(o.trt) })),
         coque: (q => ({ type: n(q.type ?? 0, 0, COQUES.length - 1), couleur: c(q.couleur ?? d.pal[0]), accent: c(q.accent ?? '#ffcb2e'), modele: lien(q.modele) }))(d.coque && typeof d.coque === 'object' ? d.coque : {}),
-        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 11), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) }))(d.bouche) : null
+        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 20), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) }))(d.bouche) : null
       };
     } catch { return null; }
   }
@@ -270,6 +318,8 @@ const Mokto = (() => {
     const calque = o => { const r = new Uint8Array(N * N), debut = d.getUint32(o, true); for (let y = 0; y < N; y++) { let p = debut + N * 2 + d.getUint16(debut + y * 2, true); for (let x = 0; x < N;) { const c = a[p++]; for (let n = (c >> 5) + 1; n-- && x < N;) r[y * N + x++] = c & 31; } } return r; };
     const yeux = []; for (let i = 0; i < Math.min(4, a[160]); i++) { const p = 164 + i * 24; yeux.push({ x: a[p], y: a[p + 1], rx: a[p + 2], ry: a[p + 3], cote: d.getInt8(p + 4), ri: a[p + 5], fente: a[p + 6], lueur: a[p + 7], blanc: h(p + 8), iris: h(p + 12), paup: h(p + 16), trt: h(p + 20) }); }
     yeux.forEach((e, i) => { const p = d.getUint32(292 + i * 4, true); if (p >= 320 && p + 60 <= a.length) e.calques = a.subarray(p, p + d.getUint32(p + 56, true)); });      // les yeux en calques, lus par yeux/carte.js
+    const bloc = p => p >= 320 && p + 60 <= a.length ? a.subarray(p, p + d.getUint32(p + 56, true)) : null, j = d.getUint32(316, true);      // ceux qui changent avec l'humeur
+    if (j >= 320 && j + 4 <= a.length) for (let i = 0; i < d.getUint32(j, true) && j + 36 + i * 32 <= a.length; i++) { const p = j + 4 + i * 32, code = new TextDecoder().decode(a.slice(p, p + 16)).replace(/\0.*$/s, ''); yeux.forEach((e, k) => { (e.calquesH ??= {})[code] = bloc(d.getUint32(p + 16 + k * 4, true)); }); }
     return { nom: new TextDecoder().decode(a.slice(0, 32)).replace(/\0.*$/s, ''), pal: Array.from({ length: 32 }, (_, i) => h(32 + i * 4)), grain: a[161], yeux, cercles: [308, 312].filter(p => a[p + 3]).map(h), fond: calque(284), devant: calque(288),
       bouche: a[264] ? { x: a[260], y: a[261], w: a[262], style: a[263], lueur: a[265], trt: h(268), dedans: h(272), dent: h(276), langue: h(280), ...(a[264] > 1 ? { dents: a[264] } : {}), ...(a[266] ? { ep: a[266] } : {}), ...(a[267] ? { haut: a[267] } : {}) } : null };
   }
@@ -286,10 +336,16 @@ const Mokto = (() => {
   }
   const pareil = (a, b) => a === b || a.length === b.length && a.every((v, i) => v === b[i]);
   function paquet(liste, cfg, customs = []) {
-    const enc = new TextEncoder(), blocs = liste.map(d => { const v = ouvrir(d), c = []; v.yeux.forEach(e => { if (e.calques && !c.some(b => pareil(b, e.calques))) c.push(e.calques); }); return { v, c, f: calque(v.fond), d: calque(v.devant) }; }), al = n => n + 3 & ~3;
-    const debuts = []; let fin = 384; for (const b of blocs) { debuts.push(fin); fin += al(320 + b.f.length) + al(b.d.length) + b.c.reduce((s, c) => s + al(c.length), 0); }
+    const hs = [...HUMEURS, ...customs.filter(h => !trouver(h.code))].slice(0, 60);
+    const enc = new TextEncoder(), blocs = liste.map(d => {
+      const v = ouvrir(d), c = [], garde = b => { if (!b) return null; const m = c.find(x => pareil(x, b)); if (!m) c.push(b); return m ?? b; }, cles = [...new Set(v.yeux.flatMap(e => Object.keys(e.calquesH ?? {})))];
+      v.yeux.forEach(e => { e.calques = garde(e.calques); });
+      const jeux = hs.map(h => ({ code: h.code, k: cleYeux(cles, h) })).filter(x => x.k).map(x => ({ code: x.code, yeux: v.yeux.map(e => e.calquesH && x.k in e.calquesH ? garde(e.calquesH[x.k]) : e.calques) }));      // une ligne par humeur du paquet qui a ses yeux
+      return { v, c, jeux, f: calque(v.fond), d: calque(v.devant) };
+    }), al = n => n + 3 & ~3;
+    const debuts = []; let fin = 384; for (const b of blocs) { debuts.push(fin); fin += al(320 + b.f.length) + al(b.d.length) + b.c.reduce((s, c) => s + al(c.length), 0) + (b.jeux.length ? 4 + b.jeux.length * 32 : 0); }
     if (fin > PLACE - 12000) throw new Error('ces visages prennent trop de place : ' + Math.ceil(fin / 1024) + ' Ko sur ' + PLACE / 1024 + '. Retires-en un ou deux');
-    const hs = [...HUMEURS, ...customs.filter(h => !trouver(h.code))].slice(0, 60), al2 = Object.entries(ALIAS).slice(-200), oh = fin, oa = oh + hs.length * 64, oe = oa + al2.length * 32, ets = hs.flatMap(h => h.etapes ?? []); if (ets.length > 250) throw new Error('trop d\'humeurs animées. Retires-en quelques-unes'); fin = oe + ets.length * 16;
+    const al2 = Object.entries(ALIAS).slice(-200), oh = fin, oa = oh + hs.length * 64, oe = oa + al2.length * 32, ets = hs.flatMap(h => h.etapes ?? []); if (ets.length > 250) throw new Error('trop d\'humeurs animées. Retires-en quelques-unes'); fin = oe + ets.length * 16;
     const a = new Uint8Array(fin), dv = new DataView(a.buffer);
     const texte = (s, o, m) => { const b = enc.encode(s); let n = min(b.length, m); if (n < b.length) while (n && (b[n] & 0xC0) === 0x80) n--; a.set(b.slice(0, n), o); };
     texte('MKT2', 0, 4); a.set([liste.length, cfg.sclk, cfg.mosi, cfg.dc, cfg.cs, cfg.rst, cfg.bl, cfg.inverse ? 1 : 0], 4);
@@ -300,14 +356,16 @@ const Mokto = (() => {
     hs.forEach((h, i) => { const o = oh + i * 64; texte(h.code, o, 15); texte(h.nom, o + 16, 23); a.set([h.num, h.base, h.drapeaux, h.forme, h.haut, h.bas, h.incl & 255, h.sourire & 255, h.ouvert, h.large, h.pupille, h.oeil & 255, h.rx & 255, h.ry & 255, h.regard, h.clin, h.vitesse, h.souffle, h.souffleV, h.duree, h.alea, h.poids, h.etapes?.length ?? 0, ne], o + 40); ne += h.etapes?.length ?? 0; });
     ets.forEach((e, i) => a.set([...POSE, ...Object.keys(TEMPS)].map(k => e[k] & 255), oe + i * 16));
     al2.forEach(([de, vers], i) => { texte(de, oa + i * 32, 15); texte(vers, oa + i * 32 + 16, 15); });
-    blocs.forEach(({ v, c, f, d }, i) => {
+    blocs.forEach(({ v, c, jeux, f, d }, i) => {
       const o = debuts[i], w = (p, h) => dv.setUint32(p, coul(h), true); dv.setUint32(256 + i * 4, o, true);
       texte(v.nom, o, 31); v.pal.forEach((c, j) => w(o + 32 + j * 4, c)); a[o + 160] = v.yeux.length; a[o + 161] = v.grain ?? 1;
       v.yeux.forEach((e, j) => { const p = o + 164 + j * 24; a.set([e.x, e.y, e.rx, e.ry, e.cote & 255, e.ri, e.fente, e.lueur], p); ['blanc', 'iris', 'paup', 'trt'].forEach((c, q) => w(p + 8 + q * 4, e[c])); });
       const m = v.bouche, p = o + 260; if (m) { a.set([m.x, m.y, m.w, m.style, m.dents ?? 1, m.lueur, m.ep ?? 0, m.haut ?? 0], p); ['trt', 'dedans', 'dent', 'langue'].forEach((c, q) => w(p + 8 + q * 4, m[c])); }
       const df = 320, dd = al(320 + f.length); dv.setUint32(o + 284, df, true); dv.setUint32(o + 288, dd, true); a.set(f, o + df); a.set(d, o + dd);
       cercles(v).forEach((h, j) => dv.setUint32(o + 308 + j * 4, coul(h) + 0x1000000, true));
-      let q = dd + al(d.length); for (const b of c) { a.set(b, o + q); v.yeux.forEach((e, j) => { if (e.calques && pareil(b, e.calques)) dv.setUint32(o + 292 + j * 4, q, true); }); q += al(b.length); }      // un bloc par oeil en calques ; deux yeux pareils le partagent
+      let q = dd + al(d.length); const ou = new Map(); for (const b of c) { a.set(b, o + q); ou.set(b, q); q += al(b.length); }      // un bloc par oeil en calques ; deux yeux pareils le partagent
+      v.yeux.forEach((e, j) => { if (e.calques) dv.setUint32(o + 292 + j * 4, ou.get(e.calques), true); });
+      if (jeux.length) { dv.setUint32(o + 316, q, true); dv.setUint32(o + q, jeux.length, true); jeux.forEach((x, k) => { const p = o + q + 4 + k * 32; texte(x.code, p, 15); x.yeux.forEach((b, j) => { if (b) dv.setUint32(p + 16 + j * 4, ou.get(b), true); }); }); }
     });
     return a;
   }
@@ -337,6 +395,6 @@ const Mokto = (() => {
       () => p('M26 96Q8 206 100 208T174 96Z', '#f4f7fc') + p('M174 96q18 108-74 112q60-20 60-90Z', '#c8d2e4') + rond + p('M28 82Q40 4 118 8q58 6 72 74l-16 6Q150 60 150 60Q80 44 28 82Z', a) + p('M118 8q58 6 72 74l-16 6Q160 40 118 8Z', ao) + p('M24 88Q100 30 176 88l-6 12Q100 48 30 100Z', '#f4f7fc') + '<circle cx="184" cy="92" r="13" fill="#f4f7fc"/>',
     ][type]() + '<circle cx="100" cy="115" r="60" fill="#0b0812"/>';
   }
-  return { N, U, COQUES, SITES, lien, coque, HUMEURS, ALIAS, REGLAGES, POSE, TEMPS, MAXE, jouer, deballerHumeurs, verifierHumeur, chargerHumeurs, trouver, Acteur, vue, verifier, ouvrir, fermer, paquet, deballer, entete, nomCarte };
+  return { N, U, COQUES, SITES, lien, coque, HUMEURS, ALIAS, REGLAGES, POSE, TEMPS, MAXE, jouer, deballerHumeurs, verifierHumeur, chargerHumeurs, trouver, cleYeux, Acteur, vue, verifier, ouvrir, fermer, paquet, deballer, entete, nomCarte };
 })();
 if (typeof module !== 'undefined') module.exports = Mokto;
