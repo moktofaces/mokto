@@ -323,7 +323,7 @@ async function connecter() {
     q.orderBy('cree', 'desc').limit(200).onSnapshot(s => recevoir(s.docs.map(x => F.verifier(x.data())).filter(Boolean)), () => recevoir(null));
     return { envoyer: async d => { await q.doc(crypto.randomUUID()).set({ ...d, cree: Date.now() }); return 'Publié dans la galerie.'; } };
   }
-  await rafraichir(); await majHumeurs(); await quiSuisJe().catch(() => {}); return null;
+  majCoques(); await rafraichir(); await majHumeurs(); await quiSuisJe().catch(() => {}); return null;
 }
 let suite = 0;
 const rafraichir = async () => { const l = await api('galerie'); suite = l.length === 24 ? 1 : 0; recevoir(recus(l)); };
@@ -332,18 +332,53 @@ function recevoir(l) {
   if (!l) { $('etat-com').hidden = false; $('etat-com').textContent = "La galerie communautaire n'est pas joignable pour le moment. Tu peux utiliser les personnages Mokto."; return; }
   com = l; filtrer(); ronde();
 }
+// ---- les coques : celles de Mokto, et les recettes de la communaute (serveur/coques.js). L'atelier 3D les refabrique, ici on montre le personnage a ses couleurs. ----
+let coques = [], coquesOuvertes = false;
+const majCoques = async () => { try { const r = await api('coques'); coques = r.coques; coquesOuvertes = r.ouvert; } catch { return; } $('mc-ferme').hidden = coquesOuvertes; if (filtreG === 'Coques') filtrer(); };
+const habiller = k => { const d = base.find(b => b.ref === k.coque.visage) ?? base[0]; return d && { ...d, nom: k.coque.nom, coque: { type: k.coque.type, couleur: k.coque.couleur, accent: k.coque.accent, modele: '' } }; };
+const faitsC = c => { const n = t => c.objets.filter(o => o.type === t).length; return [Math.round(c.dim[2]) + ' mm de haut', plusieurs(n('ecran'), 'écran'), ...(n('trou') ? [plusieurs(n('trou'), 'trou ou ajout').replace('trou ou ajouts', 'trous ou ajouts')] : []), c.vider.on ? 'creuse' : 'pleine']; };
+function coquesTrouvees(m) { const vues = new Set(), ok = t => !m || t.toLowerCase().includes(m); return [base.filter(d => !d.cache && !(d.orig.tags ?? []).includes('Pop culture') && !vues.has(d.coque.type) && vues.add(d.coque.type)).filter(d => ok(F.COQUES[d.coque.type] + ' ' + d.nom)), coques.filter(k => ok(k.coque.nom + ' ' + k.auteur))]; }
+function carteC(d, nom, sous, f) { const c = el('canvas', { className: 'rond' }), k = el('div', { className: 'carte g' }, el('div', {}, c), el('div', { className: 'bas' }, el('button', { className: 'voir', onclick: f }, nom, ...(sous ? [el('small', { textContent: sous })] : [])))); perso(c, d); animer(c, d); return k; }
+function grilleCoques(m) {
+  const [formes, l] = coquesTrouvees(m); oublier($('g-formes')); oublier($('g-ccom')); $('z-ccom').hidden = !coquesOuvertes; if (!base.length) return;
+  $('g-formes').replaceChildren(...formes.map(d => carteC(d, F.COQUES[d.coque.type], d.nom, () => { location.href = 'coques/?p=' + encodeURIComponent(d.ref); })));
+  $('g-ccom').replaceChildren(...l.map(k => carteC(habiller(k), k.coque.nom, 'par ' + k.auteur, () => ouvrirCoque(k)))); $('etat-coques').hidden = l.length > 0; $('etat-coques').textContent = coques.length ? 'Aucune coque ne correspond à ta recherche.' : 'Encore aucune coque publiée. Fais la première dans l\'atelier 3D.';
+}
+function ouvrirCoque(k, retirer) {                      // sa fiche. retirer : la moderation choisit un motif
+  const c = k.coque; $('fc-nom').textContent = c.nom; $('fc-sous').textContent = 'par ' + k.auteur + ', d\'après ' + c.visage; $('fc-faits').replaceChildren(...faitsC(c).map(t => el('li', { textContent: t })));
+  perso($('fc-cv'), habiller(k)); animer($('fc-cv'), habiller(k)); $('fc-ouvrir').href = 'coques/?c=' + k.code; $('fc-ouvrir').hidden = k.statut !== 'public'; $('fc-signaler').hidden = k.statut !== 'public' || !!retirer;
+  const choisir = (de, texte, f) => { $('fc-motif').replaceChildren(...[...$(de).options].map(o => o.cloneNode(true))); $('fc-texte').value = ''; $('fc-ok').textContent = texte; $('fc-choix').hidden = false; $('fc-ok').onclick = () => tenter(async () => { await f({ id: k.id, motif: $('fc-motif').value, texte: $('fc-texte').value }); $('f-coque').close(); }); };
+  $('fc-choix').hidden = true; if (retirer) choisir('fm-motif', 'Retirer', async o => { await api('c-moderer', { ...o, faire: 'retire' }); dire('Coque retirée.'); await majCoques(); majCompte(); });
+  $('fc-signaler').onclick = () => { if (!moi) { $('f-coque').close(); return versCompte('Connecte-toi pour signaler.'); } choisir('rap-motif', 'Envoyer le signalement', async o => { await api('c-signaler', o); dire('Merci, le signalement est envoyé.'); }); };
+  if (!$('f-coque').open) $('f-coque').showModal();
+}
+$('fc-fermer').onclick = () => $('f-coque').close();
+// dans mon compte : mes coques, le vote, la moderation
+async function majMesCoques() {
+  const [l, at, sg, rt] = await Promise.all([api('c-mes'), api('c-attente'), modo() ? api('c-signales') : [], moi?.admin ? api('c-retires') : []]); if (!base.length) return;
+  const agir = (a, c, t) => () => tenter(async () => { await api(a, c); dire(t); await majCoques(); majCompte(); }), de = l => l.map(k => ({ ...habiller(k), k })), titre = d => d.k.coque.nom;
+  $('mc-vide').hidden = l.length > 0; $('mc-ferme').hidden = coquesOuvertes || !l.length;
+  liste('g-mcoques', de(l), d => { const k = d.k; return enMenu(titre(d), [['Ouvrir', () => { location.href = 'coques/?m=' + k.id; }],
+    ...(coquesOuvertes && k.statut === 'prive' && !(base.find(b => b.ref === k.coque.visage)?.orig.tags ?? []).includes('Pop culture') ? [['Proposer à la communauté', async () => { const r = await accepter(k.coque.nom, 'coque'); if (r) agir('c-soumettre', { id: k.id, regles: r.regles }, 'Soumise. La communauté peut voter.')(); }, '', { icone: 'monter' }]] : []),
+    ...(['public', 'attente'].includes(k.statut) ? [['Retirer de la galerie', agir('c-retirer', { id: k.id }, 'La coque est de nouveau privée.'), '', { icone: 'descendre' }]] : []),
+    ['Supprimer', confirmer('Confirmer la suppression', agir('c-supprimer', { id: k.id }, 'Coque supprimée.'))]], choixMod(k)); }, d => etat({ ...d.k, publie: null }, STATUTSH, 'Modifie-la nettement pour la soumettre à nouveau.'));
+  const voir3d = d => ['Voir', () => ouvrirCoque(d.k)], sous = d => 'par ' + d.k.auteur + '. ' + faitsC(d.k.coque).join(', ') + (d.k.motifs ? '. Signalée : ' + d.k.motifs : '');
+  $('c-z-vote').hidden = !at.length; liste('c-vote', de(at), d => [voir3d(d), ['Pour', agir('c-voter', { id: d.k.id, pour: 1 }, 'Vote compté.')], ['Contre', agir('c-voter', { id: d.k.id, pour: 0 }, 'Vote compté.')]], sous);
+  $('c-z-mod').hidden = !sg.length; liste('c-mod', de(sg), d => [[d.k.statut === 'attente' ? 'Publier' : 'Garder en ligne', agir('c-moderer', { id: d.k.id, faire: 'public', motif: 'verifie' }, 'Coque en ligne.'), 'fort'], ['Refuser', agir('c-moderer', { id: d.k.id, faire: 'refuse' }, 'Coque refusée.')], ['Retirer…', () => ouvrirCoque(d.k, true), 'go']], sous);
+  liste('c-retires', de(rt), d => [['Remettre', agir('c-moderer', { id: d.k.id, faire: 'public' }, 'Coque remise en ligne.')]], d => 'par ' + d.k.auteur + '. Retirée par ' + (d.k.par ?? 'un ancien membre') + ' : ' + d.k.retrait);
+}
 // un onglet, une adresse ; « communaute » : les visages, ceux de la communaute d'abord (#humeurs est deja l'editeur d'humeurs)
-const VUES = { galerie: 'Visages', visages: 'Visages', communaute: 'Visages', yeux: 'Yeux', 'galerie-humeurs': 'Humeurs' }, FILTRES = ['Visages', 'Yeux', 'Humeurs'];
+const VUES = { galerie: 'Visages', visages: 'Visages', communaute: 'Visages', yeux: 'Yeux', 'galerie-humeurs': 'Humeurs', 'galerie-coques': 'Coques' }, FILTRES = ['Visages', 'Yeux', 'Humeurs', 'Coques'];
 let filtreG = 'Visages', tagG = null;
 function filtrer() {
   const m = $('cherche').value.trim().toLowerCase(), ok = d => (!tagG || tagsDe(d).has(tagG)) && (!yeuxF || nomYeux(d) === yeuxF) && (!m || (d.nom + ' ' + d.auteur).toLowerCase().includes(m)), l = com.filter(ok), lh = hcom.filter(x => !m || (x.f.nom + ' ' + x.f.auteur).toLowerCase().includes(m)), lb = base.filter(d => ok(d) && (!d.cache || moi?.admin));
-  const n = m ? [lb.length + l.length, yeuxTrouves(m).length, lh.length] : null;      // pendant une recherche, chaque onglet dit combien il en a
-  choix('g-filtres', FILTRES.map((t, i) => n ? t + ' (' + n[i] + ')' : t), FILTRES.indexOf(filtreG), i => { location.hash = ['visages', 'yeux', 'galerie-humeurs'][i]; });
-  const v = filtreG === 'Visages'; $('z-visages').hidden = $('g-tags').hidden = !v; $('z-yeux').hidden = filtreG !== 'Yeux'; $('z-humeurs').hidden = filtreG !== 'Humeurs';
+  const n = m ? [lb.length + l.length, yeuxTrouves(m).length, lh.length, coquesTrouvees(m).flat().length] : null;      // pendant une recherche, chaque onglet dit combien il en a
+  choix('g-filtres', FILTRES.map((t, i) => n ? t + ' (' + n[i] + ')' : t), FILTRES.indexOf(filtreG), i => { location.hash = ['visages', 'yeux', 'galerie-humeurs', 'galerie-coques'][i]; });
+  const v = filtreG === 'Visages'; $('z-visages').hidden = $('g-tags').hidden = !v; $('z-yeux').hidden = filtreG !== 'Yeux'; $('z-humeurs').hidden = filtreG !== 'Humeurs'; $('z-coques').hidden = filtreG !== 'Coques';
   $('g-tags').replaceChildren(...['Toutes', ...F.TAGS].map((t, i) => { const b = el('button', { textContent: t, onclick: () => { tagG = i ? t : null; filtrer(); } }); b.setAttribute('aria-pressed', (tagG ?? 'Toutes') === t); return b; }));
   { const y = el('button', { className: 'yeuxb', textContent: 'Yeux seuls', title: 'Sans le fond de couleur ni la bouche : les yeux sur fond noir', onclick: basculerYeux }); y.setAttribute('aria-pressed', yeuxG); $('g-tags').append(y); }
   if (yeuxF) { const b = el('button', { textContent: 'Yeux : ' + yeuxF + ' ✕', title: 'Enlever ce filtre', onclick: () => { yeuxF = null; filtrer(); } }); b.setAttribute('aria-pressed', true); $('g-tags').prepend(b); }
-  if (v) { grilleG('g-base', lb); grilleG('g-com', l); } else if (filtreG === 'Yeux') grilleYeux(m); else grilleH('g-hum', lh);
+  if (v) { grilleG('g-base', lb); grilleG('g-com', l); } else if (filtreG === 'Yeux') grilleYeux(m); else if (filtreG === 'Coques') grilleCoques(m); else grilleH('g-hum', lh);
   $('plus').hidden = !suite; $('z-base').hidden = !lb.length;
   $('etat-hum').hidden = lh.length > 0; $('etat-hum').textContent = hcom.length ? 'Aucune humeur ne correspond à ta recherche.' : 'Encore aucune humeur publiée. Crée la première dans « Créer ».';
   $('etat-com').hidden = l.length > 0; $('etat-com').textContent = com.length ? 'Aucun visage ne correspond' + (tagG ? ' à « ' + tagG + ' »' : ' à ta recherche') + '.' : "Encore aucun visage publié. Dessine le premier dans l'éditeur.";
@@ -397,6 +432,7 @@ async function majCompte() { majParler();
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) return;
   $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) majAdmin();
+  tenter(majMesCoques);
   await tenter(async () => {
     const [m, at, sg, hm] = await Promise.all([api('mes'), api('attente'), modo() ? api('signales') : [], modo() ? api('h-merge') : []]); listeMerge(hm);
     const ns = [...sg, ...hm].filter(x => x.motifs).length; $('nbs').hidden = !ns; $('nbs').textContent = ns; $('nbs').title = ns + (ns > 1 ? ' signalements à traiter' : ' signalement à traiter');
@@ -1191,7 +1227,7 @@ function listeH(id, l, boutons, texte) {
   $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte hum' }, c, el('span', {}, x.f.nom, el('small', {}, ...[texte(x)].flat())), actions(boutons(x))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
 }
 // Avant de proposer une creation : les regles a accepter, la meme fenetre pour un visage et une humeur. Rend null si on annule.
-const REGLES = 1;      // la version du texte (section « regles » d'index.html), la meme que dans serveur/index.js
+const REGLES = 2;      // la version du texte (section « regles » d'index.html), la meme que dans serveur/index.js
 $('p-texte').append(...[...$('regles').children].map(x => x.cloneNode(true)));
 const accepter = (nom, genre, connu) => new Promise(ok => {
   const f = $('publication'); f.returnValue = ''; f.querySelector('form').reset(); f.querySelector('details').open = false; $('p-nom').textContent = 'Proposer «\u00a0' + nom + '\u00a0»'; $('z-parle').hidden = genre !== 'visage' || !!connu; $('p-hum').hidden = genre !== 'humeur';
@@ -1632,7 +1668,7 @@ $('r-texte').value = lire('recette', '');
 const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'legal', 'montage'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer', montage: 'selection' };
 function page() {
   const h = location.hash.slice(1); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
-  const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
+  const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if ($('f-coque').open) $('f-coque').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
   document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage(); if (p === 'editeur' && edEnRetard) tout();
   if (p === 'galerie') { filtreG = VUES[h]; $('z-visages').append(...(h === 'communaute' ? [$('z-com'), $('z-base')] : [$('z-base'), $('z-com')])); filtrer(); }
 }
