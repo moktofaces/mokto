@@ -321,6 +321,8 @@ async function juste() {                                        // la plus petit
 }
 
 // ---------- branchements
+// sur téléphone, la vue reste en haut pendant les réglages (blocs 1 à 4), puis s'en va : « Garde-la » et « Imprime » sont après l'atelier
+{ const petit = matchMedia('(max-width:860px)'), ranger = () => petit.matches ? $('atelier').after($('fin')) : $('cote').append($('fin')); petit.addEventListener('change', ranger); ranger(); }
 document.querySelectorAll('[data-pose]').forEach(b => b.onclick = () => { const k = b.dataset.pose; if (k === 'coupe') { memo(); const o = nouveau('coupe', { pos: [0, 0, dim[2] / 2] }); p.objets.push(o); choisi = o.id; pose = null; tout(); return recalculer(); } pose = pose === k ? null : k; choisi = null; aide(pose ? CONSIGNE[pose] : ''); tout(); });
 $('dedans').onclick = () => { mode = mode === 'coupe' ? 'fini' : 'coupe'; if (mode === 'coupe' && Math.sin(angle) < .6) angle = 1.05; montrer(); }; $('tranche').oninput = $('eclate').oninput = montrer;
 $('marge').oninput = e => { marge = +e.target.value; $('v-marge').textContent = marge + ' mm'; }; $('marge').onchange = () => majMateriel();
