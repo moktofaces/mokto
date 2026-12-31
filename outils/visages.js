@@ -1,4 +1,5 @@
 // Genere public/galerie/base.json : des visages plein ecran, la coque 3D fait le tour de la tete.
+// Les personnages originaux dessines ici sont sous licence CC BY-NC-SA 4.0 (LICENSE-CREATIONS.txt), pas AGPL : pas de vente.
 import fs from 'node:fs';
 const ici = f => new URL('../public/' + f, import.meta.url), N = 240;
 const F = new Function(fs.readFileSync(ici('moteur.js'), 'utf8') + '\nreturn Mokto;')();      // moteur.js est un script de page, sans export
