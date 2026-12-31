@@ -23,17 +23,35 @@ const demander = (b, t) => { b.dataset.sur = 1; b.textContent = b.ariaLabel = t;
 const LISTE = { Modifier: 'crayon', Supprimer: 'poubelle' };
 const MINES = { neutre: '😐', content: '😊', fache: '😠', surpris: '😲', dodo: '😴' }, mine = h => (MINES[h.code] ? MINES[h.code] + ' ' : '') + h.nom;
 
-// ---------- animation : seuls les visages visibles sont dessines ----------
+// ---------- animation : seuls les visages visibles sont dessines, dans un temps limite par passage ----------
 const acteurs = new Map(), calme = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const oeilPage = new IntersectionObserver(l => l.forEach(e => { const a = acteurs.get(e.target); if (a) a.vu = e.isIntersecting; }));
-function animer(cv, d) { let a = acteurs.get(cv); if (!a) { a = new F.Acteur(cv); a.t = performance.now(); a.pc += a.t; acteurs.set(cv, a); oeilPage.observe(cv); } a.charger(d.fond instanceof Uint8Array ? d : F.ouvrir(d)); a.figer(a.humeur); return a; }
+const noterVue = (k, marge) => new IntersectionObserver(l => { l.forEach(e => { const a = acteurs.get(e.target); if (a) a[k] = e.isIntersecting; }); if (calme) reveiller(); }, { rootMargin: marge });
+const oeilPage = noterVue('vu', '0px'), oeilPres = noterVue('pres', '250px');      // pres : bientot a l'ecran, on le prepare avant qu'il arrive
+// d : un visage, ou une fonction qui le donne. Un nouveau canvas attend d'etre a l'ecran, ou presque (preparerUn) ; l'humeur peut deja etre choisie.
+function animer(cv, d) {
+  let a = acteurs.get(cv); if (!a) { a = new F.Acteur(cv); a.t = performance.now(); a.pc += a.t; a.passe = 0; acteurs.set(cv, a); oeilPage.observe(cv); oeilPres.observe(cv); }
+  a.aCharger = d; if (a.v) preparerUn(a); else if (calme) reveiller(); a.figer(a.humeur); return a;
+}
+function preparerUn(a) { const d = typeof a.aCharger === 'function' ? a.aCharger() : a.aCharger; a.aCharger = null; a.charger(d.fond instanceof Uint8Array ? d : F.ouvrir(d)); }
 // un personnage : la coque 3D autour, l'ecran au milieu
 function perso(cv, d) {
   let b = cv.parentElement; if (!b?.classList.contains('perso')) { b = el('div', { className: 'perso' }); cv.replaceWith(b); b.append(el('i'), cv); }
   b.firstChild.innerHTML = '<svg viewBox="0 0 200 210" aria-hidden="true">' + F.coque(d.coque) + '</svg>'; return b;      // couleurs et type deja verifies
 }
-const oublier = boite => boite.querySelectorAll('canvas').forEach(c => { oeilPage.unobserve(c); acteurs.delete(c); });
-let der = 0; const boucle = t => { if (t - der > 40) { der = t; acteurs.forEach(a => a.vu && a.animer(t)); } requestAnimationFrame(boucle); };
+const oublier = boite => boite.querySelectorAll('canvas').forEach(c => { oeilPage.unobserve(c); oeilPres.unobserve(c); acteurs.delete(c); });
+// Un passage toutes les 40 ms, BUDGET ms de dessin au plus (un visage au moins). D'abord ceux qui attendent leur premier dessin, puis chacun son tour :
+// le plus ancien en tete. Sur un appareil lent, les visages bougent moins souvent mais la page reste fluide. Sous une fenetre ouverte, rien ne bouge.
+const BUDGET = 16; let der = 0, reveil = 0;
+function passage(t) {
+  const fin = performance.now() + BUDGET, devant = [...document.querySelectorAll('dialog[open]')].pop(), l = [...acteurs.values()], reste = () => performance.now() < fin; let fait = 0;
+  for (const a of [...l.filter(a => a.aCharger && a.vu), ...l.filter(a => a.aCharger && !a.vu && a.pres)]) { if (fait && !reste()) return true; fait++; try { preparerUn(a); a.dessiner(); } catch (e) { console.warn('visage illisible :', e); } }
+  if (calme) return false;
+  const quand = a => (a.maitre ?? a).passe, tour = l.filter(a => a.vu && a.v && (!devant || devant.contains(a.cv))).map(a => [quand(a), a]).sort((x, y) => x[0] - y[0]);
+  for (const [, a] of tour) { if (fait && !a.maitre && !reste()) break; fait++; a.passe = t; a.animer(t); }      // deux ecrans : le second suit toujours le premier
+  return false;
+}
+const boucle = t => { if (t - der > 40) der = passage(t) ? 0 : t; requestAnimationFrame(boucle); };
+function reveiller() { if (!reveil) reveil = requestAnimationFrame(t => { reveil = 0; if (passage(t)) reveiller(); }); }      // sans animation : seulement quand un visage attend
 if (!calme) requestAnimationFrame(boucle);
 
 // remix : un visage parti d'un autre garde le nom et l'auteur de celui-ci (site seulement, la carte l'ignore ; meme regle dans serveur/index.js)
@@ -82,8 +100,8 @@ function grilleYeux(m) {
   const l = yeuxTrouves(m); oublier($('g-yeux2')); $('etat-yeux').hidden = l.length > 0;
   $('g-yeux2').replaceChildren(...l.map(t => {
     const nom = t.m ? (t.m.tpl === F.DESSINE ? 'Dessinés au crayon' : t.m.tpl) : 'Classique', n = tous.filter(d => nomYeux(d) === nom).length, cv = el('canvas', { ariaHidden: 'true' });
-    const d = yeuxSeuls({ ...d0, yeux: d0.yeux.map(o => { const e = { ...o, blanc: '#ffffff', iris: '#3a9be0' }; delete e.modele; delete e.humeurs; return t.m ? { ...e, modele: structuredClone(t.m) } : e; }) });
-    const k = el('div', { className: 'carte g yeux-c' }, el('div', { className: 'h-yeux' }, cv), el('div', { className: 'bas' }, el('button', { className: 'voir', textContent: t.nom, onclick: () => ouvrirOeil(t, d, nom, n) })));
+    const d = () => yeuxSeuls({ ...d0, yeux: d0.yeux.map(o => { const e = { ...o, blanc: '#ffffff', iris: '#3a9be0' }; delete e.modele; delete e.humeurs; return t.m ? { ...e, modele: structuredClone(t.m) } : e; }) });
+    const k = el('div', { className: 'carte g yeux-c' }, el('div', { className: 'h-yeux' }, cv), el('div', { className: 'bas' }, el('button', { className: 'voir', textContent: t.nom, onclick: () => ouvrirOeil(t, d(), nom, n) })));
     const a = animer(cv, d); a.humeur = 0; return k;
   }));
 }
@@ -182,7 +200,7 @@ const SVG_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M
 let yeuxG = lire('yeuxG', false); const vu = d => yeuxG ? yeuxSeuls(d) : d;
 const versionYeux = d => F.verifier(F.fermer({ ...yeuxSeuls(d), id: undefined, source: undefined, nom: (d.nom + ' · yeux').slice(0, 24), auteur: d.auteur }));
 // le coeur : sur la carte dans la collection, dans la fiche pour la galerie
-function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, id === 'g-base' ? '' : d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), id === 'g-gardes' && cleV(d), votes(d.info)); perso(c, d); animer(c, vu(d)); if (d.cache) k.classList.add('cache'); return k; })); }
+function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, id === 'g-base' ? '' : d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), id === 'g-gardes' && cleV(d), votes(d.info)); perso(c, d); animer(c, () => vu(d)); if (d.cache) k.classList.add('cache'); return k; })); }
 function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, id !== 'g-hum' && 'humeur:' + x.f.code, votes(x)); k.classList.add('hum'); perso(c, d); jouerH(c, x.f, d); return k; })); }
 // ma collection : les coeurs (genre:ref) et ce qu'ils designent, charges a la connexion
 let coeurs = new Set(), gardes = { base: [], visages: [], humeurs: [] }, packs = [];
@@ -409,7 +427,8 @@ function rendre() { toile.charger(ed); figerToile(); perso($('mini'), ed); const
 function editer(d, id) { fermerEcran(true); arretDefile(); humed = 0; obj = null; ident = id ?? null; ecrire('ident', ident); d = F.verifier(d); ed = F.ouvrir(d); lireDoc(d); majTagsE(); passe = []; futur = []; coul = Math.min(1, doc.pal.length - 1); coul2 = Math.min(2, doc.pal.length - 1); slot = 0; elt = 0; $('f-nom').value = ed.nom; $('e-titre').textContent = ed.bouche ? 'Un visage' : 'Des yeux'; $('f-aut').value = lire('pseudo', ''); tout(); garder(); $('f-source').hidden = !ed.source; $('f-source').textContent = ed.source ? 'Remix ' + dapres(ed) : ''; $('f-source').title = ed.source ? 'Son nom restera affiché avec le tien.' : ''; }
 function remettre(f) { obj = null; trace = null; ed = JSON.parse(f.e); doc = { pal: [...f.pal], base: f.base, ops: JSON.parse(f.ops) }; grain = f.g; cache = null; rejouer(0); coul = Math.min(coul, doc.pal.length - 1); coul2 = Math.min(coul2, doc.pal.length - 1); elt = Math.min(elt, ed.yeux.length); tout(); garder(); }
 function revenir(de, vers) { if (!de.length) return; vers.push(photo()); remettre(de.pop()); }
-function tout() { rendre(); majOutils(); majPal(); majElts(); majCoque(); if (onglet === OCODE) { majRecette(); majTagsE(); } $('sauver').textContent = 'Enregistrer'; }
+let edEnRetard = false;                               // editeur cache : ses vignettes sont dessinees a son ouverture (page)
+function tout() { if (edEnRetard = $('editeur').hidden) return; rendre(); majOutils(); majPal(); majElts(); majCoque(); if (onglet === OCODE) { majRecette(); majTagsE(); } $('sauver').textContent = 'Enregistrer'; }
 // plein ecran : « visage » dessine sur la peau (e-1), « yeux » retouche les yeux au crayon. Annuler revient a l'etat d'avant l'ouverture
 function ouvrirEcran(m, avant = photo()) {
   poser(); ecran = m; avantEcran = avant; figerToile(); $('e-plein').hidden = false; document.body.style.overflow = 'hidden';
@@ -1511,7 +1530,7 @@ const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'sel
 function page() {
   const h = location.hash.slice(1); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
   const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
-  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage();
+  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage(); if (p === 'editeur' && edEnRetard) tout();
   if (p === 'galerie') { filtreG = VUES[h]; $('z-visages').append(...(h === 'communaute' ? [$('z-com'), $('z-base')] : [$('z-base'), $('z-com')])); filtrer(); }
 }
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = true; else $('publier').textContent = 'Proposer à la communauté';

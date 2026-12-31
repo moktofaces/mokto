@@ -7,6 +7,7 @@
 - **9 nouvelles bouches** : Vampire, Défenses, Pixels, Chewing-gum (la bulle gonfle quand la bouche s'ouvre), Triangle, Barbichette, Édentée, Tétine et Bave. **Pour les voir sur la carte, mets à jour son programme** (« Vérifier ma carte » puis « Mettre à jour », par le wifi). Une carte en 0.9 les montre en « En coin », une plus ancienne en « Petite ronde ».
 - 18 points de départ de plus pour créer une humeur : Bavard, Chanteur, Bâillement, Atchoum, Hoquet, Inquiet, Jaloux, Déçu, Soulagé, Perplexe, Machiavélique, Timide, Attendri, Hautain, Hypnotisé, Grognon, Espion et Ébloui.
 - À partir de cette version, une carte qui reçoit une bouche plus récente que son programme la montre toujours en « Petite ronde ».
+- **Le site est plus fluide, surtout sur téléphone** : le temps d'animation est limité, et chaque visage est dessiné quand il arrive à l'écran, plus tous d'un coup. Sur un appareil lent, les visages bougent un peu moins souvent, mais la page répond. La galerie se met en pause derrière une fiche ouverte.
 
 ## 0.9.0, 30 décembre 2026
 
