@@ -9,6 +9,8 @@
 
 enum { NEUTRE, CONTENT, FACHE, SURPRIS, DODO, NB_HUMEURS };          // numeros officiels : ils ne changent jamais
 static const int N = 240;
+static const int STYLES = 30;                // styles de bouche ; un style plus recent que ce programme devient « petite ronde »
+static const uint32_t POILS = 1u << 8 | 1u << 16 | 1u << 21 | 1u << 22 | 1u << 24 | 1u << 26 | 1u << 28 | 1u << 29;      // ceux ou quelque chose se dessine par-dessus (POIL, dans moteur.js)
 
 #pragma pack(push, 1)
 struct Oeil   { uint8_t x, y, rx, ry; int8_t cote; uint8_t ri, fente, lueur; uint32_t blanc, iris, paup, trt; };   // 24 octets, unites de 2 pixels
@@ -204,30 +206,30 @@ struct Moteur {
     }
     const Bouche &m = v.bouche; aBouche = m.actif; if (!aBouche) return;
     const float E = (m.ep ? m.ep : 100) / 100.0f, HT = (m.haut ? m.haut : 100) / 100.0f, D = (m.actif > 1 ? m.actif : 100) / 100.0f;      // reglages de forme
-    b.style = m.style; b.fx = m.x * 2 + mv[0] * m.w; b.x = ent(b.fx); b.fx16 = ent(b.fx * 16); const int db1 = mv[0] != 0; b.tire = false; b.rose = m.langue != m.dedans ? m.langue : 0xFF7088; b.trt = m.style == 4 || m.style == 5 || m.style == 10 || m.style == 17 ? lueur(m.trt, m.lueur) : m.trt; b.dedans = lueur(m.dedans, m.lueur); b.dent = m.dent; b.langue = m.langue;
+    b.style = m.style < STYLES ? m.style : 11; b.fx = m.x * 2 + mv[0] * m.w; b.x = ent(b.fx); b.fx16 = ent(b.fx * 16); const int db1 = mv[0] != 0; b.tire = false; b.rose = m.langue != m.dedans ? m.langue : 0xFF7088; b.trt = b.style == 4 || b.style == 5 || b.style == 10 || b.style == 17 ? lueur(m.trt, m.lueur) : m.trt; b.dedans = lueur(m.dedans, m.lueur); b.dent = m.dent; b.langue = m.langue;
     float op = p[4] * 2 * HT, cour = p[3] * 2 * HT, Y = m.y * 2;
-    if (m.style == 4 || m.style == 5) {                      // 4 = charbons, 5 = barres LED
+    if (b.style == 4 || b.style == 5) {                      // 4 = charbons, 5 = barres LED
       bFaite = nullptr;
       float pas = m.w * .5f * p[5]; int mx = 0;
       for (int i = -4; i <= 4; i++) {
         float q = i * i / 16.0f; b.hx[i + 4] = ent((b.fx + i * pas) * 16); b.hy[i + 4] = ent((Y + cour * .8f * (.5f - q) + mv[1] * .35f * pas * i) * 16);
-        float h = m.style == 5 ? (p[4] > 2 ? fabsf(sinf(t * .006f + i * 1.7f)) * op * .45f : 0) + 2 : op * .5f * (1 - q);
+        float h = b.style == 5 ? (p[4] > 2 ? fabsf(sinf(t * .006f + i * 1.7f)) * op * .45f : 0) + 2 : op * .5f * (1 - q);
         b.hh[i + 4] = ent(h * 16); if (b.hh[i + 4] > mx) mx = b.hh[i + 4];
       }
-      b.pas = ent(pas * 16); if (b.pas < 1) b.pas = 1; b.r = ent((m.style == 5 ? (b.pas * 2 / 5 < 44 ? b.pas * 2 / 5 + 1 : 44) : 74) * E); if (g > 1 && b.r < g * 8) b.r = g * 8;
+      b.pas = ent(pas * 16); if (b.pas < 1) b.pas = 1; b.r = ent((b.style == 5 ? (b.pas * 2 / 5 < 44 ? b.pas * 2 / 5 + 1 : 44) : 74) * E); if (g > 1 && b.r < g * 8) b.r = g * 8;
       int e = 28 + mx / 16 + (E > 1 || HT > 1 ? 16 : 0) + ent(fabsf(mv[1]) * 1.4f * pas); b.y0 = ((int)Y - e) & -g; b.y1 = ((int)Y + e + g - 1) & -g; b.xa = (((b.hx[0] - b.r) >> 4) - 2) & -g; b.xb = (((b.hx[8] + b.r) >> 4) + 2 + g) & -g; const int ex = (E > 1 ? 12 : 8) + db1; zone(b.x - ent(4 * pas) - ex, b.y0, b.x + ent(4 * pas) + ex, b.y1); return;
     }
     float w = m.w * 2 * p[5]; if (w < 8) w = 8; const float ep = (g * .6f > 3.2f ? g * .6f : 3.2f) * E; const int ex = (E > 1 ? ent(ep / 2) : 0) + db1; if (m.lueur && op < 12 && !(fi.drapeaux & BOUCHE_FERMEE)) op = 12;
-    const float pen = mv[1] * .35f * w; b.tire = m.style == 9 || mv[2] > .02f;
+    const float pen = mv[1] * .35f * w; b.tire = b.style == 9 || mv[2] > .02f;
     if (bFaite == &m && !memcmp(bP + 3, mv, sizeof mv) && bP[0] == p[3] && bP[1] == p[4] && bP[2] == p[5] && bD == fi.drapeaux) { zone(b.x - ent(w) - 6 - ex, b.y0, b.x + ent(w) + 6 + ex, b.y1); return; }      // rien n'a bouge : pas de racines carrees
     bFaite = &m; bP[0] = p[3]; bP[1] = p[4]; bP[2] = p[5]; memcpy(bP + 3, mv, sizeof mv); bD = fi.drapeaux; b.xa = N; b.xb = 0;
     float rond = op > 8 ? 1 - fabsf(p[3]) / 4 : 0; if (rond < 0) rond = 0;
     int lo = N * 16, hi = 0;
-    if (m.style > 5 && m.style != 9) {       // les formes a part, meme calcul dans moteur.js
-      const bool abso = m.style < 14 || m.style == 16;       // dh et db : des hauteurs sur l'ecran, ou des tailles de dents
+    if (b.style > 5 && b.style != 9) {       // les formes a part, meme calcul dans moteur.js
+      const bool abso = b.style < 14 || POILS >> b.style & 1;       // dh et db : des hauteurs sur l'ecran, ou des tailles de dents
       for (int x = 0; x < N; x++) {
-        b.oh[x] = 1; b.ob[x] = 0; b.dh[x] = 32; b.db[x] = -32; b.lg[x] = 0; b.haut[x] = b.bas[x] = 0; if (!(m.style > 11 ? forme2(m.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen) : forme(m.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen))) continue;
-        if (b.tire) { const int l = tirer(m.style, x, w, ep, op, HT, Y + cour * .25f, pen); if (l > hi) hi = l; }
+        b.oh[x] = 1; b.ob[x] = 0; b.dh[x] = 32; b.db[x] = -32; b.lg[x] = 0; b.haut[x] = b.bas[x] = 0; if (!(b.style > 20 ? forme3(b.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen) : b.style > 11 ? forme2(b.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen) : forme(b.style, x, w, ep, op, cour, Y, HT, D, m.langue != m.dedans, pen))) continue;
+        if (b.tire) { const int l = tirer(b.style, x, w, ep, op, HT, Y + cour * .25f, pen); if (l > hi) hi = l; }
         if (x < b.xa) b.xa = x; b.xb = x + 1;
         if (b.oh[x] < b.ob[x]) { if (b.oh[x] < lo) lo = b.oh[x]; if (b.ob[x] > hi) hi = b.ob[x]; }
         if (abso && b.dh[x] < b.db[x]) { if (b.dh[x] < lo) lo = b.dh[x]; if (b.db[x] > hi) hi = b.db[x]; }
@@ -242,12 +244,12 @@ struct Moteur {
       float e = a > w + .001f ? sqrtf(ep * ep - (a - w) * (a - w)) : ep * sqrtf(1 + pente * pente);
       b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.oh[x] = ent((H - e) * 16); b.ob[x] = ent((B + e) * 16);
       float dh = 0, db = 0, lg = 0;
-      if (m.style == 1) dh = 9 * D;
-      if (m.style == 2) { float z = 1 - fabsf(a - w * .55f) / (9 * D); db = z > 0 ? z * 18 * D : 0; }
-      if (m.style == 3) { float mi = 20 * D, z = fmodf(d + mi * 24, mi * 2), l = z < mi ? z : z - mi; float g = l < 3 * D || l > 17 * D ? 0 : 11 * D; if (z < mi) dh = g; else db = g; }
+      if (b.style == 1) dh = 9 * D;
+      if (b.style == 2) { float z = 1 - fabsf(a - w * .55f) / (9 * D); db = z > 0 ? z * 18 * D : 0; }
+      if (b.style == 3) { float mi = 20 * D, z = fmodf(d + mi * 24, mi * 2), l = z < mi ? z : z - mi; float g = l < 3 * D || l > 17 * D ? 0 : 11 * D; if (z < mi) dh = g; else db = g; }
       if (m.langue != m.dedans && c < w * .62f) lg = op * .45f * sqrtf(1 - c * c / (w * w * .3844f));
       b.dh[x] = ent(dh * 16); b.db[x] = ent(db * 16); b.lg[x] = ent(lg * 16);
-      int oh = b.oh[x] - (m.style == 2 ? b.db[x] : 0); if (oh < lo) lo = oh; if (b.ob[x] > hi) hi = b.ob[x]; if (b.tire) { const int l = tirer(m.style, x, w, ep, op, HT, Y + cour * .25f, pen); if (l > hi) hi = l; }
+      int oh = b.oh[x] - (b.style == 2 ? b.db[x] : 0); if (oh < lo) lo = oh; if (b.ob[x] > hi) hi = b.ob[x]; if (b.tire) { const int l = tirer(b.style, x, w, ep, op, HT, Y + cour * .25f, pen); if (l > hi) hi = l; }
     }
     b.y0 = (lo / 16 - 2) & -g; b.y1 = (hi / 16 + 1 + g) & -g; zone(b.x - ent(w) - 6 - ex, b.y0, b.x + ent(w) + 6 + ex, b.y1);
   }
@@ -332,6 +334,51 @@ struct Moteur {
     }
     b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16); b.oh[x] = ent((H - eh) * 16); b.ob[x] = ent((B + eb) * 16);
     if (st == 13) { b.oh[x] = imin(b.haut[x], b.dh[x]) - ent(eh * 16); b.ob[x] = imax(b.bas[x], b.db[x]) + ent(eb * 16); }
+    return true;
+  }
+  // les bouches 21 a 29, meme calcul dans moteur.js (forme3)
+  bool forme3(int st, int x, float w, float ep, float op, float cour, float Y0, float HT, float D, bool lang, float pen) {
+    const float d = cx[x] / 16.0f - b.fx, a = fabsf(d), c = fminf(a, w), u = c / w, q = u * u, Y = Y0 + pen * limite(d / w), s = cour * (.5f - q);
+    float H = Y, B = Y, eh = 0, eb = 0, lg = 0; if (a > w + ep) return false;
+    const float bout = a > w + .001f ? sqrtf(ep * ep - (a - w) * (a - w)) : 0.0f, pente = fabsf(cour * 2 * u / w), bord = bout > 0 ? bout : ep * sqrtf(1 + pente * pente);
+    auto poil = [&](float h, float l) { b.dh[x] = ent(h * 16); b.db[x] = ent(l * 16); };
+    if (st == 21) {                          // vampire : deux canines qui depassent, meme bouche fermee
+      H = Y + s - op * .2f * (1 - q); B = Y + s + op * .6f * (1 - q); eh = eb = bord; if (lang && u < .62f) lg = op * .35f * sqrtf(1 - q / .3844f);
+      const float fw = fmaxf(4.0f, w * .15f * D), fh = fmaxf(9.0f, w * .42f * HT), z = fabsf(a - w * .5f), y = H + eh * .5f, fo = fw + ep;
+      if (z < fo) eb = fmaxf(eb, y + (fh + ep * 2) * (1 - z / fo) - B); if (z < fw) poil(y, y + fh * (1 - z / fw));
+    } else if (st == 22) {                   // defenses : deux dents du bas remontent, un peu ecartees
+      H = Y + s - op * .4f * (1 - q); B = Y + s + op * .4f * (1 - q); eh = eb = bord; if (lang && u < .5f) lg = op * .3f * sqrtf(1 - q / .25f);
+      const float fw = fmaxf(4.0f, w * .17f * D), fh = fmaxf(9.0f, w * .46f * HT), z = a - w * .62f, k = z < 0 ? -z / (fw * 1.3f) : z / (fw * .8f), k1 = z < 0 ? -z / (fw * 1.3f + ep) : z / (fw * .8f + ep), y = B + eb * .4f;
+      if (k1 < 1) eh = fmaxf(eh, H - y + (fh + ep * 2) * (1 - k1 * k1)); if (k < 1) poil(y - fh * (1 - k * k), y);
+    } else if (st == 23) {                   // pixels : un trait et une ouverture en escalier
+      const float per = fmaxf(4.0f, 7 * D), m = (floorf((a + .0137f) / per) + .5f) * per; auto r = [&](float v) { return floorf(v / per + .5037f) * per; }; if (m > w) return false;
+      const bool dernier = m + per > w; const float v = m * m / (w * w), l = Y0 + r(pen * m / w * (d < 0 ? -1 : 1) + cour * (.5f - v)), o = r(op * .5f * sqrtf(1 - v));
+      if (dernier) { H = B = l; eh = eb = fmaxf(per * .5f, o - per * .5f); } else if (m + per * 2 > w) { H = B = l; eh = eb = o + per * .5f; } else { H = l - o; B = l + o; eh = eb = per * .5f; }
+      if (lang && H < B && m < w * .55f) lg = r(o * .7f);
+    } else if (st == 24) {                   // chewing-gum : la bulle gonfle quand la bouche s'ouvre
+      const float r = fminf(w * .92f, w * .24f * HT + op * .8f), r1 = r + ep, y = Y + cour * .25f + r * .3f; H = B = Y + s; eh = eb = bord;
+      if (a < r1) { const float k = sqrtf(r1 * r1 - a * a); eh = fmaxf(eh, H - y + k); eb = fmaxf(eb, y + k - B); } if (a < r) { const float k = sqrtf(r * r - a * a); poil(y - k, y + k); }
+    } else if (st == 25) {                   // triangle : pointe en bas quand il sourit, en haut quand il est triste
+      const float W = w * .72f, v = fminf(1.0f, a / W), rh = w * .3f * HT + op * .6f, f = fmaxf(0.0f, fminf(1.0f, (cour + 6) / 12)), i = rh * (1 - v), y = Y - (2 * f - 1) * rh * .4f, p2 = rh / W, e = ep * sqrtf(1 + p2 * p2);
+      if (a > W + ep) return false; const float plat = a > W ? sqrtf(fmaxf(0.0f, ep * ep - (a - W) * (a - W))) : ep, o = a > W ? plat : e; H = y - i * (1 - f); B = y + i * f; eh = plat + (o - plat) * (1 - f); eb = plat + (o - plat) * f;
+      if (lang && v < .5f) lg = i * .55f * sqrtf(1 - v * v * 4);
+    } else if (st == 26) {                   // barbichette : une bouche simple, la barbe dessous suit la levre
+      H = Y + s - op * .3f * (1 - q); B = Y + s + op * .6f * (1 - q); eh = eb = bord; if (lang && u < .62f) lg = op * .4f * sqrtf(1 - q / .3844f);
+      const float bw = w * .5f, v = a / bw; if (v < 1) { const float y = B + eb + 3; poil(y, fmaxf(y, Y + fabsf(cour) * .5f + op * .6f + ep + 5 + w * .62f * HT * (1 - v * v) * D)); }
+    } else if (st == 27) {                   // edentee : des dents separees, il en manque une ; une seule en bas
+      const float per = fmaxf(7.0f, w * .38f), z = d + per * 2.5f; const int i = (int)floorf(z / per); const float v = z - i * per; const bool trou = v < 1.7337f || v > per - 1.7337f; H = Y + s * (op > 8 ? .6f : 1) - op * .35f * sqrtf(1 - q); B = Y + s + op * .65f * sqrtf(1 - q); eh = eb = bord;
+      if (!trou && i != 3) b.dh[x] = ent(fmaxf(0.0f, fminf(12 * D, (B - H) * .45f)) * 16); else b.dh[x] = 0; b.db[x] = !trou && i == 1 ? ent(fmaxf(0.0f, fminf(10 * D, (B - H) * .4f)) * 16) : 0;
+      if (lang && u < .62f) lg = op * .3f * sqrtf(1 - q / .3844f);
+    } else if (st == 28) {                   // tetine : la collerette (interieur), le bouton (dent) ; elle bouge quand il tete
+      const float W = w * .72f, R = w * .5f * HT * (1 + op * .008f), y = Y + op * .15f, W1 = W + ep, z = a / W1; if (z >= 1) return false;
+      const float i = a < W ? R * sqrtf(1 - a * a / (W * W)) : 0.0f, o = (R + ep) * sqrtf(1 - z * z), r = fminf(W, R) * .5f * D; H = y - i; B = y + i; eh = eb = o - i;
+      const float k = fminf(r, R * .8f); if (a < k) { const float h = sqrtf(k * k - a * a); poil(y - h, y + h); }
+    } else {                                 // bave : une goutte pend d'un cote de la levre
+      H = Y + s - op * .3f * (1 - q); B = Y + s + op * .7f * (1 - q); eh = eb = bord; if (lang && u < .62f) lg = op * .4f * sqrtf(1 - q / .3844f);
+      const float r = fmaxf(4.0f, w * .15f * D), z = fabsf(d - w * .5f), l = fmaxf(4.0f, w * .34f * HT) + op * .35f, r1 = r + ep * .7f, y = B - eb * .3f;
+      if (z < r1) eb = fmaxf(eb, y + l + sqrtf(r1 * r1 - z * z) - B); if (z < r) poil(y, y + l + sqrtf(r * r - z * z));
+    }
+    b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16); b.oh[x] = ent((H - eh) * 16); b.ob[x] = ent((B + eb) * 16);
     return true;
   }
   void zone(int x0, int y0, int x1, int y1) { x0 &= -g; y0 &= -g; x1 = (x1 + g - 1) & -g; y1 = (y1 + g - 1) & -g; if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > N) x1 = N; if (y1 > N) y1 = N; if (x0 < X0) X0 = x0; if (y0 < Y0) Y0 = y0; if (x1 > X1) X1 = x1; if (y1 > Y1) Y1 = y1;
@@ -430,7 +477,7 @@ struct Moteur {
         int dx = X - b.hx[i], dy = abs(Y - b.hy[i]) - b.hh[i]; if (b.style == 5 && dy < 0) dy = 0;
         s[x - x0] = mel(k, b.trt, disque(b.r * b.r - dx * dx - dy * dy, 2 * b.r)); continue;
       }
-      int poil = 0; if (b.style == 8 || b.style == 16) { const int u = couv(Y - b.dh[x]), v = couv(b.db[x] - Y); poil = u < v ? u : v; }
+      int poil = 0; if (POILS >> b.style & 1) { const int u = couv(Y - b.dh[x]), v = couv(b.db[x] - Y); poil = u < v ? u : v; }
       if (b.ob[x] < b.oh[x] || poil == 256) { if (poil) s[x - x0] = mel(k, b.dent, poil); continue; }
       const int h = b.haut[x], g = b.bas[x], dd = couv(Y - h), ds = couv(g - Y), in = g - h < 24 ? 0 : dd < ds ? dd : ds;
       if (in < 256) { int a = couv(Y - b.oh[x]), c = couv(b.ob[x] - Y); k = mel(k, b.trt, a < c ? a : c); }
@@ -440,8 +487,8 @@ struct Moteur {
       if (in) {
         uint32_t q = mel(b.dedans, 0x100810, 96 - (Y - h));
         if (b.lg[x]) q = mel(q, b.langue, couv(Y - (g - b.lg[x])));
-        if (b.dh[x] && (b.style < 4 || b.style == 15 || b.style == 18 || b.style == 19)) q = mel(q, b.dent, couv(h + b.dh[x] - Y));
-        if (b.db[x] && (b.style == 3 || b.style == 15 || b.style == 18)) q = mel(q, b.dent, couv(Y - (g - b.db[x])));
+        if (b.dh[x] && (b.style < 4 || b.style == 15 || b.style == 18 || b.style == 19 || b.style == 27)) q = mel(q, b.dent, couv(h + b.dh[x] - Y));
+        if (b.db[x] && (b.style == 3 || b.style == 15 || b.style == 18 || b.style == 27)) q = mel(q, b.dent, couv(Y - (g - b.db[x])));
         k = mel(k, q, in);
       }
       if (b.style == 2 && b.db[x]) { int u = couv(Y - (g - b.db[x])); k = mel(k, b.dent, u < ds ? u : ds); }

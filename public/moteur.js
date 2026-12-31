@@ -63,6 +63,9 @@ const Mokto = (() => {
     const u = x - tr(a / 2), w = y + tr(a / 2); return max((a - x - abs(y)) * 181 >> 8, tr((r * r - u * u - w * w) / (2 * r + 1)));
   }
 
+  // styles de bouche : leur nombre, et ceux ou quelque chose se dessine par-dessus (moustache, dents de lapin, canines, bulle...)
+  const STYLES = 30, POIL = [8, 16, 21, 22, 24, 26, 28, 29];
+
   class Acteur {
     constructor(canvas) {
       canvas.width = canvas.height = N; this.cv = canvas; this.x = canvas.getContext('2d');
@@ -107,8 +110,8 @@ const Mokto = (() => {
       b.tire = m.style === 9 || p[12] > .02;
       for (const k of ['haut', 'bas', 'dh', 'db', 'lg', 'oh', 'ob', 'lh', 'lb', 'lc']) b[k] = new Int16Array(N);
       if (m.style > 5 && m.style !== 9) {                // les formes a part, meme calcul dans moteur.h
-        const abso = m.style < 14 || m.style === 16;       // dh et db : des hauteurs sur l'ecran, ou des tailles de dents
-        for (let x = 0; x < N; x++) { b.oh[x] = 1; b.dh[x] = 32; b.db[x] = -32; if (this[m.style > 11 ? 'forme2' : 'forme'](m.style, b, x, w, ep, op, cour, Y, HT, D, m.langue !== m.dedans, pen)) { if (b.tire) hi = max(hi, this.tirer(m.style, b, x, w, ep, op, HT, p[12], Y + cour * .25, pen)); lo = min(lo, b.oh[x] < b.ob[x] ? b.oh[x] : lo, abso && b.dh[x] < b.db[x] ? b.dh[x] : lo); hi = max(hi, b.oh[x] < b.ob[x] ? b.ob[x] : 0, abso && b.dh[x] < b.db[x] ? b.db[x] : 0); } }
+        const abso = m.style < 14 || POIL.includes(m.style);       // dh et db : des hauteurs sur l'ecran, ou des tailles de dents
+        for (let x = 0; x < N; x++) { b.oh[x] = 1; b.dh[x] = 32; b.db[x] = -32; if (this[m.style > 20 ? 'forme3' : m.style > 11 ? 'forme2' : 'forme'](m.style, b, x, w, ep, op, cour, Y, HT, D, m.langue !== m.dedans, pen)) { if (b.tire) hi = max(hi, this.tirer(m.style, b, x, w, ep, op, HT, p[12], Y + cour * .25, pen)); lo = min(lo, b.oh[x] < b.ob[x] ? b.oh[x] : lo, abso && b.dh[x] < b.db[x] ? b.dh[x] : lo); hi = max(hi, b.oh[x] < b.ob[x] ? b.ob[x] : 0, abso && b.dh[x] < b.db[x] ? b.db[x] : 0); } }
         b.y0 = tr(lo / 16) - 2 & -this.g; b.y1 = tr(hi / 16) + 1 + this.g & -this.g; this.zone(bi - ent(w) - 6 - ex, b.y0, bi + ent(w) + 6 + ex, b.y1); return;
       }
       for (let x = 0; x < N; x++) {
@@ -204,6 +207,52 @@ const Mokto = (() => {
       if (st === 13) { b.oh[x] = min(b.haut[x], b.dh[x]) - ent(eh * 16); b.ob[x] = max(b.bas[x], b.db[x]) + ent(eb * 16); }
       return true;
     }
+    // les bouches 21 a 29 : 21 vampire, 22 defenses, 23 pixels, 24 chewing-gum, 25 triangle, 26 barbichette, 27 edentee, 28 tetine, 29 bave.
+    // poil (dh, db) : ce qui se dessine par-dessus, dans la couleur « dent » : canines, defenses, bulle, barbe, bouton de la tetine, goutte
+    forme3(st, b, x, w, ep, op, cour, Y0, HT, D, lang, pen) {
+      const d = this.cx[x] / 16 - b.x, a = abs(d), c = min(a, w), u = c / w, q = u * u, Y = Y0 + pen * max(-1, min(1, d / w)), s = cour * (.5 - q);
+      let H = Y, B = Y, eh = 0, eb = 0, lg = 0; if (a > w + ep) return false;
+      const bout = a > w + .001 ? sqrt(ep * ep - (a - w) * (a - w)) : 0, pente = abs(cour * 2 * u / w), bord = bout > 0 ? bout : ep * sqrt(1 + pente * pente);
+      const poil = (h, l) => { b.dh[x] = ent(h * 16); b.db[x] = ent(l * 16); };
+      if (st === 21) {                          // vampire : deux canines qui depassent, meme bouche fermee
+        H = Y + s - op * .2 * (1 - q); B = Y + s + op * .6 * (1 - q); eh = eb = bord; if (lang && u < .62) lg = op * .35 * sqrt(1 - q / .3844);
+        const fw = max(4, w * .15 * D), fh = max(9, w * .42 * HT), z = abs(a - w * .5), y = H + eh * .5, fo = fw + ep;
+        if (z < fo) eb = max(eb, y + (fh + ep * 2) * (1 - z / fo) - B); if (z < fw) poil(y, y + fh * (1 - z / fw));
+      } else if (st === 22) {                   // defenses : deux dents du bas remontent, un peu ecartees
+        H = Y + s - op * .4 * (1 - q); B = Y + s + op * .4 * (1 - q); eh = eb = bord; if (lang && u < .5) lg = op * .3 * sqrt(1 - q / .25);
+        const fw = max(4, w * .17 * D), fh = max(9, w * .46 * HT), z = a - w * .62, k = z < 0 ? -z / (fw * 1.3) : z / (fw * .8), k1 = z < 0 ? -z / (fw * 1.3 + ep) : z / (fw * .8 + ep), y = B + eb * .4;
+        if (k1 < 1) eh = max(eh, H - y + (fh + ep * 2) * (1 - k1 * k1)); if (k < 1) poil(y - fh * (1 - k * k), y);
+      } else if (st === 23) {                   // pixels : un trait et une ouverture en escalier
+        const per = max(4, 7 * D), m = (Math.floor((a + .0137) / per) + .5) * per, r = v => Math.floor(v / per + .5037) * per; if (m > w) return false;
+        const v = m * m / (w * w), dernier = m + per > w, l = Y0 + r(pen * m / w * (d < 0 ? -1 : 1) + cour * (.5 - v)), o = r(op * .5 * sqrt(1 - v));
+        if (dernier) { H = B = l; eh = eb = max(per * .5, o - per * .5); } else if (m + per * 2 > w) { H = B = l; eh = eb = o + per * .5; } else { H = l - o; B = l + o; eh = eb = per * .5; }
+        if (lang && H < B && m < w * .55) lg = r(o * .7);
+      } else if (st === 24) {                   // chewing-gum : la bulle gonfle quand la bouche s'ouvre
+        const r = min(w * .92, w * .24 * HT + op * .8), r1 = r + ep, y = Y + cour * .25 + r * .3; H = B = Y + s; eh = eb = bord;
+        if (a < r1) { const k = sqrt(r1 * r1 - a * a); eh = max(eh, H - y + k); eb = max(eb, y + k - B); } if (a < r) { const k = sqrt(r * r - a * a); poil(y - k, y + k); }
+      } else if (st === 25) {                   // triangle : pointe en bas quand il sourit, en haut quand il est triste
+        const W = w * .72, v = min(1, a / W), rh = w * .3 * HT + op * .6, f = max(0, min(1, (cour + 6) / 12)), i = rh * (1 - v), y = Y - (2 * f - 1) * rh * .4, p2 = rh / W, e = ep * sqrt(1 + p2 * p2);
+        if (a > W + ep) return false; const plat = a > W ? sqrt(max(0, ep * ep - (a - W) * (a - W))) : ep, o = a > W ? plat : e; H = y - i * (1 - f); B = y + i * f; eh = plat + (o - plat) * (1 - f); eb = plat + (o - plat) * f;
+        if (lang && v < .5) lg = i * .55 * sqrt(1 - v * v * 4);
+      } else if (st === 26) {                   // barbichette : une bouche simple, la barbe dessous suit la levre
+        H = Y + s - op * .3 * (1 - q); B = Y + s + op * .6 * (1 - q); eh = eb = bord; if (lang && u < .62) lg = op * .4 * sqrt(1 - q / .3844);
+        const bw = w * .5, v = a / bw; if (v < 1) { const y = B + eb + 3; poil(y, max(y, Y + abs(cour) * .5 + op * .6 + ep + 5 + w * .62 * HT * (1 - v * v) * D)); }
+      } else if (st === 27) {                   // edentee : des dents separees, il en manque une ; une seule en bas
+        const per = max(7, w * .38), z = d + per * 2.5, i = Math.floor(z / per), v = z - i * per, trou = v < 1.7337 || v > per - 1.7337; H = Y + s * (op > 8 ? .6 : 1) - op * .35 * sqrt(1 - q); B = Y + s + op * .65 * sqrt(1 - q); eh = eb = bord;
+        if (!trou && i !== 3) b.dh[x] = ent(max(0, min(12 * D, (B - H) * .45)) * 16); else b.dh[x] = 0; b.db[x] = !trou && i === 1 ? ent(max(0, min(10 * D, (B - H) * .4)) * 16) : 0;
+        if (lang && u < .62) lg = op * .3 * sqrt(1 - q / .3844);
+      } else if (st === 28) {                   // tetine : la collerette (interieur), le bouton (dent) ; elle bouge quand il tete
+        const W = w * .72, R = w * .5 * HT * (1 + op * .008), y = Y + op * .15, W1 = W + ep, z = a / W1; if (z >= 1) return false;
+        const i = a < W ? R * sqrt(1 - a * a / (W * W)) : 0, o = (R + ep) * sqrt(1 - z * z), r = min(W, R) * .5 * D; H = y - i; B = y + i; eh = eb = o - i;
+        const k = min(r, R * .8); if (a < k) { const h = sqrt(k * k - a * a); poil(y - h, y + h); }
+      } else {                                 // bave : une goutte pend d'un cote de la levre
+        H = Y + s - op * .3 * (1 - q); B = Y + s + op * .7 * (1 - q); eh = eb = bord; if (lang && u < .62) lg = op * .4 * sqrt(1 - q / .3844);
+        const r = max(4, w * .15 * D), z = abs(d - w * .5), l = max(4, w * .34 * HT) + op * .35, r1 = r + ep * .7, y = B - eb * .3;
+        if (z < r1) eb = max(eb, y + l + sqrt(r1 * r1 - z * z) - B); if (z < r) poil(y, y + l + sqrt(r * r - z * z));
+      }
+      b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16); b.oh[x] = ent((H - eh) * 16); b.ob[x] = ent((B + eb) * 16);
+      return true;
+    }
     pxOeil(q, x, y, fond) {
       const dx = this.cx[x] - q.x, dy = this.cx[y] - q.y; if (abs(dx) > q.rx + 64 || abs(dy) > q.ry + 64) return fond;
       const ux = sh(dx * dx * q.ax, 12), F = ux + sh(dy * dy * q.ay, 12), e = sh((65536 - F) * q.rm, 17), co = couv(e + this.bord); if (!co) return fond; if (q.plein) return mix(fond, q.blanc, co);
@@ -228,13 +277,13 @@ const Mokto = (() => {
         const X = this.cx[x], i = max(0, min(8, tr((X - b.hx[0] + (b.pas >> 1)) / b.pas))), dx = X - b.hx[i]; let dy = abs(Y - b.hy[i]) - b.hh[i];
         const r = b.r; if (b.style === 5) dy = max(0, dy); return mix(k, b.trt, couv(tr((r * r - dx * dx - dy * dy) / (2 * r))));
       }
-      const poil = b.style === 8 || b.style === 16 ? min(couv(Y - b.dh[x]), couv(b.db[x] - Y)) : 0;
+      const poil = POIL.includes(b.style) ? min(couv(Y - b.dh[x]), couv(b.db[x] - Y)) : 0;
       if (b.ob[x] < b.oh[x]) return mix(k, b.dent, poil);
       k = mix(k, b.trt, min(couv(Y - b.oh[x]), couv(b.ob[x] - Y))); const h = b.haut[x], s = b.bas[x], n = s - h < 24 ? 0 : min(couv(Y - h), couv(s - Y));
       if (b.style === 7 || b.style === 13) { k = mix(k, b.dent, min(couv(Y - b.dh[x]), couv(b.db[x] - Y))); k = mix(k, b.trt, min(couv(Y - h + 24), couv(s + 24 - Y))); }
       if (n) {
         let q = mix(b.dedans, 0x100810, borne(Y - h < 96 ? 96 - (Y - h) : 0));
-        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); const st = b.style; if (b.dh[x] && (st < 4 || st === 15 || st === 18 || st === 19)) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && (st === 3 || st === 15 || st === 18)) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
+        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); const st = b.style; if (b.dh[x] && (st < 4 || st === 15 || st === 18 || st === 19 || st === 27)) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && (st === 3 || st === 15 || st === 18 || st === 27)) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
       }
       if (b.style === 2 && b.db[x]) k = mix(k, b.dent, min(couv(Y - (s - b.db[x])), couv(s - Y)));
       if (b.tire && b.lc[x] > 0) {                       // la langue passe par-dessus la levre
@@ -283,7 +332,7 @@ const Mokto = (() => {
   }
 
   // ---- controle d'un visage venu d'ailleurs : renvoie un visage propre, ou null ----
-  const COQUES = ['Ronde', 'Monstre à cornes', 'Chat', 'Robot', 'Citrouille', 'Bonnet', 'Rocher', 'Bonnet et barbe'];
+  const COQUES = ['Ronde', 'Monstre à cornes', 'Chat', 'Robot', 'Citrouille', 'Bonnet', 'Rocher', 'Bonnet et barbe', 'Ourson', 'Chien', 'Grenouille', 'Hibou', 'Fantôme', 'Fraise', 'Planète', 'Borne d\'arcade', 'Vampire', 'Momie', 'Chevalier', 'Pirate', 'Sorcière', 'Dragon', 'Lapin', 'Renard', 'Lion', 'Pingouin', 'Requin', 'Abeille', 'Araignée', 'Licorne', 'Dinosaure', 'Extraterrestre', 'Astronaute', 'Champignon', 'Cactus', 'Ananas', 'Couronne', 'Cupcake', 'Poulpe', 'Créature à boulons'];
   const SITES = ['makerworld.com', 'printables.com', 'thingiverse.com', 'cults3d.com', 'thangs.com', 'github.com'];
   // lien vers un modele 3D : https, et seulement vers un site de modeles connu
   function lien(u) { try { const l = new URL(u), h = l.hostname.replace(/^www\./, ''); return l.protocol === 'https:' && !l.username && SITES.includes(h) && l.href.length <= 200 ? l.href : ''; } catch { return ''; } }
@@ -299,7 +348,7 @@ const Mokto = (() => {
         nom: t(d.nom, 24) || 'Sans nom', auteur: t(d.auteur, 24) || 'Anonyme', pal: d.pal.map(c), fond: l(d.fond), devant: l(d.devant), grain: [2, 4, 8].includes(d.grain) ? d.grain : 1,
         yeux: d.yeux.map(o => ({ x: n(o.x, 0, 119), y: n(o.y, 0, 119), rx: n(o.rx, 2, 40), ry: n(o.ry, 2, 40), cote: n(o.cote, -1, 1), ri: n(o.ri, 1, 38), fente: +!!o.fente, lueur: o.lueur === 2 ? 2 : +!!o.lueur, blanc: c(o.blanc), iris: c(o.iris), paup: c(o.paup), trt: c(o.trt) })),
         coque: (q => ({ type: n(q.type ?? 0, 0, COQUES.length - 1), couleur: c(q.couleur ?? d.pal[0]), accent: c(q.accent ?? '#ffcb2e'), modele: lien(q.modele) }))(d.coque && typeof d.coque === 'object' ? d.coque : {}),
-        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 20), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) }))(d.bouche) : null
+        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, STYLES - 1), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) }))(d.bouche) : null
       };
     } catch { return null; }
   }
@@ -393,6 +442,38 @@ const Mokto = (() => {
       () => pieds + rond + p('M28 84Q26 18 100 18t72 66Q100 44 28 84Z', a) + p('M172 84Q174 18 100 18q52 8 54 54Z', ao) + `<circle cx="100" cy="15" r="13" fill="${teinte(a, .75)}"/>`,
       () => p('M52 182h38v24H46ZM148 182h-38v24h44Z', o) + p('M30 62 58 40l40 4 44-6 30 26 6 54-10 46-34 24-66 2-36-18-10-56Z', c) + p('M172 64l6 54-10 46-34 24-66 2 70-16 22-30Z', o) + p('M40 54 58 40l40 4 20-3-8 12-22 2-12 10-12-8Z', a),
       () => p('M26 96Q8 206 100 208T174 96Z', '#f4f7fc') + p('M174 96q18 108-74 112q60-20 60-90Z', '#c8d2e4') + rond + p('M28 82Q40 4 118 8q58 6 72 74l-16 6Q150 60 150 60Q80 44 28 82Z', a) + p('M118 8q58 6 72 74l-16 6Q160 40 118 8Z', ao) + p('M24 88Q100 30 176 88l-6 12Q100 48 30 100Z', '#f4f7fc') + '<circle cx="184" cy="92" r="13" fill="#f4f7fc"/>',
+      () => pieds + `<circle cx="42" cy="50" r="24" fill="${a}"/><circle cx="158" cy="50" r="24" fill="${a}"/><circle cx="42" cy="52" r="12" fill="${ao}"/><circle cx="158" cy="52" r="12" fill="${ao}"/><ellipse cx="22" cy="146" rx="16" ry="26" fill="${a}"/><ellipse cx="178" cy="146" rx="16" ry="26" fill="${ao}"/>` + rond,
+      () => p('M160 172Q202 168 194 126Q192 114 184 122Q184 154 154 158Z', ao) + pieds + rond + p('M52 44Q18 46 10 100Q4 142 20 150Q38 152 42 104Q44 70 62 52Z', a) + p('M148 44Q182 46 190 100Q196 142 180 150Q162 152 158 104Q156 70 138 52Z', a) + p('M190 100Q196 142 180 150Q172 151 167 140Q184 126 178 66Q187 80 190 100Z', ao),
+      () => pieds + p('M40 206l-14-2 8-14h48l10 14-14 2-10-6-8 6-8-6ZM160 206l14-2-8-14h-48l-10 14 14 2 10-6 8 6 8-6Z', a) + `<circle cx="60" cy="52" r="28" fill="${c}"/><circle cx="140" cy="52" r="28" fill="${c}"/><ellipse cx="100" cy="118" rx="86" ry="73" fill="${c}"/>` + p('M186 118Q184 186 100 191Q150 172 164 74Q186 92 186 118Z', o),
+      () => p('M32 64Q26 34 36 14Q58 30 88 42ZM168 64Q174 34 164 14Q142 30 112 42Z', c) + p('M168 64Q174 34 164 14Q158 40 150 54Z', o) + pieds + rond + p('M34 84Q8 110 14 172Q34 160 42 130ZM166 84Q192 110 186 172Q166 160 158 130Z', a) + p('M166 84Q192 110 186 172L177 164Q182 122 166 84Z', ao),
+      () => p('M30 116Q8 116 6 92Q6 80 16 84Q24 98 36 98ZM170 116Q192 116 194 92Q194 80 184 84Q176 98 164 98Z', a) + p('M24 115a76 76 0 0 1 152 0L186 198Q174 210 162 200Q150 190 138 200Q126 210 112 200Q100 192 88 200Q74 210 62 200Q50 190 38 200Q26 210 14 198Z', c) + p('M162 71a76 76 0 0 1 14 44L186 198Q174 210 162 200Q156 195 150 195Q168 140 162 71Z', o),
+      () => pieds + rond + [[36, 92], [32, 124], [42, 156], [164, 92], [168, 124], [158, 156], [66, 178], [134, 178]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="2.6" ry="4" fill="${cl}"/>`).join('') + p('M96 40Q94 20 108 6l10 5Q106 24 106 40Z', ao) + p('M100 34Q134 34 158 62L146 66 150 84 128 62 118 76 100 54 82 76 72 62 50 84 54 66 42 62Q66 34 100 34Z', a),
+      () => pieds + p('M4 146Q-4 130 32 122L36 134Q20 140 24 146Q60 152 168 106Q178 98 164 98L160 86Q198 82 194 98Q184 126 84 150Q14 164 4 146Z', a) + rond + `<circle cx="66" cy="58" r="9" fill="${o}"/><circle cx="142" cy="66" r="6" fill="${o}"/><circle cx="36" cy="100" r="6" fill="${o}"/>`,
+      () => `<rect x="24" y="22" width="152" height="182" rx="8" fill="${c}"/>` + p('M34 30h132v18H34Z', cl) + p('M10 16h18v60l6 8v78l8 10v32H10ZM190 16h-18v60l-6 8v78l-8 10v32h32Z', a) + p('M190 16h-9v188h9Z', ao) + p('M22 178h156l8 20H14Z', a) + p('M14 198h172v8H14Z', ao) + p('M50 164h5v20h-5Z', o) + `<circle cx="52.5" cy="162" r="8" fill="${cl}"/><circle cx="128" cy="188" r="6" fill="${c}"/><circle cx="148" cy="188" r="6" fill="${c}"/>`,
+      () => p('M22 206Q12 120 34 74L166 74Q188 120 178 206L160 192 142 206 122 194 100 206 78 194 58 206 40 192Z', a) + pieds + p('M34 86L4 36Q34 44 62 62L46 160Q24 130 34 86ZM166 86L196 36Q166 44 138 62L154 160Q176 130 166 86Z', a) + p('M166 86L196 36Q180 62 176 110L162 140Q176 118 166 86Z', ao) + rond + p('M27 94Q34 30 100 30T173 94Q152 62 128 60L100 72 72 60Q48 62 27 94Z', a) + p('M150 50Q170 66 173 94Q164 78 146 68Z', ao),
+      () => pieds + rond + [['M30 86Q70 60 118 41L132 46Q76 66 25 102Z', a], ['M60 50Q110 62 164 74L170 86Q110 70 48 62Z', cl], ['M24 124Q34 150 58 178L72 186Q40 152 27 110Z', a], ['M176 116Q160 156 122 188L104 191Q150 160 171 98Z', cl], ['M36 156Q80 186 142 178L154 168Q92 176 30 142Z', a]].map(x => p(...x)).join('') + p('M168 88Q196 90 192 112L184 106 180 114Q180 100 172 100Z', cl),
+      () => p('M100 34Q96 8 124 4Q168 0 178 46Q160 30 142 30Q120 28 112 44Z', a) + p('M178 46Q176 12 146 6Q160 18 178 46Z', ao) + p('M24 206V112a76 76 0 0 1 152 0V206Z', c) + p('M176 206V112a76 76 0 0 0-14-44V206Z', o) + p('M14 192H186V208H14Z', o) + p('M95 34h10V60H95Z', cl) + p('M22 116a78 78 0 0 1 156 0H164a64 64 0 0 0-128 0Z', a) + p('M178 116a78 78 0 0 0-20-52L148 74a64 64 0 0 1 16 42Z', ao) + `<circle cx="22" cy="118" r="10" fill="${ao}"/><circle cx="178" cy="118" r="10" fill="${ao}"/>` + [70, 85, 100, 115, 130].map(x => p(`M${x - 2} 178h4v12h-4Z`, o)).join(''),
+      () => pieds + rond + p('M6 62Q2 46 10 36Q56 44 72 14Q100-6 128 14Q144 44 190 36Q198 46 194 62Q148 50 100 50T6 62Z', a) + p('M194 62Q198 46 190 36Q166 40 150 32Q162 46 160 54Z', ao) + p('M88 26a12 12 0 0 1 24 0Q112 33 107 35V42H93V35Q88 33 88 26Z', '#f4f1ea') + `<circle cx="95" cy="27" r="3" fill="${ao}"/><circle cx="105" cy="27" r="3" fill="${ao}"/>`,
+      () => pieds + rond + p('M54 52Q74 22 92 12Q118-4 158 6Q134 16 134 30Q138 44 148 56Z', a) + p('M158 6Q134 16 134 30Q138 44 148 56L124 52Q116 20 158 6Z', ao) + `<ellipse cx="100" cy="58" rx="96" ry="13" fill="${ao}"/><ellipse cx="100" cy="54" rx="96" ry="12" fill="${a}"/>` + p('M58 44Q100 56 145 46L149 56Q100 68 53 54Z', '#f4f1ea') + p('M92 47h16v15H92Z', '#f2c230') + p('M96 51h8v7h-8Z', a),
+      () => p('M38 96Q8 84 2 50Q20 58 34 54Q46 62 56 78ZM162 96Q192 84 198 50Q180 58 166 54Q154 62 144 78Z', a) + p('M162 96Q192 84 198 50Q186 78 154 86Z', ao) + p('M158 176Q196 192 196 160L186 164Q190 150 194 146Q204 180 184 196Q164 202 146 190Z', o) + pieds + p('M66 52Q44 34 48 6Q62 14 84 44ZM134 52Q156 34 152 6Q138 14 116 44Z', a) + p('M134 52Q156 34 152 6Q148 32 126 46Z', ao) + p('M88 44L100 16 112 44Z', a) + rond,
+      () => p('M58 60Q34 6 58 0Q84 2 90 46ZM142 60Q166 6 142 0Q116 2 110 46Z', c) + p('M142 60Q166 6 142 0Q152 20 130 54Z', o) + p('M66 44Q48 12 60 9Q74 12 80 42ZM134 44Q152 12 140 9Q126 12 120 42Z', a) + pieds + rond,
+      () => p('M150 182Q206 176 196 120Q192 104 182 98Q180 130 148 150Z', a) + p('M196 120Q192 104 182 98Q181 112 175 124Q184 130 197 130Z', '#f8f4ec') + p('M28 98L22 8Q60 22 88 46ZM172 98l6-90q-38 14-66 38Z', c) + p('M38 64L33 27Q56 36 70 50ZM162 64l5-37q-23 9-37 23Z', '#f8f4ec') + pieds + rond,
+      () => p('M172 176Q202 178 190 146L184 150Q190 168 168 166Z', o) + `<circle cx="190" cy="142" r="9" fill="${a}"/>` + p(Array.from({ length: 28 }, (_, i) => { const t = i / 28 * 2 * Math.PI, r = i % 2 ? 78 : 99; return (i ? 'L' : 'M') + Math.round(100 + r * Math.sin(t)) + ' ' + Math.round(108 - r * Math.cos(t)); }).join('') + 'Z', a) + pieds + `<circle cx="46" cy="52" r="17" fill="${c}"/><circle cx="154" cy="52" r="17" fill="${c}"/><circle cx="46" cy="54" r="9" fill="${ao}"/><circle cx="154" cy="54" r="9" fill="${ao}"/>` + rond,
+      () => p('M100 40Q84 26 82 12Q94 16 98 26Q98 12 104 2Q110 14 106 26Q112 16 122 14Q118 30 106 40Z', a) + p('M34 78Q2 116 8 172Q34 160 42 128ZM166 78Q198 116 192 172Q166 160 158 128Z', o) + p('M100 36Q178 36 178 118T100 196 22 118 100 36Z', c) + p('M160 66Q178 86 178 118Q178 196 100 196Q160 176 160 66Z', o) + p('M52 206Q42 200 54 192L84 188Q96 200 86 206L78 201 70 207 62 201ZM148 206Q158 200 146 192L116 188Q104 200 114 206L122 201 130 207 138 201Z', a),
+      () => p('M78 44Q96 30 104 2Q130 20 128 46Z', a) + p('M104 2Q130 20 128 46L116 44Q122 20 104 2Z', ao) + p('M34 128Q8 142 2 178Q30 172 50 158ZM166 128Q192 142 198 178Q170 172 150 158Z', a) + p('M166 128Q192 142 198 178Q186 156 154 150Z', ao) + pieds + rond + Array.from({ length: 16 }, (_, i) => i).filter(i => i % 8 !== 3 && i % 8 !== 4).map(i => { const q = (i + .5) / 16 * 2 * Math.PI, f = (t, r) => (100 + r * Math.sin(t)).toFixed(1) + ' ' + (115 - r * Math.cos(t)).toFixed(1); return p(`M${f(q - .15, 74)}L${f(q + .15, 74)} ${f(q, 60)}Z`, '#f8f4ec'); }).join(''),
+      () => `<ellipse cx="34" cy="60" rx="24" ry="30" fill="#f4f7fc"/><ellipse cx="166" cy="60" rx="24" ry="30" fill="#dfe6f2"/>` + p('M76 46Q74 20 58 14L61 9Q80 14 83 44ZM124 46Q126 20 142 14L139 9Q120 14 117 44Z', a) + `<circle cx="58" cy="12" r="7" fill="${a}"/><circle cx="142" cy="12" r="7" fill="${a}"/>` + pieds + rond + p('M48 60Q60 48 74 44L78 192 62 181Q30 150 28 92Q34 74 48 60ZM152 60Q140 48 126 44L122 192 138 181Q170 150 172 92Q166 74 152 60Z', a) + p('M30 86L24 118Q24 126 26 132L36 100ZM170 86L176 118Q176 126 174 132L164 100Z', c),
+      () => [0, 1, 2, 3].map(i => p(`M44 ${106 + i * 14}Q${22 - i * 2} ${62 + i * 22} ${10 - i} ${84 + i * 26}L${4 + i * 4} ${132 + i * 22}L${9 + i * 4} ${133 + i * 22}L${16 - i} ${88 + i * 26}Q${26 - i * 2} ${76 + i * 22} 44 ${116 + i * 14}ZM156 ${106 + i * 14}Q${178 + i * 2} ${62 + i * 22} ${190 + i} ${84 + i * 26}L${196 - i * 4} ${132 + i * 22}L${191 - i * 4} ${133 + i * 22}L${184 + i} ${88 + i * 26}Q${174 + i * 2} ${76 + i * 22} 156 ${116 + i * 14}Z`, i % 2 ? ao : a)).join('') + pieds + rond,
+      () => p('M44 68L42 26Q62 34 76 48ZM156 68l2-42q-20 8-34 22Z', c) + p('M50 54L49 38 64 48ZM150 54l1-16-15 10Z', a) + p('M118 42Q136 24 156 40Q176 42 176 62Q194 74 186 94Q198 112 184 128Q190 150 170 158L150 80Z', a) + p('M176 62Q194 74 186 94Q198 112 184 128Q190 150 170 158Q182 110 176 62Z', ao) + pieds + rond + p('M88 48L100 0 112 48Q100 54 88 48Z', '#fdf3d0') + p('M91 36L110 28 111 34 90 43ZM95 21L106 15 108 20 93 28Z', '#e6c66a'),
+      () => p('M152 188Q196 196 199 150Q180 172 150 160Z', o) + p('M46 62L38 38 62 44 70 22 88 36 100 10 112 36 130 22 138 44 162 38 154 62Z', a) + p('M112 36L130 22 138 44 162 38 154 62 128 50Z', ao) + p('M30 138Q8 138 8 154Q14 162 20 154Q26 156 38 152ZM170 138Q192 138 192 154Q186 162 180 154Q174 156 162 152Z', o) + pieds + rond,
+      () => p('M72 46Q70 22 48 16L50 10Q76 16 80 44ZM128 46Q130 22 152 16L150 10Q124 16 120 44Z', a) + `<circle cx="46" cy="13" r="10" fill="${a}"/><circle cx="154" cy="13" r="10" fill="${ao}"/><ellipse cx="14" cy="106" rx="14" ry="9" fill="${a}"/><ellipse cx="186" cy="106" rx="14" ry="9" fill="${ao}"/>` + pieds + p('M100 34Q190 34 182 104Q174 190 100 194Q26 190 18 104Q10 34 100 34Z', c) + p('M160 54Q186 72 182 104Q174 190 100 194Q168 160 160 54Z', o),
+      () => p('M30 76h140v86H30Z', '#dfe6f2') + p('M140 60L156 18 161 20 147 64Z', a) + `<circle cx="160" cy="14" r="7" fill="${a}"/><rect x="10" y="94" width="22" height="42" rx="8" fill="${a}"/><rect x="168" y="94" width="22" height="42" rx="8" fill="${ao}"/>` + pieds + rond + `<circle cx="100" cy="115" r="70" fill="${a}"/><circle cx="100" cy="115" r="64" fill="${ao}"/>`,
+      () => pieds + rond + p('M4 72Q10 2 100 2T196 72Q150 60 100 60T4 72Z', a) + p('M196 72Q192 16 140 6Q176 30 172 66Z', ao) + `<circle cx="100" cy="24" r="13" fill="#fbf6ea"/><circle cx="52" cy="34" r="10" fill="#fbf6ea"/><circle cx="148" cy="34" r="10" fill="#fbf6ea"/><circle cx="24" cy="56" r="7" fill="#fbf6ea"/><circle cx="176" cy="56" r="7" fill="#fbf6ea"/><circle cx="76" cy="49" r="6" fill="#fbf6ea"/><circle cx="126" cy="49" r="6" fill="#fbf6ea"/>`,
+      () => p('M36 126H16Q4 126 4 112V84Q4 74 13 74T22 84V106H36ZM164 118H184Q196 118 196 104V72Q196 62 187 62T178 72V98H164Z', c) + p('M184 118Q196 118 196 104V72Q196 62 187 62Q190 90 186 104Z', o) + p('M24 190V112a76 76 0 0 1 152 0V190Z', c) + p('M176 190V112a76 76 0 0 0-16-46V190Z', o) + p('M52 54h4V178h-4ZM74 42h4V60h-4ZM122 42h4V60h-4ZM34 92h4V176h-4ZM162 92h4V176h-4Z', cl) + p('M100 40Q82 36 80 24Q90 24 92 28Q90 14 100 8Q110 14 108 28Q110 24 120 24Q118 36 100 40Z', a) + `<circle cx="100" cy="30" r="5" fill="#fbf6ea"/>` + p('M22 178H178L168 208H32Z', a) + p('M14 166H186V182H14Z', a) + p('M168 166H186V182H178L168 208H152L162 182Z', ao),
+      () => p('M100 48Q58 40 46 12Q66 14 78 26Q74 10 82 0Q92 8 96 20Q96 6 104 0Q112 8 110 22Q116 8 126 4Q130 16 124 28Q138 14 156 16Q142 42 100 48Z', a) + p('M126 4Q130 16 124 28Q138 14 156 16Q142 42 100 48Q124 34 126 4Z', ao) + pieds + p('M100 38Q176 38 176 116T100 194 24 116 100 38Z', c) + p('M164 72Q176 92 176 116Q176 194 100 194Q166 172 164 72Z', o) + [[34, 92], [31, 116], [36, 142], [50, 164], [72, 180], [100, 186], [128, 180], [150, 164], [164, 142], [169, 116], [166, 92], [52, 66], [72, 50], [100, 45], [128, 50], [148, 66]].map(([x, y]) => p(`M${x} ${y - 6}l5 6-5 6-5-6Z`, cl)).join(''),
+      () => pieds + rond + p('M40 66L30 12 60 36 78 6 100 32 122 6 140 36 170 12 160 66Q100 44 40 66Z', a) + p('M122 6L140 36 170 12 160 66Q146 60 130 57Z', ao) + p('M40 66Q100 44 160 66L161 57Q100 34 39 57Z', cl) + `<circle cx="30" cy="12" r="7" fill="#fbf6ea"/><circle cx="78" cy="7" r="7" fill="#fbf6ea"/><circle cx="122" cy="7" r="7" fill="#fbf6ea"/><circle cx="170" cy="12" r="7" fill="#fbf6ea"/>`,
+      () => p('M18 96H182L164 208H36Z', c) + p('M182 96L164 208H146L160 96Z', o) + p('M32 104h6l12 100h-6ZM168 104h-6l-12 100h6ZM76 176h4v28h-4ZM98 178h4v26h-4ZM120 176h4v28h-4Z', o) + `<circle cx="100" cy="112" r="74" fill="${c}"/>` + p('M8 84Q4 64 26 60Q28 42 50 42Q54 26 76 26Q84 12 100 12T124 26Q146 26 150 42Q172 42 174 60Q196 64 192 84Q184 98 168 90Q150 58 100 56T32 90Q16 98 8 84Z', '#fdf6f0') + p('M150 42Q172 42 174 60Q196 64 192 84Q184 98 168 90Q176 72 150 42Z', '#e8dcd8') + `<circle cx="100" cy="10" r="10" fill="${a}"/>`,
+      () => p('M44 160Q20 166 14 188Q4 190 4 178L0 184Q2 204 20 202Q40 200 52 184ZM156 160Q180 166 186 188Q196 190 196 178L200 184Q198 204 180 202Q160 200 148 184Z', o) + p('M62 176Q48 186 46 200Q36 198 32 208H58Q70 200 78 186ZM138 176Q152 186 154 200Q164 198 168 208H142Q130 200 122 186ZM88 184Q84 196 74 208H96L100 190 104 208H126Q116 196 112 184Z', c) + rond + `<circle cx="48" cy="70" r="9" fill="${a}"/><circle cx="66" cy="54" r="5" fill="${a}"/><circle cx="148" cy="64" r="7" fill="${a}"/><circle cx="33" cy="106" r="5" fill="${a}"/><circle cx="166" cy="90" r="5" fill="${a}"/><circle cx="102" cy="46" r="6" fill="${a}"/>`,
+      () => p('M8 150h20v16H8ZM172 150h20v16H172Z', '#c9ced6') + p('M2 144h9v28H2ZM189 144h9v28h-9Z', '#eef1f5') + pieds + carre(20) + p('M20 66V34Q20 22 34 22H166Q180 22 180 34V66L166 58 152 70 136 54 120 60 100 50 82 60 64 54 48 70 34 58Z', a) + p('M180 66V34Q180 22 166 22H154Q164 26 164 38V60L166 58Z', ao),
     ][type]() + '<circle cx="100" cy="115" r="60" fill="#0b0812"/>';
   }
   return { N, U, COQUES, SITES, lien, coque, HUMEURS, ALIAS, REGLAGES, POSE, TEMPS, MAXE, jouer, deballerHumeurs, verifierHumeur, chargerHumeurs, trouver, cleYeux, Acteur, vue, verifier, ouvrir, fermer, paquet, deballer, entete, nomCarte };

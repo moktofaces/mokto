@@ -155,7 +155,7 @@ function calculer(p) {
   const seule = coupes.length === 1 && Math.abs(coupes[0].m[10]) < .7 ? inverse(coupes[0].m) : null, couche = m => { if (!seule) return m; const q = m.transform(seule), b = q.boundingBox(); return b.max[2] > -b.min[2] ? q : q.rotate([180, 0, 0]); };
   const face = morceaux.length === 2 && seule ? m => { const b = m.boundingBox(); return b.min[1] + b.max[1]; } : null; if (face) morceaux.sort((a, b) => face(a) - face(b));
   morceaux.forEach((m, i) => poser(face ? ['Devant', 'Derrière'][i] : morceaux.length > 1 ? 'Pièce ' + (i + 1) : 'Pièce', 'corps', m, couche(m)));
-  for (const a of couleurs) if (!a.m.isEmpty()) { poser(a.nom, 'accent', a.m); pieces[pieces.length - 1].coul = a.coul; }
+  for (const a of couleurs) if (!a.m.isEmpty()) { poser(a.nom, 'accent', a.m); Object.assign(pieces[pieces.length - 1], { coul: a.coul, libre: !!a.libre, devant: !!a.devant }); }
   const LE = L.filter(x => x.o.type === 'ecran');
   for (const { o, e } of LE) if (e.couvercle) { let c = F.intersect(e.couvercle[0]).add(e.couvercle[1].intersect(F)); if (enleve.length) c = M.Manifold.difference([c, ...enleve]); const g = c.decompose().filter(m => vol(m) > 40); if (g.length) { c = unir(g); poser('Trappe' + (LE.length > 1 ? ' ' + o.nom : ''), 'trappe', c, c.transform(inverse(o.m)).rotate([90, 0, 0])); } }
   for (const { o } of LE) poser('Bloc' + (LE.length > 1 ? ' ' + o.nom : ''), 'clips', tenon(p.mat.ecran).transform(o.m), tenonPlat(p.mat.ecran));

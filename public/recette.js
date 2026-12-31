@@ -3,10 +3,10 @@
 // Site seulement : le visage obtenu passe par Mokto.verifier comme les autres. Le dessin à main levée de l'éditeur n'est pas dans la recette.
 (() => {
   const F = Mokto, D = () => typeof Dessin !== 'undefined' ? Dessin : window.Dessin;      // yeux/dessin.js
-  const BOUCHES = ['Simple', 'Dents', 'Crocs', 'Citrouille', 'Charbons', 'Barres LED', 'Chat', 'Bec', 'Moustache', 'Langue tirée', 'Zigzag', 'Petite ronde', 'Cœur', 'Lèvres', 'Cousue', 'Dents serrées', 'Lapin', 'Vague', 'Requin', 'Grand rire', 'En coin'];
+  const BOUCHES = ['Simple', 'Dents', 'Crocs', 'Citrouille', 'Charbons', 'Barres LED', 'Chat', 'Bec', 'Moustache', 'Langue tirée', 'Zigzag', 'Petite ronde', 'Cœur', 'Lèvres', 'Cousue', 'Dents serrées', 'Lapin', 'Vague', 'Requin', 'Grand rire', 'En coin', 'Vampire', 'Défenses', 'Pixels', 'Chewing-gum', 'Triangle', 'Barbichette', 'Édentée', 'Tétine', 'Bave'];
   const CLASSIQUE = 'Classique', DESSINE = F.DESSINE ?? 'Dessiné';
   const DEFAUT = { peau: '#f0b060', yeux: { y: 48, ecart: 50, rx: 18, ry: 19, centre: 11, iris: '#3a9be0', blanc: '#ffffff', contour: '#2a1830' }, bouche: { y: 92, largeur: 30, contour: '#2a1830', interieur: '#8c1c3c', dents: '#ffffff', langue: '#ff7088' } };
-  const COQUES = () => F.COQUES ?? ['Ronde', 'Monstre à cornes', 'Chat', 'Robot', 'Citrouille', 'Bonnet', 'Rocher', 'Bonnet et barbe'];
+  const COQUES = () => F.COQUES ?? ['Ronde', 'Monstre à cornes', 'Chat', 'Robot', 'Citrouille', 'Bonnet', 'Rocher', 'Bonnet et barbe', 'Ourson', 'Chien', 'Grenouille', 'Hibou', 'Fantôme', 'Fraise', 'Planète', 'Borne d\'arcade', 'Vampire', 'Momie', 'Chevalier', 'Pirate', 'Sorcière', 'Dragon', 'Lapin', 'Renard', 'Lion', 'Pingouin', 'Requin', 'Abeille', 'Araignée', 'Licorne', 'Dinosaure', 'Extraterrestre', 'Astronaute', 'Champignon', 'Cactus', 'Ananas', 'Couronne', 'Cupcake', 'Poulpe', 'Créature à boulons'];
   const templates = () => (F.TEMPLATES ?? []).filter(t => t.nom !== DESSINE);
 
   class Faute extends Error {}
@@ -78,7 +78,7 @@
       bouche = { x: 60, y: B.y === undefined ? b.y : nombre(B.y, 10, 115, 'bouche.y'), w: B.largeur === undefined ? b.largeur : nombre(B.largeur, 4, 45, 'bouche.largeur'), style: B.style === undefined ? 1 : BOUCHES.indexOf(parmi(B.style, BOUCHES, 'bouche.style')),
         lueur: B.lueur === undefined ? 0 : +oui(B.lueur, 'bouche.lueur'), trt: B.contour === undefined ? b.contour : couleur(B.contour, 'bouche.contour'), dedans: B.interieur === undefined ? b.interieur : couleur(B.interieur, 'bouche.interieur'),
         ...Object.fromEntries([['ep', 'epaisseur'], ['haut', 'hauteur'], ['dents', 'tailleDents']].filter(([, k]) => B[k] !== undefined).map(([c, k]) => [c, nombre(B[k], 50, 200, 'bouche.' + k)])),
-        dent: B.dents === undefined ? { 7: '#f0982e', 8: '#3a2414', 13: '#e8486a' }[BOUCHES.indexOf(B.style)] ?? b.dents : couleur(B.dents, 'bouche.dents'), langue: B.langue === undefined ? b.langue : couleur(B.langue, 'bouche.langue') };
+        dent: B.dents === undefined ? { 7: '#f0982e', 8: '#3a2414', 13: '#e8486a', 24: '#ff8fc4', 26: '#3a2414', 28: '#ffd23e', 29: '#8fd8ff' }[BOUCHES.indexOf(B.style)] ?? b.dents : couleur(B.dents, 'bouche.dents'), langue: B.langue === undefined ? b.langue : couleur(B.langue, 'bouche.langue') };
     }
     const N2 = F.N * F.N, visage = F.verifier(F.fermer({ nom, auteur: '', pal: [peau, '#2a1830', '#ffd27a', '#c87c44', '#ffffff', '#ee4438', '#5cc8a8'], fond: new Uint8Array(N2), devant: new Uint8Array(N2), coque, yeux, bouche, tags: Array.isArray(r.tags) ? r.tags : undefined }));
     if (Array.isArray(r.tags)) for (const t of r.tags) if (!(F.TAGS ?? []).includes(t)) notes.push('tags : « ' + t + ' » est inconnu, ignoré.');
