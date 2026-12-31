@@ -14,5 +14,6 @@
   "d1_databases": [{ "binding": "DB", "database_name": "mokto", "database_id": "56d93faf-057c-41a6-81cc-2750613281d3", "preview_database_id": "00000000-0000-0000-0000-000000000000" }],
   // EXPEDITEUR : adresse d'envoi des codes, validée chez Resend.
   // Secrets, jamais ici (npx wrangler secret put NOM) : ADMIN, l'e-mail du compte administrateur, et RESEND_KEY.
-  "vars": { "EXPEDITEUR": "Mokto <code@moktofaces.com>" }
+  // COQUES : "1" ouvre la publication des coques. Fermée tant qu'aucune n'a été imprimée et montée pour de vrai.
+  "vars": { "COQUES": "0", "EXPEDITEUR": "Mokto <code@moktofaces.com>" }
 }

@@ -264,7 +264,37 @@ async function prendrePerso(v) {
   try { const r = await calcul('personnage', { nom: v.forme }); if (t !== tour) return; p.taille = tailleBase = r.taille; hauteurEcran = r.z / r.taille; await reformer(); if (t !== tour) return; pret = true; await equiper(r.z); if (t !== tour) return; dire(`${v.nom} : ${cm(dim[2])} de haut. Choisis ton écran et ta carte, puis télécharge.`); aide(''); tout(); recalculer(); }
   catch (x) { if (t !== tour) return; dire(x.message, true); aide(''); tout(); }
 }
-function choisirPerso(v) { perso = v?.nom ?? null; document.querySelectorAll('#persos button').forEach(b => b.setAttribute('aria-pressed', b.dataset.nom === perso)); }
+function choisirPerso(v) { perso = v?.nom ?? null; $('garder').disabled = $('q-nom').disabled = $('q-coul').disabled = $('q-acc').disabled = !v; $('q-note').textContent = v ? '' : 'Une coque faite depuis ton fichier ne s\'enregistre pas : le fichier reste sur ton appareil.'; mienne = null; $('q-mien').hidden = true; if (v) { $('q-nom').value = v.nom; $('q-coul').value = v.coque.couleur; $('q-acc').value = v.coque.accent; } document.querySelectorAll('#persos button').forEach(b => b.setAttribute('aria-pressed', b.dataset.nom === perso)); }
+// ---------- garder sa coque : une recette (le personnage et les réglages), jamais les pièces. Contrôlée par serveur/coques.js.
+let mienne = null;                                             // la coque de mon compte ouverte ici : { id }, sinon « Enregistrer » en crée une
+const api = async (a, corps) => { const r = await fetch('../api/' + a, corps ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mokto': '1' }, body: JSON.stringify(corps) } : {}), j = await r.json().catch(() => ({ erreur: 'serveur injoignable' })); if (!r.ok) throw Object.assign(Error(j.erreur ?? 'erreur inconnue'), { code: r.status }); return j; };
+const recette = () => ({ nom: $('q-nom').value.trim() || perso, visage: perso, couleur: couleurs[0], accent: couleurs[1], rot: p.rot, taille: p.taille, k: p.k, marge, dim, vider: p.vider, mat: { ecran: choix.ecran, esp: choix.esp, perso: choix.perso }, montre: p.montre && /^[vt]:/.test(p.montre.cle ?? '') ? p.montre : { ...p.montre, cle: 'v:' + perso }, objets: p.objets.map(({ id, nom, ...o }) => o) });
+async function ouvrirCoque(c, id) {                            // refaite à l'identique, avec le matériel de son auteur
+  const v = visages.find(x => x.nom === c.visage); if (!v) throw Error('Son personnage n\'existe plus.'); const t = vierge(), mien = choix;
+  choisirPerso(v); peindre(c.couleur, c.accent); $('q-nom').value = c.nom; $('q-coul').value = c.couleur; $('q-acc').value = c.accent; nom = c.nom.normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase().replace(/^-+|-+$/g, '') || 'mokto'; attendre(`Je prépare « ${c.nom} »…`);
+  choix = { ecran: c.mat.ecran, esp: c.mat.esp, perso: { ecran: { ...mat0.perso.ecran, ...c.mat.perso?.ecran }, esp: { ...mat0.perso.esp, ...c.mat.perso?.esp } } }; marge = c.marge; $('marge').value = marge; $('v-marge').textContent = marge + ' mm'; champs();
+  const r = await calcul('personnage', { nom: v.forme }); if (t !== tour) return; tailleBase = r.taille; hauteurEcran = r.z / r.taille;
+  p = { rot: c.rot, taille: c.taille, k: c.k, vider: { ...c.vider }, objets: c.objets.map((o, i) => ({ ...TYPES[o.type].reg, ...o, id: suite + i })), montre: c.montre }; suite += c.objets.length; await reformer(); if (t !== tour) return;
+  pret = true; mienne = id ? { id } : null; const autre = k => JSON.stringify(k === choix ? mat3() : (() => { const g = choix; choix = mien; const m = mat3(); choix = g; return m; })());
+  if (localStorage.getItem('mokto.materiel') && autre(choix) !== autre(mien)) { $('q-mien').hidden = false; $('q-mien').onclick = () => { choix = mien; $('q-mien').hidden = true; majMateriel(); }; }
+  aide(''); tout(); recalculer(); return true;
+}
+$('q-coul').oninput = $('q-acc').oninput = () => { peindre($('q-coul').value, $('q-acc').value); for (const m of pieces.children) m.children[0].material.color.copy(m.material.color).multiplyScalar(.45); voir(); };
+$('garder').onclick = async () => {
+  if (!pret || !perso) return; const b = $('garder'), note = (t, h, l) => $('q-note').replaceChildren(t, ...(h ? [el('a', { href: h, textContent: l })] : [])); b.disabled = true; const c = recette(), t = tour;
+  try { const r = await api('c-garder', { id: mienne?.id, coque: c }); if (t === tour) mienne = { id: r.id }; localStorage.removeItem('mokto.coque'); note(`« ${c.nom} » est enregistrée. `, '../#collection', 'Voir ma collection'); }
+  catch (x) { if (x.code === 401) { try { localStorage.setItem('mokto.coque', JSON.stringify(c)); } catch { /* navigation privée */ } note('Elle est gardée sur cet appareil. Pour la retrouver partout, ', '../#compte', 'connecte-toi, puis reviens ici.'); } else note('Ça n\'a pas marché : ' + x.message + '.'); }
+  finally { b.disabled = !perso; }
+};
+async function depart() {                                      // ?c= une coque publiée, ?m= une des miennes, ?p= un personnage ; sinon celle qui attendait la connexion
+  const u = new URLSearchParams(location.search);
+  try {
+    if (u.get('c')) { const k = await api('coque?code=' + encodeURIComponent(u.get('c'))); if (!k) throw Error('Cette coque n\'est plus publiée.'); if (await ouvrirCoque(k.coque)) dire(`« ${k.coque.nom} », par ${k.auteur}. Ajuste-la si tu veux, puis télécharge.`); return; }
+    if (u.get('m')) { const k = (await api('c-mes')).find(x => x.id === +u.get('m')); if (!k) throw Error('Cette coque n\'est plus dans ton compte.'); if (await ouvrirCoque(k.coque, ['public', 'retire'].includes(k.statut) ? null : k.id)) dire(`« ${k.coque.nom} » est ouverte.` + (k.statut === 'public' ? ' Elle est publiée : « Enregistrer » en fait une copie.' : '')); return; }
+    const b = localStorage.getItem('mokto.coque'); if (b && !u.get('p')) { if (await ouvrirCoque(JSON.parse(b))) dire('J\'ai repris ta coque. Connecte-toi pour l\'enregistrer dans ton compte.'); return; }
+  } catch (x) { console.error(x); await prendrePerso(visages[0]); return dire(x.message, true); }
+  return prendrePerso(visages.find(v => v.nom === u.get('p')) ?? visages[0]);
+}
 const FORMES = ['ronde', 'monstre', 'chat', 'robot', 'citrouille', 'bonnet', 'rocher', 'noel', 'ourson', 'chien', 'grenouille', 'hibou', 'fantome', 'fraise', 'planete', 'arcade', 'vampire', 'momie', 'chevalier', 'pirate', 'sorciere', 'dragon', 'lapin', 'renard', 'lion', 'pingouin', 'requin', 'abeille', 'araignee', 'licorne', 'dinosaure', 'extraterrestre', 'astronaute', 'champignon', 'cactus', 'ananas', 'couronne', 'cupcake', 'poulpe', 'creature'], FORMES_NOM = { Ferraille: 'ferraille' };
 async function galerie() {
   const l = await (await fetch('../galerie/base.json')).json(); visages = l.map(v => ({ nom: v.nom, coque: v.coque, forme: FORMES_NOM[v.nom] ?? FORMES[v.coque.type] ?? 'ronde', d: Mokto.ouvrir(v) })); listerYeux();
@@ -291,6 +321,8 @@ async function juste() {                                        // la plus petit
 }
 
 // ---------- branchements
+// sur téléphone, la vue reste en haut pendant les réglages (blocs 1 à 4), puis s'en va : « Garde-la » et « Imprime » sont après l'atelier
+{ const petit = matchMedia('(max-width:860px)'), ranger = () => petit.matches ? $('atelier').after($('fin')) : $('cote').append($('fin')); petit.addEventListener('change', ranger); ranger(); }
 document.querySelectorAll('[data-pose]').forEach(b => b.onclick = () => { const k = b.dataset.pose; if (k === 'coupe') { memo(); const o = nouveau('coupe', { pos: [0, 0, dim[2] / 2] }); p.objets.push(o); choisi = o.id; pose = null; tout(); return recalculer(); } pose = pose === k ? null : k; choisi = null; aide(pose ? CONSIGNE[pose] : ''); tout(); });
 $('dedans').onclick = () => { mode = mode === 'coupe' ? 'fini' : 'coupe'; if (mode === 'coupe' && Math.sin(angle) < .6) angle = 1.05; montrer(); }; $('tranche').oninput = $('eclate').oninput = montrer;
 $('marge').oninput = e => { marge = +e.target.value; $('v-marge').textContent = marge + ' mm'; }; $('marge').onchange = () => majMateriel();
@@ -313,5 +345,5 @@ addEventListener('drop', async e => { e.preventDefault(); $('depot').hidden = tr
 const LICENCE = `Coque et personnage : création de Mokto, https://moktofaces.com\nLicence CC BY-NC-SA 4.0 : https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr\n\nTu peux imprimer, offrir et modifier ces pièces en citant Mokto.\nTu ne peux pas les vendre, ni les fichiers, ni les objets imprimés.\nLes personnages connus appartiennent à leurs titulaires : aucune licence n'est donnée dessus.\n\nPour un usage commercial, demande d'abord : contact@moktofaces.com\n`;
 $('zip').onclick = () => { if (resultat) donner(zip([...resultat.pieces.map(q => [fichier(q), stl(q.stl)]), ...(perso ? [['LICENCE.txt', new TextEncoder().encode(LICENCE).buffer]] : [])]), nom + '-mokto.zip'); };      // un modele depose reste a son auteur : pas de licence jointe
 $('prets').innerHTML = PRETS.map(([t, d, l]) => `<div class="bloc"><h3>${t}</h3><p>${d}</p><div class="l">${l.map(([n, f]) => `<a class="bt" href="stl/mokto-${f}.stl" download>${n}</a>`).join('')}</div></div>`).join('');
-try { scene3d(); peindre('#8a5bd6', '#ee4438'); champs(); tout(); galerie().then(() => prendrePerso(visages[0])).catch(x => { console.error(x); dire('Ouvre ton STL ou ton OBJ pour commencer.'); }); } catch (x) { console.error(x); dire('La 3D ne marche pas sur ce navigateur. Tu peux quand même télécharger les coques prêtes.', true); $('ouvrir').disabled = true; }
+try { scene3d(); peindre('#8a5bd6', '#ee4438'); champs(); tout(); galerie().then(depart).catch(x => { console.error(x); dire('Ouvre ton STL ou ton OBJ pour commencer.'); }); } catch (x) { console.error(x); dire('La 3D ne marche pas sur ce navigateur. Tu peux quand même télécharger les coques prêtes.', true); $('ouvrir').disabled = true; }
 }

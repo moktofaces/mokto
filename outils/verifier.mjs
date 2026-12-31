@@ -78,7 +78,7 @@ for (const t of MODELES) {
 
 // les regles de publication : la meme version partout, et un texte change demande une nouvelle version (les anciennes empreintes restent ici)
 {
-  const TEXTES = { 1: '40cc02ed290cc76914b80e808a6832da7afc5333b264aae3a5ecfff7fa7e17e5' }, h = texte('public/index.html'), t = h.match(/<div id="regles">[\s\S]*?(?=<\/div>)/)?.[0] ?? '', v = +h.match(/Règles de publication \(version (\d+)\)/)?.[1];
+  const TEXTES = { 1: '40cc02ed290cc76914b80e808a6832da7afc5333b264aae3a5ecfff7fa7e17e5', 2: 'e7e0a65d075476b7314fbf7e74f07b2c1ba02ab16ae62aeec21ae32ee03c5b97' }, h = texte('public/index.html'), t = h.match(/<div id="regles">[\s\S]*?(?=<\/div>)/)?.[0] ?? '', v = +h.match(/Règles de publication \(version (\d+)\)/)?.[1];
   for (const f of ['public/app.js', 'serveur/index.js']) voir(+texte(f).match(/const REGLES = (\d+);/)?.[1] === v, `${f} : REGLES n'est pas la version ${v} d'index.html`);
   voir(createHash('sha256').update(t).digest('hex') === TEXTES[v], 'règles de publication : le texte a changé, il faut une nouvelle version (index.html, app.js, serveur/index.js, verifier.mjs)');
 }

@@ -8,7 +8,9 @@ Troisième version : plus de clips. L'écran entre par derrière dans une poche 
 
 Tailles relevées en ligne, à confirmer avec de vraies pièces : écran courant 38 × 45,5 mm (fiche d'un module à 7 broches), Waveshare 37,5 × 40,4, Waveshare tactile 38,5 × 39,9 (une autre page dit 37 × 39,15), Adafruit 36,2 × 42,4, C3 SuperMini 18 × 22,5, S3 Zero 18 × 23,5, XIAO 17,5 × 21, S3 DevKitC-1 28 × 70. Pas de source trouvée pour le DevKit 30 broches (28,5 × 51,5), l'épaisseur du verre et des circuits. Les C6 SuperMini changent trop d'un vendeur à l'autre (23 à 30 mm) : mesures à donner à la main.
 
-Reste à faire : imprimer et corriger les cotes, enregistrer un projet, un visage pour le chevalier (il emprunte celui de Ferraille), essayer sur un vrai téléphone, aller plus vite sur les gros fichiers (environ 9 s par million de triangles à l'ouverture).
+**Garder et publier (0.10.0)** : une coque partie d'un personnage s'enregistre en recette (personnage, taille, matériel, objets posés, couleurs), 1 à 5 Ko, contrôlée par `serveur/coques.js`. Aucun fichier 3D n'est stocké : `?c=code` (publiée), `?m=id` (la mienne) ou `?p=Nom` rouvrent l'atelier et refont les pièces. Une coque faite depuis un STL déposé ne s'enregistre pas. La publication est fermée tant que `COQUES` vaut `"0"` dans `wrangler.jsonc` : la passer à `"1"` après une impression réussie. En local, `.dev.vars` l'ouvre.
+
+Reste à faire : imprimer et corriger les cotes, un visage pour le chevalier (il emprunte celui de Ferraille), essayer sur un vrai téléphone, aller plus vite sur les gros fichiers (environ 9 s par million de triangles à l'ouverture).
 
 La suite est l'étude de départ, gardée pour les raisons et les pièges.
 
@@ -104,4 +106,4 @@ L'étape 1 peut être publiée seule : elle garde le montage automatique, qui se
 ## À décider
 
 - Le mode automatique doit-il devenir un point de départ qu'on retouche ensuite ? Conseillé : oui, il remplirait la même liste d'opérations.
-- Peut-on publier sa coque dans la galerie ? Conseillé : pas au début, à cause du stockage et des droits sur les modèles déposés.
+- Peut-on publier sa coque dans la galerie ? Décidé : oui, en recette seulement, jamais un fichier déposé (stockage, droits).

@@ -38,10 +38,18 @@ CREATE TABLE IF NOT EXISTS h_signalements(humeur INTEGER REFERENCES humeurs(id) 
 CREATE TABLE IF NOT EXISTS pseudos_refuses(compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, pseudo TEXT NOT NULL, nouveau TEXT NOT NULL, par INTEGER REFERENCES comptes(id) ON DELETE SET NULL, cree INTEGER);
 CREATE INDEX IF NOT EXISTS i_pseudos_refuses ON pseudos_refuses(compte);
 -- accords : la preuve que l'auteur a accepte les regles de publication (section « regles » d'index.html), a chaque creation proposee.
--- ref : code de partage du visage, ou code de l'humeur. regles : la version acceptee. empreinte : SHA-256 de la creation. Sans le compte, la ligne reste mais n'est plus liee a personne.
+-- ref : code de partage du visage, code de l'humeur ou de la coque. regles : la version acceptee. empreinte : SHA-256 de la creation. Sans le compte, la ligne reste mais n'est plus liee a personne.
 CREATE TABLE IF NOT EXISTS accords(id INTEGER PRIMARY KEY, compte INTEGER REFERENCES comptes(id) ON DELETE SET NULL, genre TEXT NOT NULL, ref TEXT NOT NULL, regles INTEGER NOT NULL, empreinte TEXT NOT NULL, cree INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS i_accords ON accords(genre, ref);
 CREATE INDEX IF NOT EXISTS i_accords_c ON accords(compte);
+-- coques : les recettes de l'atelier 3D (serveur/coques.js), sans fichier 3D. Memes statuts, votes, signalements et decisions que les visages.
+CREATE TABLE IF NOT EXISTS coques(id INTEGER PRIMARY KEY, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, code TEXT UNIQUE NOT NULL, json TEXT NOT NULL, statut TEXT NOT NULL, maj INTEGER);
+CREATE INDEX IF NOT EXISTS i_coques ON coques(statut, maj);
+CREATE INDEX IF NOT EXISTS i_coques_c ON coques(compte);
+CREATE TABLE IF NOT EXISTS c_votes(coque INTEGER REFERENCES coques(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, v INTEGER, PRIMARY KEY(coque, compte));
+CREATE TABLE IF NOT EXISTS c_signalements(coque INTEGER REFERENCES coques(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, motif TEXT, texte TEXT, PRIMARY KEY(coque, compte));
+CREATE TABLE IF NOT EXISTS c_moderations(id INTEGER PRIMARY KEY, coque INTEGER REFERENCES coques(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE SET NULL, faire TEXT, motif TEXT, cree INTEGER);
+CREATE INDEX IF NOT EXISTS i_c_moderations ON c_moderations(coque);
 -- liens : l'adresse de partage d'un visage (/v/code), au hasard pour qu'on ne puisse ni les parcourir, ni les compter. Un code ne change jamais.
 CREATE TABLE IF NOT EXISTS liens(code TEXT PRIMARY KEY, visage INTEGER UNIQUE NOT NULL REFERENCES visages(id) ON DELETE CASCADE);
 INSERT OR IGNORE INTO liens SELECT lower(hex(randomblob(4))), id FROM visages WHERE id NOT IN (SELECT visage FROM liens);
