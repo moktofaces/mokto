@@ -20,6 +20,17 @@ const FACETTES = Array.from({ length: 120 }, (_, y) => Array.from({ length: 104 
   const l = [Math.round(y / 13.8) - 1, Math.round(y / 13.8), Math.round(y / 13.8) + 1].flatMap(j => [-1, 0, 1].map(k => { const d = j & 1 ? 8 : 0; return Math.hypot(x - (Math.round((x - d) / 16) + k) * 16 - d, y - j * 13.8); })).sort((a, b) => a - b); return l[1] - l[0] < 2.4 ? 'n' : '.';
 }).join(''));
 
+// un $ et un crane en gros pixels, une flamme, et les formes du modele Arcade
+const DOLLAR = ['..sssss..', '.sssssss.', 'sss...sss', 'sss......', '.ssssss..', '..ssssss.', '......sss', 'sss...sss', '.sssssss.', '..sssss..'];
+const CRANE = ['..wwwwwww..', '.wwwwwwwww.', 'wwwwwwwwwww', 'ww...w...ww', 'ww...w...ww', 'wwwwwwwwwww', '.wwww.wwww.', '..wwwwwww..', '..w.w.w.w..', '..wwwwwww..'];
+const BRAISE = [[0, 50], [-24, 46], [-42, 30], [-48, 8], [-42, -12], [-32, -28], [-26, -8], [-18, -18], [-12, -36], [2, -50], [4, -30], [14, -14], [22, -20], [24, -36], [38, -16], [48, 8], [42, 30], [24, 46]];
+const ARCADE = {
+  haut: ['..xxxx..', '.xxxxxx.', 'xxwwxxxx', 'xxwwxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxoo', '.xxxxoo.', '..xooo..'],
+  coeur: ['.xx...xx.', 'xxxx.xxxx', 'xwwxxxxxx', 'xwxxxxxxo', 'xxxxxxxxo', '.xxxxxxo.', '..xxxxo..', '...xxo...', '....o....'],
+  envahisseur: ['..x.....x..', '...x...x...', '..xxxxxxx..', '.xx.xxx.xx.', 'xxxxxxxxxxx', 'x.xxxxxxx.x', 'x.x.....x.x', '...oo.oo...'],
+  lunettes: ['xxxxxxxxxxx', 'xxxxxxxxxxx', '.xwxwxxxxx.', '.xxwxwxxxx.', '..xxwxwxx..', '...ooooo...']
+};
+
 const MODELES = [
   {
     nom: 'Réaliste', genre: 'Humains', fond: '#3b2566',
@@ -626,6 +637,418 @@ const MODELES = [
       { afficher: "= $couture == 'paralleles' && $trous == 'quatre'", nom: 'fil2', forme: 'poly', points: [[-31, 20], [31, 20], [31, 31], [-31, 31]], couleur: '$fil', suit: 14, dans: 'bouton', liens: [{ si: 'incl', alors: 'rotation', fois: '$tourne' }] },
       { nom: 'reflet', forme: 'rond', rx: 24, ry: 9, x: -44, y: -64, rotation: -36, miroir: false, couleur: '#ffffff', opacite: .5, dans: 'bouton' }
     ]
+  },
+  // ---- 0.10 : encore des humeurs, des gens, des betes et des machines ----
+  {
+    nom: 'Riche', genre: 'Humeurs', fond: '#2f8f5b',
+    params: [
+      { id: 'forme', nom: 'Pupille', groupe: 'Forme', type: 'choix', options: ['dollar', 'diamant', 'piece'], defaut: 'dollar' },
+      { id: 'battement', nom: 'Brille', groupe: 'Forme', type: 'nombre', min: 0, max: .2, pas: .01, defaut: .08 },
+      { id: 'eclats', nom: 'Éclats', groupe: 'Forme', type: 'oui', defaut: true },
+      { id: 'iris', nom: 'Couleur de la pupille', groupe: 'Couleurs', type: 'couleur', defaut: "= $forme == 'diamant' ? '#5fd3ff' : $forme == 'piece' ? '#f5b81f' : '#1f9a4c'" },
+      { id: 'blanc', nom: 'Blanc de l\'œil', groupe: 'Couleurs', type: 'couleur', defaut: '#fbfff4' },
+      { id: 'contour', nom: 'Contour', groupe: 'Couleurs', type: 'couleur', defaut: '#0f3322' },
+      { id: 'paupiere', nom: 'Paupières', groupe: 'Couleurs', type: 'couleur', defaut: '= clair($peau, .15)' }
+    ],
+    visage: { ecart: 52, y: 104, taille: .42 }, eyes: { taille: .95 },
+    boite: { rx: 100, ry: 100 }, clin: 'paupiere',
+    paupieres: { couleur: '$paupiere', bord: '$contour', epaisseur: 6, bas: .7 },
+    calques: [
+      { nom: 'blanc', forme: 'rond', r: 100, couleur: '$blanc', contour: { couleur: '$contour', epaisseur: 6 } },
+      { afficher: "= $forme == 'dollar'", nom: 'barre', forme: 'rect', w: 13, h: 132, arrondi: 4, couleur: '= sombre($iris, .25)', miroir: false, suit: 22, dans: 'blanc', liens: [{ si: 'onde', alors: 'echelle', fois: '$battement' }] },
+      { afficher: "= $forme == 'dollar'", nom: 'pupille', forme: 'pixels', case: 10, miroir: false, suit: 22, dans: 'blanc', couleurs: { s: '$iris' }, liens: [{ si: 'cote', alors: 'opacite', fois: -1 }, { si: 'onde', alors: 'echelle', fois: '$battement' }], grille: DOLLAR },
+      // l'oeil droit est retourne : il a son propre $, ecrit a l'envers
+      { afficher: "= $forme == 'dollar'", nom: 'pupilleD', forme: 'pixels', case: 10, miroir: false, opacite: 0, suit: 22, dans: 'blanc', couleurs: { s: '$iris' }, liens: [{ si: 'cote', alors: 'opacite', fois: 1 }, { si: 'onde', alors: 'echelle', fois: '$battement' }], grille: DOLLAR.map(l => [...l].reverse().join('')) },
+      { afficher: "= $forme == 'diamant'", nom: 'pupille', forme: 'poly', points: [[-34, -40], [34, -40], [62, -10], [0, 60], [-62, -10]], couleur: '= clair($iris, .55)', degrade: { couleur: '$iris', sens: 'vertical' }, contour: { couleur: '= sombre($iris, .55)', epaisseur: 5 }, suit: 24, dans: 'blanc', liens: [{ si: 'onde', alors: 'echelle', fois: '$battement' }] },
+      { afficher: "= $forme == 'diamant'", nom: 'facette', forme: 'poly', points: [[-20, -10], [20, -10], [0, 46]], couleur: '#ffffff', opacite: .45, suit: 24, dans: 'pupille', liens: [{ si: 'onde', alors: 'echelle', fois: '$battement' }] },
+      { afficher: "= $forme == 'diamant'", nom: 'arete', forme: 'rect', w: 116, h: 4, y: -10, couleur: '= sombre($iris, .4)', opacite: .7, suit: 24, dans: 'pupille' },
+      { afficher: "= $forme == 'piece'", nom: 'pupille', forme: 'rond', r: 58, couleur: '= clair($iris, .35)', degrade: { couleur: '$iris', sens: 'vertical' }, contour: { couleur: '= sombre($iris, .45)', epaisseur: 6 }, suit: 26, dans: 'blanc', liens: [{ si: 'onde', alors: 'sx', fois: '= -3 * $battement' }] },
+      { afficher: "= $forme == 'piece'", nom: 'chiffre', forme: 'rect', w: 14, h: 58, arrondi: 4, couleur: '= sombre($iris, .45)', suit: 26, dans: 'pupille', liens: [{ si: 'onde', alors: 'sx', fois: '= -3 * $battement' }] },
+      { afficher: '$eclats', nom: 'eclat', forme: 'etoile', branches: 4, r1: 24, r2: 6, x: -50, y: -46, miroir: false, couleur: '#ffffff', contour: { couleur: '= clair($iris, .3)', epaisseur: 2 }, suit: 12, dans: 'blanc', liens: [{ si: 'onde', alors: 'echelle', fois: .35 }, { si: 'temps', alors: 'rotation', fois: 40 }] },
+      { afficher: '$eclats', nom: 'eclat2', forme: 'etoile', branches: 4, r1: 17, r2: 4, x: 54, y: 46, miroir: false, couleur: '#ffffff', contour: { couleur: '= clair($iris, .3)', epaisseur: 2 }, suit: 12, dans: 'blanc', liens: [{ si: 'onde', alors: 'echelle', fois: -.35 }, { si: 'temps', alors: 'rotation', fois: -40 }] }
+    ]
+  },
+  {
+    nom: 'Endormi', genre: 'Humeurs', fond: '#4a5aa8',
+    params: [
+      { id: 'epaisseur', nom: 'Épaisseur', groupe: 'Forme', type: 'nombre', min: 10, max: 36, pas: 1, defaut: 20 },
+      { id: 'cils', nom: 'Cils', groupe: 'Forme', type: 'nombre', min: 0, max: 5, pas: 1, defaut: 3 },
+      { id: 'zzz', nom: 'Zzz', groupe: 'Forme', type: 'nombre', min: 0, max: 3, pas: 1, defaut: 2 },
+      { id: 'respire', nom: 'Respire', groupe: 'Forme', type: 'nombre', min: 0, max: 14, pas: 1, defaut: 5 },
+      { id: 'iris', nom: 'Paupière', groupe: 'Couleurs', type: 'couleur', defaut: '= sombre($peau, .65)' },
+      { id: 'lettre', nom: 'Couleur des Zzz', groupe: 'Couleurs', type: 'couleur', defaut: '= clair($peau, .7)' }
+    ],
+    visage: { ecart: 52, y: 104, taille: .42 }, eyes: { taille: .9 },
+    boite: { rx: 95, ry: 80 }, clin: 'paupiere',
+    paupieres: { couleur: null, bord: null, haut: 0, bas: 0, incl: 0 },
+    calques: [
+      { repeter: '$cils', comme: 'n', faire: { nom: 'cil', forme: 'rect', w: '= $epaisseur * .55', h: 34, arrondi: 5, couleur: '$iris', paupiere: false, x: '= cos(90 + ($n - ($cils - 1) / 2) * 30) * 84', y: '= -26 + sin(90 + ($n - ($cils - 1) / 2) * 30) * 84', rotation: '= ($n - ($cils - 1) / 2) * 30', liens: [{ si: 'onde', alors: 'dy', fois: '$respire' }] } },
+      { nom: 'cache', forme: 'rect', w: 200, h: 100, y: 34, opacite: 0, paupiere: false, liens: [{ si: 'onde', alors: 'dy', fois: '$respire' }] },
+      { nom: 'arc', forme: 'anneau', r: 70, e: '$epaisseur', y: -16, couleur: '$iris', dans: 'cache', paupiere: false, liens: [{ si: 'onde', alors: 'dy', fois: '$respire' }] },
+      { repeter: 2, comme: 'n', faire: { nom: 'bout', forme: 'rond', r: '= $epaisseur / 2', x: '= $n * 140 - 70', y: -16, couleur: '$iris', paupiere: false, liens: [{ si: 'onde', alors: 'dy', fois: '$respire' }] } },
+      // les Zzz : seulement au-dessus de l'oeil droit, donc dessines a l'envers
+      { repeter: '$zzz', comme: 'n', faire: { nom: 'z', forme: 'poly', points: [[16, -18], [-16, -18], [-16, -10], [5, 10], [-16, 10], [-16, 18], [16, 18], [16, 10], [-5, -10], [16, -10]], etirer: ['= 1.15 - $n * .25', '= 1.15 - $n * .25'], x: '= 10 + $n * 34', y: '= -58 - $n * 34', miroir: false, couleur: '$lettre', opacite: 0, paupiere: false,
+        liens: [{ si: 'cote', alors: 'opacite', fois: 1 }, { si: 'onde', alors: 'dy', fois: '= -5 - $n * 3' }, { si: 'onde', alors: 'rotation', fois: '= 6 + $n * 4' }] } }
+    ]
+  },
+  {
+    nom: 'Hypnotisé', genre: 'Humeurs', fond: '#5a2a8f',
+    params: [
+      { id: 'anneaux', nom: 'Anneaux', groupe: 'Forme', type: 'nombre', min: 2, max: 5, pas: 1, defaut: 4 },
+      { id: 'pulse', nom: 'Pulsation', groupe: 'Forme', type: 'nombre', min: 0, max: .3, pas: .01, defaut: .14 },
+      { id: 'iris', nom: 'Anneaux clairs', groupe: 'Couleurs', type: 'couleur', defaut: '#ffe14d' },
+      { id: 'fonce', nom: 'Anneaux foncés', groupe: 'Couleurs', type: 'couleur', defaut: '#c22aa6' },
+      { id: 'contour', nom: 'Contour', groupe: 'Couleurs', type: 'couleur', defaut: '#28103f' }
+    ],
+    visage: { ecart: 52, y: 104, taille: .42 }, eyes: { taille: .95 },
+    boite: { rx: 100, ry: 100 }, clin: 'paupiere',
+    paupieres: { couleur: '= clair($peau, .12)', bord: '$contour', epaisseur: 6, haut: .8 },
+    calques: [
+      { nom: 'fond', forme: 'rond', r: 100, couleur: '$fonce', contour: { couleur: '$contour', epaisseur: 6 } },
+      // un anneau sur deux gonfle quand l'autre se resserre
+      { repeter: '$anneaux', comme: 'n', faire: { nom: 'iris', forme: 'anneau', r: '= 84 * ($n + 1) / ($anneaux + .4)', e: '= 38 / $anneaux', couleur: '= melange(clair($iris, .4), $iris, $n / $anneaux)', dans: 'fond', suit: '= 22 - $n * 5', liens: [{ si: 'onde', alors: 'echelle', fois: '= cos($n * 180) * $pulse' }] } },
+      { nom: 'pupille', forme: 'rond', r: '= 30 / $anneaux + 4', couleur: '$contour', dans: 'fond', suit: 24, liens: [{ si: 'onde', alors: 'echelle', fois: '= -2 * $pulse' }, { si: 'pupille', alors: 'echelle', fois: 1.5, autour: .55 }] }
+    ]
+  },
+  {
+    nom: 'Sceptique', genre: 'Humeurs', fond: '#d9a066',
+    params: [
+      { id: 'sourcil', nom: 'Sourcil levé', groupe: 'Forme', type: 'nombre', min: 0, max: 50, pas: 1, defaut: 34 },
+      { id: 'plisse', nom: 'Œil plissé', groupe: 'Forme', type: 'nombre', min: 0, max: 60, pas: 1, defaut: 38 },
+      { id: 'epaisseur', nom: 'Épaisseur du sourcil', groupe: 'Forme', type: 'nombre', min: 10, max: 34, pas: 1, defaut: 20 },
+      { id: 'iris', nom: 'Iris', groupe: 'Couleurs', type: 'couleur', defaut: '#4b7f5f' },
+      { id: 'poil', nom: 'Sourcils', groupe: 'Couleurs', type: 'couleur', defaut: '= sombre($peau, .65)' },
+      { id: 'blanc', nom: 'Blanc de l\'œil', groupe: 'Couleurs', type: 'couleur', defaut: '#ffffff' },
+      { id: 'contour', nom: 'Contour', groupe: 'Couleurs', type: 'couleur', defaut: '#2a1a12' },
+      { id: 'paupiere', nom: 'Paupières', groupe: 'Couleurs', type: 'couleur', defaut: '= sombre($peau, .08)' }
+    ],
+    visage: { ecart: 52, y: 110, taille: .4 }, eyes: { taille: .75 },
+    boite: { rx: 100, ry: 88 }, clin: 'paupiere',
+    paupieres: { couleur: '$paupiere', bord: '$contour', epaisseur: 6, courbe: .2 },
+    calques: [
+      { nom: 'blanc', forme: 'rond', rx: 100, ry: 88, couleur: '$blanc', contour: { couleur: '$contour', epaisseur: 6 } },
+      { nom: 'iris', forme: 'rond', r: 44, couleur: '= clair($iris, .3)', degrade: { couleur: '$iris', sens: 'radial' }, contour: { couleur: '= sombre($iris, .5)', epaisseur: 5 }, suit: 34, dans: 'blanc' },
+      { nom: 'pupille', forme: 'rond', r: 20, couleur: '$contour', suit: 34, dans: 'iris', liens: [{ si: 'pupille', alors: 'echelle', fois: 1.4, autour: .55 }] },
+      { nom: 'reflet', forme: 'rond', r: 9, x: -14, y: -16, miroir: false, couleur: '#ffffff', suit: 34, dans: 'blanc' },
+      // a gauche, la paupiere tombe et le sourcil descend ; a droite, le sourcil monte
+      { nom: 'lourde', forme: 'rect', w: 240, h: 200, y: '= -208 + $plisse', couleur: '$paupiere', contour: { couleur: '$contour', epaisseur: 6 }, dans: 'blanc', liens: [{ si: 'cote', alors: 'dy', fois: '= -$plisse' }] },
+      { nom: 'tour', forme: 'anneau', r: 97, e: 6, etirer: [1, .88], couleur: '$contour' },
+      { nom: 'sourcil', forme: 'rect', w: 170, h: '$epaisseur', arrondi: '= $epaisseur / 2', y: '= -92 - $sourcil / 2', couleur: '$poil', paupiere: false,
+        liens: [{ si: 'cote', alors: 'dy', fois: '= -$sourcil / 2 - 6' }, { si: 'cote', alors: 'rotation', fois: -9 }, { si: 'incl', alors: 'rotation', fois: 16 }, { si: 'ouvert', alors: 'dy', fois: -20 }] }
+    ]
+  },
+  {
+    nom: 'Complice', genre: 'Humeurs', fond: '#ff9f5a',
+    params: [
+      { id: 'cote', nom: 'Œil fermé', groupe: 'Forme', type: 'choix', options: ['droit', 'gauche'], defaut: 'droit' },
+      { id: 'epaisseur', nom: 'Épaisseur du clin d\'œil', groupe: 'Forme', type: 'nombre', min: 14, max: 40, pas: 1, defaut: 26 },
+      { id: 'eclat', nom: 'Étincelle', groupe: 'Forme', type: 'oui', defaut: true },
+      { id: 'iris', nom: 'Iris', groupe: 'Couleurs', type: 'couleur', defaut: '#2f7fd1' },
+      { id: 'brille', nom: 'Étincelle', groupe: 'Couleurs', type: 'couleur', defaut: '#fff2a8' },
+      { id: 'blanc', nom: 'Blanc de l\'œil', groupe: 'Couleurs', type: 'couleur', defaut: '#ffffff' },
+      { id: 'contour', nom: 'Contour', groupe: 'Couleurs', type: 'couleur', defaut: '#33180c' }
+    ],
+    visage: { ecart: 52, y: 104, taille: .42 }, eyes: { taille: .85 },
+    boite: { rx: 95, ry: 95 }, clin: 'ecrase',
+    paupieres: { couleur: null, bord: null, haut: 0, bas: 0, incl: 0 },
+    // un oeil unique (cote 0) reste ouvert
+    calques: [
+      { nom: 'blanc', forme: 'rond', r: 92, couleur: '$blanc', contour: { couleur: '$contour', epaisseur: 6 }, opacite: 1, liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'droit' ? -1 : 1" }] },
+      { nom: 'iris', forme: 'rond', r: 56, couleur: '$iris', degrade: { couleur: '= clair($iris, .5)', sens: 'vertical' }, contour: { couleur: '= sombre($iris, .45)', epaisseur: 5 }, suit: 28, dans: 'blanc', liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'droit' ? -1 : 1" }] },
+      { nom: 'pupille', forme: 'rond', r: 28, couleur: '$contour', suit: 28, dans: 'iris', liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'droit' ? -1 : 1" }, { si: 'pupille', alors: 'echelle', fois: 1.6, autour: .55 }] },
+      { nom: 'reflet', forme: 'rond', r: 15, x: -20, y: -24, miroir: false, couleur: '#ffffff', suit: 26, dans: 'blanc', liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'droit' ? -1 : 1" }] },
+      { nom: 'clin', forme: 'rect', w: '= 118 + $epaisseur', h: '$epaisseur', arrondi: '= $epaisseur / 2', y: -26, rotation: 24, couleur: '$contour', opacite: 0, liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'droit' ? 1 : -1" }] },
+      { nom: 'clin2', forme: 'rect', w: '= 118 + $epaisseur', h: '$epaisseur', arrondi: '= $epaisseur / 2', y: 26, rotation: -24, couleur: '$contour', opacite: 0, liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'droit' ? 1 : -1" }] },
+      { afficher: '$eclat', nom: 'etincelle', forme: 'etoile', branches: 4, r1: 36, r2: 9, x: -78, y: -74, couleur: '$brille', contour: { couleur: '= sombre($brille, .4)', epaisseur: 3 }, opacite: 0, liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'droit' ? 1 : -1" }, { si: 'onde', alors: 'echelle', fois: .3 }, { si: 'onde', alors: 'rotation', fois: 14 }] }
+    ]
+  },
+  {
+    nom: 'Cartoon', genre: 'Humains', fond: '#f2e3c4',
+    params: [
+      { id: 'proportion', nom: 'Proportion (haut ÷ large)', groupe: 'Forme', type: 'nombre', min: .9, max: 1.6, pas: .01, defaut: 1.35 },
+      { id: 'part', nom: 'Part de tarte', groupe: 'Forme', type: 'nombre', min: 10, max: 40, pas: 1, defaut: 24 },
+      { id: 'taille', nom: 'Taille de la pupille', groupe: 'Forme', type: 'nombre', min: 24, max: 50, pas: 1, defaut: 38 },
+      { id: 'sourcils', nom: 'Sourcils', groupe: 'Forme', type: 'oui', defaut: true },
+      { id: 'iris', nom: 'Pupille et contour', groupe: 'Couleurs', type: 'couleur', defaut: '#17120f' },
+      { id: 'blanc', nom: 'Blanc de l\'œil', groupe: 'Couleurs', type: 'couleur', defaut: '#fffdf4' },
+      { id: 'paupiere', nom: 'Paupières', groupe: 'Couleurs', type: 'couleur', defaut: '$peau' }
+    ],
+    visage: { ecart: 42, y: 104, taille: .4 }, eyes: { taille: .72 },
+    boite: { rx: 72, ry: '= 72 * $proportion' }, clin: 'paupiere',
+    paupieres: { couleur: '$paupiere', bord: '$iris', epaisseur: 7, courbe: .4 },
+    calques: [
+      { nom: 'blanc', forme: 'rond', rx: 72, ry: '= 72 * $proportion', couleur: '$blanc', contour: { couleur: '$iris', epaisseur: 8 } },
+      { nom: 'pupille', forme: 'rond', rx: '$taille', ry: '= $taille * $proportion', y: 14, couleur: '$iris', suit: 24, dans: 'blanc', liens: [{ si: 'pupille', alors: 'echelle', fois: 1.2, autour: .55 }] },
+      { nom: 'part', forme: 'poly', points: [[0, 0], ['= 60 * cos(-45 - $part)', '= 60 * sin(-45 - $part)'], ['= 60 * cos(-45 + $part)', '= 60 * sin(-45 + $part)']], y: 14, miroir: false, couleur: '$blanc', suit: 24, dans: 'pupille' },
+      { afficher: '$sourcils', nom: 'sourcil', forme: 'poly', points: [[-46, 8], [-30, -6], [0, -13], [30, -6], [46, 8], [28, 3], [0, -2], [-28, 3]], y: '= -72 * $proportion - 24', couleur: '$iris', paupiere: false, liens: [{ si: 'incl', alors: 'rotation', fois: 28 }, { si: 'incl', alors: 'dy', fois: 12 }, { si: 'ouvert', alors: 'dy', fois: -18 }] }
+    ]
+  },
+  {
+    nom: 'Kawaii', genre: 'Humains', fond: '#ffc6d9',
+    params: [
+      { id: 'proportion', nom: 'Proportion (haut ÷ large)', groupe: 'Forme', type: 'nombre', min: .8, max: 1.5, pas: .01, defaut: 1.15 },
+      { id: 'joues', nom: 'Joues', groupe: 'Forme', type: 'choix', options: ['rondes', 'traits', 'rien'], defaut: 'rondes' },
+      { id: 'reflet', nom: 'Taille du reflet', groupe: 'Forme', type: 'nombre', min: 8, max: 34, pas: 1, defaut: 24 },
+      { id: 'iris', nom: 'Couleur', groupe: 'Couleurs', type: 'couleur', defaut: '#2b1b2e' },
+      { id: 'iris2', nom: 'Couleur, en bas', groupe: 'Couleurs', type: 'couleur', defaut: '= clair($iris, .28)' },
+      { id: 'joue', nom: 'Joues', groupe: 'Couleurs', type: 'couleur', defaut: '#ff7d9c' }
+    ],
+    visage: { ecart: 50, y: 104, taille: .34 }, eyes: { taille: .85 },
+    boite: { rx: 74, ry: '= 74 * $proportion' }, clin: 'ecrase',
+    paupieres: { couleur: '$peau', bord: '$iris', epaisseur: 10, haut: .9, bas: 1.2 },
+    calques: [
+      { nom: 'oeil', forme: 'rond', rx: 66, ry: '= 66 * $proportion', couleur: '$iris', degrade: { couleur: '$iris2', sens: 'vertical' }, suit: 8, liens: [{ si: 'pupille', alors: 'echelle', fois: .5, autour: .55 }] },
+      { nom: 'reflet', forme: 'rond', r: '$reflet', x: -20, y: '= -26 * $proportion', miroir: false, couleur: '#ffffff', suit: 14, dans: 'oeil' },
+      { nom: 'reflet2', forme: 'rond', r: '= $reflet * .5', x: 24, y: '= 24 * $proportion', miroir: false, couleur: '#ffffff', opacite: .9, suit: 14, dans: 'oeil', liens: [{ si: 'onde', alors: 'echelle', fois: .12 }] },
+      { afficher: "= $joues == 'rondes'", nom: 'joue', forme: 'rond', rx: 42, ry: 24, x: -52, y: '= 66 * $proportion + 26', couleur: '$joue', opacite: .65, paupiere: false, liens: [{ si: 'sourire', alors: 'opacite', fois: .4, autour: .3 }] },
+      { afficher: "= $joues == 'traits'", repeter: 3, comme: 'n', faire: { nom: 'trait', forme: 'rect', w: 8, h: 34, arrondi: 4, x: '= -72 + $n * 22', y: '= 66 * $proportion + 26', rotation: 24, couleur: '$joue', paupiere: false } }
+    ]
+  },
+  {
+    nom: 'Lunettes', genre: 'Humains', fond: '#e9b48a',
+    params: [
+      { id: 'forme', nom: 'Monture', groupe: 'Monture', type: 'choix', options: ['rondes', 'carrees', 'soleil'], defaut: 'rondes' },
+      { id: 'epaisseur', nom: 'Épaisseur', groupe: 'Monture', type: 'nombre', min: 6, max: 24, pas: 1, defaut: 13 },
+      { id: 'pont', nom: 'Longueur du pont', groupe: 'Monture', type: 'nombre', min: 0, max: 90, pas: 2, defaut: 44 },
+      { id: 'monture', nom: 'Monture', groupe: 'Couleurs', type: 'couleur', defaut: '#2a2330' },
+      { id: 'verre', nom: 'Verre', groupe: 'Couleurs', type: 'couleur', defaut: "= $forme == 'soleil' ? '#1c1a2b' : '#dff3ff'" },
+      { id: 'iris', nom: 'Iris', groupe: 'Couleurs', type: 'couleur', defaut: '#6b4a2c' },
+      { id: 'contour', nom: 'Contour de l\'œil', groupe: 'Couleurs', type: 'couleur', defaut: '#2b1a12' }
+    ],
+    visage: { ecart: 54, y: 106, taille: .4 }, eyes: { taille: .85 },
+    boite: { rx: 100, ry: 100 }, clin: 'paupiere',
+    paupieres: { couleur: '= sombre($peau, .06)', bord: '$contour', epaisseur: 6, courbe: .4 },
+    calques: [
+      { nom: 'oeil', forme: 'rond', rx: 62, ry: 58, couleur: '#ffffff', contour: { couleur: '$contour', epaisseur: 5 } },
+      { nom: 'iris', forme: 'rond', r: 32, couleur: '= clair($iris, .3)', degrade: { couleur: '$iris', sens: 'radial' }, suit: 20, dans: 'oeil' },
+      { nom: 'pupille', forme: 'rond', r: 16, couleur: '= sombre($iris, .75)', suit: 20, dans: 'iris', liens: [{ si: 'pupille', alors: 'echelle', fois: 1.4, autour: .55 }] },
+      { nom: 'reflet', forme: 'rond', r: 7, x: -11, y: -12, miroir: false, couleur: '#ffffff', suit: 20, dans: 'oeil' },
+      { nom: 'tige', forme: 'rect', w: '= $pont + 6', h: '$epaisseur', arrondi: 3, x: '= 94 + $pont / 2', y: -14, couleur: '$monture', paupiere: false },
+      { nom: 'branche', forme: 'rect', w: 60, h: '$epaisseur', arrondi: 3, x: -122, y: -20, rotation: 6, couleur: '$monture', paupiere: false },
+      { afficher: "= $forme == 'rondes'", nom: 'verre', forme: 'rond', r: 92, couleur: '$verre', opacite: .16, paupiere: false },
+      { afficher: "= $forme == 'rondes'", nom: 'monture', forme: 'anneau', r: 94, e: '$epaisseur', couleur: '$monture', paupiere: false },
+      { afficher: "= $forme == 'soleil'", nom: 'monture', forme: 'rect', w: 196, h: 166, arrondi: 60, couleur: '$monture', paupiere: false },
+      { afficher: "= $forme == 'carrees'", nom: 'verre', forme: 'rect', w: 184, h: 154, arrondi: 26, couleur: '$verre', opacite: .16, paupiere: false },
+      { afficher: "= $forme == 'carrees'", nom: 'haut', forme: 'rect', w: 196, h: '= $epaisseur * 1.3', arrondi: 5, y: -78, couleur: '$monture', paupiere: false },
+      { afficher: "= $forme == 'carrees'", nom: 'bas', forme: 'rect', w: 196, h: '$epaisseur', arrondi: 5, y: 78, couleur: '$monture', paupiere: false },
+      { afficher: "= $forme == 'carrees'", repeter: 2, comme: 'n', faire: { nom: 'cote', forme: 'rect', w: '$epaisseur', h: 166, arrondi: 5, x: '= $n * 184 - 92', couleur: '$monture', paupiere: false } },
+      { afficher: "= $forme == 'soleil'", nom: 'verre', forme: 'rect', w: '= 196 - $epaisseur * 1.4', h: '= 166 - $epaisseur * 1.4', arrondi: 52, couleur: '= clair($verre, .25)', degrade: { couleur: '$verre', sens: 'vertical' }, paupiere: false },
+      { nom: 'eclat', forme: 'poly', points: [[-14, -60], [16, -60], [-22, 60], [-52, 60]], miroir: false, x: -14, couleur: '#ffffff', opacite: .22, paupiere: false, dans: 'verre' }
+    ]
+  },
+  {
+    nom: 'Panda', genre: 'Animaux', fond: '#f7f5f0',
+    params: [
+      { id: 'tache', nom: 'Taille de la tache', groupe: 'Forme', type: 'nombre', min: 95, max: 150, pas: 1, defaut: 112 },
+      { id: 'penche', nom: 'Tache penchée', groupe: 'Forme', type: 'nombre', min: 0, max: 50, pas: 1, defaut: 32 },
+      { id: 'poil', nom: 'Tache', groupe: 'Couleurs', type: 'couleur', defaut: '#26222b' },
+      { id: 'iris', nom: 'Iris', groupe: 'Couleurs', type: 'couleur', defaut: '#7a4a26' },
+      { id: 'blanc', nom: 'Blanc de l\'œil', groupe: 'Couleurs', type: 'couleur', defaut: '#ffffff' }
+    ],
+    visage: { ecart: 52, y: 108, taille: .4 }, eyes: { taille: .75 },
+    boite: { rx: 72, ry: 72 }, clin: 'paupiere',
+    paupieres: { couleur: '= clair($poil, .12)', bord: '= sombre($poil, .5)', epaisseur: 5, courbe: .4 },
+    calques: [
+      { nom: 'tache', forme: 'rond', rx: '= $tache * .78', ry: '$tache', x: -14, y: 14, rotation: '$penche', couleur: '$poil', paupiere: false },
+      { nom: 'blanc', forme: 'rond', r: 72, couleur: '$blanc', contour: { couleur: '= sombre($poil, .4)', epaisseur: 4 } },
+      { nom: 'iris', forme: 'rond', r: 54, couleur: '$iris', degrade: { couleur: '= clair($iris, .35)', sens: 'vertical' }, contour: { couleur: '= sombre($iris, .6)', epaisseur: 5 }, suit: 16, dans: 'blanc' },
+      { nom: 'pupille', forme: 'rond', r: 30, couleur: '= sombre($poil, .6)', suit: 16, dans: 'iris', liens: [{ si: 'pupille', alors: 'echelle', fois: 1.3, autour: .55 }] },
+      { nom: 'reflet', forme: 'rond', r: 16, x: -18, y: -22, miroir: false, couleur: '#ffffff', suit: 14, dans: 'blanc' },
+      { nom: 'reflet2', forme: 'rond', r: 7, x: 18, y: 20, miroir: false, couleur: '#ffffff', opacite: .85, suit: 14, dans: 'blanc' }
+    ]
+  },
+  {
+    nom: 'Caméléon', genre: 'Animaux', fond: '#56b04c',
+    params: [
+      { id: 'anneaux', nom: 'Plis de peau', groupe: 'Forme', type: 'nombre', min: 1, max: 5, pas: 1, defaut: 4 },
+      { id: 'regard', nom: 'Le regard tourne de', groupe: 'Forme', type: 'nombre', min: 10, max: 60, pas: 1, defaut: 42 },
+      { id: 'louche', nom: 'Les yeux se croisent', groupe: 'Forme', type: 'nombre', min: 0, max: 40, pas: 1, defaut: 20 },
+      { id: 'iris', nom: 'Iris', groupe: 'Couleurs', type: 'couleur', defaut: '#ffb42e' },
+      { id: 'ecaille', nom: 'Peau, dehors', groupe: 'Couleurs', type: 'couleur', defaut: '= sombre($peau, .3)' },
+      { id: 'ecaille2', nom: 'Peau, dedans', groupe: 'Couleurs', type: 'couleur', defaut: '= clair($peau, .45)' }
+    ],
+    visage: { ecart: 56, y: 100, taille: .4 }, eyes: { taille: .9 },
+    boite: { rx: 104, ry: 104 }, clin: 'ecrase',
+    paupieres: { couleur: null, bord: null, haut: 0, bas: 0, incl: 0 },
+    // une tourelle : les plis se decalent de plus en plus vers la ou il regarde ; le trou du milieu se plisse
+    calques: [
+      { repeter: '= $anneaux + 1', comme: 'n', faire: { nom: 'pli', forme: 'rond', r: '= 104 - $n * 60 / ($anneaux + 1)', couleur: '= melange($ecaille, $ecaille2, $n / $anneaux)', contour: { couleur: '= sombre($ecaille, .35)', epaisseur: 3 }, suit: '= $regard * $n / ($anneaux + 1)', liens: [{ si: 'onde', alors: 'dx', fois: '= $louche * $n / ($anneaux + 1) * .5' }] } },
+      { nom: 'iris', forme: 'rond', r: 33, couleur: '$iris', contour: { couleur: '= sombre($ecaille, .6)', epaisseur: 5 }, suit: '$regard', liens: [{ si: 'onde', alors: 'dx', fois: '= $louche * .5' }, { si: 'haut', alors: 'sy', fois: -.8, autour: .1 }, { si: 'bas', alors: 'sy', fois: -.6 }] },
+      { nom: 'pupille', forme: 'rond', r: 19, couleur: '#14100c', suit: '= $regard + 3', dans: 'iris', liens: [{ si: 'onde', alors: 'dx', fois: '= $louche * .5' }, { si: 'pupille', alors: 'echelle', fois: 1.4, autour: .55 }] },
+      { nom: 'reflet', forme: 'rond', r: 7, x: -9, y: -11, miroir: false, couleur: '#ffffff', suit: '$regard', dans: 'iris', liens: [{ si: 'onde', alors: 'dx', fois: '= $louche * .5' }] }
+    ]
+  },
+  {
+    nom: 'Araignée', genre: 'Animaux', fond: '#4a3a5c',
+    params: [
+      { id: 'petits', nom: 'Petits yeux', groupe: 'Forme', type: 'nombre', min: 0, max: 3, pas: 1, defaut: 3 },
+      { id: 'taille', nom: 'Leur taille', groupe: 'Forme', type: 'nombre', min: 14, max: 34, pas: 1, defaut: 26 },
+      { id: 'iris', nom: 'Couleur', groupe: 'Couleurs', type: 'couleur', defaut: '#1a1020' },
+      { id: 'lueur', nom: 'Lueur, en bas', groupe: 'Couleurs', type: 'couleur', defaut: '#8a3a6a' },
+      { id: 'contour', nom: 'Contour', groupe: 'Couleurs', type: 'couleur', defaut: '= clair($peau, .3)' }
+    ],
+    visage: { ecart: 44, y: 116, taille: .4 }, eyes: { taille: .75 },
+    boite: { rx: 82, ry: 82 }, clin: 'paupiere',
+    paupieres: { couleur: '= clair($peau, .1)', bord: '= sombre($peau, .5)', epaisseur: 6, courbe: .3 },
+    calques: [
+      { nom: 'oeil', forme: 'rond', r: 82, couleur: '$iris', degrade: { couleur: '$lueur', sens: 'vertical' }, contour: { couleur: '$contour', epaisseur: 5 } },
+      { nom: 'reflet', forme: 'rond', rx: 26, ry: 21, x: -26, y: -32, rotation: -25, miroir: false, couleur: '#ffffff', suit: 14, dans: 'oeil' },
+      { nom: 'reflet2', forme: 'rond', r: 9, x: 28, y: 30, miroir: false, couleur: '#ffffff', opacite: .7, suit: 14, dans: 'oeil' },
+      { repeter: '$petits', comme: 'n', faire: { nom: 'petit', forme: 'rond', r: '= $taille - $n * 3', x: '= 46 - $n * 58', y: '= -112 + $n * $n * 14', couleur: '$iris', degrade: { couleur: '$lueur', sens: 'vertical' }, contour: { couleur: '$contour', epaisseur: 4 }, paupiere: false, liens: [{ si: 'ferme', alors: 'sy', fois: -.85 }] } },
+      { repeter: '$petits', comme: 'n', faire: { nom: 'eclat', forme: 'rond', r: '= $taille * .28', x: '= 46 - $n * 58 + $taille * .28', y: '= -112 + $n * $n * 14 - $taille * .34', couleur: '#ffffff', paupiere: false, liens: [{ si: 'ferme', alors: 'opacite', fois: -1.5 }] } }
+    ]
+  },
+  {
+    nom: 'Radar', genre: 'Robots', fond: '#0a1a12',
+    params: [
+      { id: 'vitesse', nom: 'Vitesse du balayage', groupe: 'Mouvement', type: 'nombre', min: -240, max: 240, pas: 10, defaut: 120 },
+      { id: 'cercles', nom: 'Cercles', groupe: 'Forme', type: 'nombre', min: 1, max: 3, pas: 1, defaut: 2 },
+      { id: 'croix', nom: 'Croix', groupe: 'Forme', type: 'oui', defaut: true },
+      { id: 'points', nom: 'Échos', groupe: 'Forme', type: 'nombre', min: 0, max: 3, pas: 1, defaut: 2 },
+      { id: 'iris', nom: 'Lumière', groupe: 'Couleurs', type: 'couleur', defaut: '#4dff88' },
+      { id: 'ecran', nom: 'Écran', groupe: 'Couleurs', type: 'couleur', defaut: '= sombre($iris, .85)' },
+      { id: 'metal', nom: 'Cadre', groupe: 'Couleurs', type: 'couleur', defaut: '#5c6a70' }
+    ],
+    visage: { ecart: 54, y: 106, taille: .4 }, eyes: { taille: .95 },
+    boite: { rx: 92, ry: 92 }, clin: 'paupiere',
+    paupieres: { couleur: '= sombre($metal, .3)', bord: '= sombre($metal, .7)', epaisseur: 6, courbe: 0 },
+    calques: [
+      { nom: 'cadre', forme: 'rond', r: 104, couleur: '= clair($metal, .3)', degrade: { couleur: '= sombre($metal, .4)', sens: 'vertical' }, contour: { couleur: '= sombre($metal, .7)', epaisseur: 4 }, paupiere: false },
+      { nom: 'ecran', forme: 'rond', r: 90, couleur: '= melange($ecran, $iris, .18)', degrade: { couleur: '$ecran', sens: 'radial' }, contour: { couleur: '= sombre($metal, .8)', epaisseur: 4 } },
+      // le balayage : trois parts de plus en plus claires, qui tournent ensemble
+      { repeter: 3, comme: 'n', faire: { nom: 'balai', forme: 'poly', points: [[0, 0], ['= 100 * cos(-90 + $n * 22)', '= 100 * sin(-90 + $n * 22)'], ['= 100 * cos(-68 + $n * 22)', '= 100 * sin(-68 + $n * 22)']], couleur: '$iris', opacite: '= .12 + $n * .17', miroir: false, dans: 'ecran', liens: [{ si: 'temps', alors: 'rotation', fois: '$vitesse' }] } },
+      { repeter: '$cercles', comme: 'n', faire: { nom: 'cercle', forme: 'anneau', r: '= 86 * ($n + 1) / ($cercles + 1)', e: 3, couleur: '$iris', opacite: .5, dans: 'ecran' } },
+      { afficher: '$croix', nom: 'ligneH', forme: 'rect', w: 180, h: 3, couleur: '$iris', opacite: .4, dans: 'ecran' },
+      { afficher: '$croix', nom: 'ligneV', forme: 'rect', w: 3, h: 180, couleur: '$iris', opacite: .4, dans: 'ecran' },
+      { repeter: '$points', comme: 'n', faire: { nom: 'echo', forme: 'rond', r: 6, x: '= cos(40 + $n * 130) * (62 - $n * 12)', y: '= sin(40 + $n * 130) * (62 - $n * 12)', couleur: '= clair($iris, .5)', dans: 'ecran', opacite: .6, liens: [{ si: 'onde', alors: 'opacite', fois: '= cos($n * 180) * .4' }] } },
+      { nom: 'pupille', forme: 'rond', r: 17, couleur: '= clair($iris, .55)', halo: 16, lueur: true, suit: 40, dans: 'ecran', liens: [{ si: 'pupille', alors: 'echelle', fois: 1.6, autour: .55 }] }
+    ]
+  },
+  {
+    nom: 'Caméra', genre: 'Robots', fond: '#3a4048',
+    params: [
+      { id: 'lames', nom: 'Lames', groupe: 'Forme', type: 'nombre', min: 5, max: 8, pas: 1, defaut: 6 },
+      { id: 'ouverture', nom: 'Ouverture', groupe: 'Forme', type: 'nombre', min: 20, max: 50, pas: 1, defaut: 36 },
+      { id: 'voyant', nom: 'Voyant rouge', groupe: 'Forme', type: 'oui', defaut: true },
+      { id: 'iris', nom: 'Reflet du verre', groupe: 'Couleurs', type: 'couleur', defaut: '#5b7cff' },
+      { id: 'metal', nom: 'Métal', groupe: 'Couleurs', type: 'couleur', defaut: '#23272e' },
+      { id: 'lame', nom: 'Lames', groupe: 'Couleurs', type: 'couleur', defaut: '#565e69' }
+    ],
+    visage: { ecart: 54, y: 106, taille: .4 }, eyes: { taille: .92 },
+    boite: { rx: 84, ry: 84 }, clin: 'paupiere',
+    paupieres: { couleur: '= clair($metal, .1)', bord: '= sombre($metal, .6)', epaisseur: 5, courbe: 0 },
+    calques: [
+      { nom: 'bague', forme: 'etoile', branches: 24, r1: 110, r2: 105, couleur: '= clair($metal, .25)', degrade: { couleur: '$metal', sens: 'vertical' }, contour: { couleur: '= sombre($metal, .5)', epaisseur: 3 }, paupiere: false },
+      { nom: 'lames', forme: 'rond', r: 84, couleur: '= clair($lame, .2)', degrade: { couleur: '= sombre($lame, .3)', sens: 'radial' }, contour: { couleur: '= sombre($metal, .6)', epaisseur: 5 } },
+      { repeter: '$lames', comme: 'n', faire: { nom: 'joint', forme: 'poly', points: [['= $ouverture * .5', '= -$ouverture'], ['= $ouverture * .5 + 4', '= -$ouverture'], [-52, -84], [-58, -80]], rotation: '= $n * 360 / $lames', couleur: '= sombre($lame, .65)', dans: 'lames', liens: [{ si: 'pupille', alors: 'rotation', fois: 90, autour: .55 }] } },
+      { nom: 'verre', forme: 'rond', r: '= $ouverture + 6', couleur: '= sombre($iris, .8)', degrade: { couleur: '= sombre($iris, .35)', sens: 'radial' }, contour: { couleur: '= sombre($metal, .7)', epaisseur: 5 }, suit: 8, dans: 'lames', liens: [{ si: 'pupille', alors: 'echelle', fois: 1.5, autour: .55 }] },
+      { nom: 'pupille', forme: 'rond', r: '= $ouverture * .42', couleur: '#05060a', suit: 20, dans: 'verre' },
+      { nom: 'reflet', forme: 'rond', rx: '= $ouverture * .32', ry: '= $ouverture * .22', x: '= -.4 * $ouverture', y: '= -.42 * $ouverture', rotation: -35, miroir: false, couleur: '= clair($iris, .75)', opacite: .9, suit: 12, dans: 'verre' },
+      { afficher: '$voyant', nom: 'voyant', forme: 'rond', r: 9, x: -74, y: -74, couleur: '#ff3b30', halo: 14, opacite: .65, paupiere: false, liens: [{ si: 'onde', alors: 'opacite', fois: .6 }] }
+    ]
+  },
+  {
+    nom: 'Fantôme', genre: 'Fantastiques', fond: '#e6ecfa',
+    params: [
+      { id: 'coulures', nom: 'Coulures', groupe: 'Forme', type: 'oui', defaut: true },
+      { id: 'flotte', nom: 'Flotte', groupe: 'Forme', type: 'nombre', min: 0, max: 14, pas: 1, defaut: 6 },
+      { id: 'taille', nom: 'Taille de la lueur', groupe: 'Forme', type: 'nombre', min: 0, max: 30, pas: 1, defaut: 15 },
+      { id: 'creux', nom: 'Creux', groupe: 'Couleurs', type: 'couleur', defaut: '#1b1730' },
+      { id: 'iris', nom: 'Lueur', groupe: 'Couleurs', type: 'couleur', defaut: '#9fe8ff' }
+    ],
+    visage: { ecart: 48, y: 100, taille: .4 }, eyes: { taille: .8 },
+    boite: { rx: 74, ry: 100 }, clin: 'ecrase',
+    paupieres: { couleur: '$peau', bord: null, haut: .8, bas: 1, incl: 1.3, courbe: .2 },
+    calques: [
+      { nom: 'creux', forme: 'rond', rx: 70, ry: 96, rotation: 8, couleur: '$creux', degrade: { couleur: '= clair($creux, .22)', sens: 'vertical' }, liens: [{ si: 'onde', alors: 'dy', fois: '$flotte' }, { si: 'ouvert', alors: 'echelle', fois: .12 }] },
+      { afficher: '$coulures', nom: 'coulure', forme: 'rect', w: 20, h: 90, arrondi: 10, x: -26, y: 84, couleur: '= clair($creux, .2)', paupiere: false, liens: [{ si: 'ferme', alors: 'opacite', fois: -1.6, autour: .1 }, { si: 'bas', alors: 'opacite', fois: -9 }, { si: 'ferme', alors: 'dy', fois: -40, autour: .1 }, { si: 'onde', alors: 'dy', fois: '= $flotte * 1.6' }] },
+      { afficher: '$coulures', nom: 'coulure2', forme: 'rect', w: 15, h: 60, arrondi: 7, x: 14, y: 92, couleur: '= clair($creux, .2)', paupiere: false, liens: [{ si: 'ferme', alors: 'opacite', fois: -1.6, autour: .1 }, { si: 'bas', alors: 'opacite', fois: -9 }, { si: 'onde', alors: 'dy', fois: '= $flotte * .4' }] },
+      { afficher: '= $taille > 0', nom: 'pupille', forme: 'rond', r: '= max(1, $taille)', y: 6, couleur: '= clair($iris, .5)', halo: 26, lueur: true, suit: 32, dans: 'creux', liens: [{ si: 'onde', alors: 'dy', fois: '$flotte' }, { si: 'pupille', alors: 'echelle', fois: 1.8, autour: .55 }] }
+    ]
+  },
+  {
+    nom: 'Pirate', genre: 'Fantastiques', fond: '#d99a6c',
+    params: [
+      { id: 'cote', nom: 'Cache-œil', groupe: 'Forme', type: 'choix', options: ['gauche', 'droit'], defaut: 'gauche' },
+      { id: 'dessin', nom: 'Dessin dessus', groupe: 'Forme', type: 'choix', options: ['crane', 'croix', 'rien'], defaut: 'crane' },
+      { id: 'iris', nom: 'Iris', groupe: 'Couleurs', type: 'couleur', defaut: '#2f8f8a' },
+      { id: 'cuir', nom: 'Cache-œil', groupe: 'Couleurs', type: 'couleur', defaut: '#1d1a22' },
+      { id: 'marque', nom: 'Dessin', groupe: 'Couleurs', type: 'couleur', defaut: '#f3efe2' },
+      { id: 'blanc', nom: 'Blanc de l\'œil', groupe: 'Couleurs', type: 'couleur', defaut: '#fffaf0' },
+      { id: 'contour', nom: 'Contour', groupe: 'Couleurs', type: 'couleur', defaut: '#2a1710' }
+    ],
+    visage: { ecart: 52, y: 104, taille: .42 }, eyes: { taille: .8 },
+    boite: { rx: 90, ry: 86 }, clin: 'paupiere',
+    paupieres: { couleur: '= sombre($peau, .08)', bord: '$contour', epaisseur: 6, courbe: .3 },
+    // un oeil unique (cote 0) n'a pas de cache
+    calques: [
+      { nom: 'blanc', forme: 'rond', rx: 90, ry: 86, couleur: '$blanc', contour: { couleur: '$contour', epaisseur: 6 } },
+      { nom: 'iris', forme: 'rond', r: 46, couleur: '= clair($iris, .3)', degrade: { couleur: '$iris', sens: 'radial' }, contour: { couleur: '= sombre($iris, .5)', epaisseur: 5 }, suit: 32, dans: 'blanc' },
+      { nom: 'pupille', forme: 'rond', r: 22, couleur: '$contour', suit: 32, dans: 'iris', liens: [{ si: 'pupille', alors: 'echelle', fois: 1.5, autour: .55 }] },
+      { nom: 'reflet', forme: 'rond', r: 11, x: -16, y: -18, miroir: false, couleur: '#ffffff', suit: 32, dans: 'blanc' },
+      ...[[-190, -64, 150, 30], [190, -64, 150, -30]].map(([x, y, w, r]) => ({ nom: 'lien', forme: 'rect', w, h: 13, x: x * .8, y: y * 1.25, rotation: r, couleur: '$cuir', opacite: 0, paupiere: false, liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'gauche' ? -1 : 1" }] })),
+      { nom: 'cache', forme: 'poly', points: [[-96, -62], [-50, -84], [0, -90], [50, -84], [96, -62], [96, 6], [74, 60], [38, 92], [0, 102], [-38, 92], [-74, 60], [-96, 6]], couleur: '= clair($cuir, .18)', degrade: { couleur: '$cuir', sens: 'vertical' }, contour: { couleur: '= sombre($cuir, .5)', epaisseur: 6 }, opacite: 0, paupiere: false, liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'gauche' ? -1 : 1" }] },
+      { afficher: "= $dessin == 'crane'", nom: 'crane', forme: 'pixels', case: 9, grille: CRANE, couleurs: { w: '$marque' }, miroir: false, y: 2, opacite: 0, paupiere: false, liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'gauche' ? -1 : 1" }, { si: 'onde', alors: 'rotation', fois: 3 }] },
+      { afficher: "= $dessin == 'croix'", nom: 'croix', forme: 'poly', points: CROIX, rotation: 45, couleur: '$marque', opacite: 0, paupiere: false, liens: [{ si: 'cote', alors: 'opacite', fois: "= $cote == 'gauche' ? -1 : 1" }] }
+    ]
+  },
+  {
+    nom: 'Planète', genre: 'Fantastiques', fond: '#171336',
+    params: [
+      { id: 'bandes', nom: 'Bandes de nuages', groupe: 'Forme', type: 'nombre', min: 0, max: 4, pas: 1, defaut: 3 },
+      { id: 'anneau', nom: 'Anneau', groupe: 'Forme', type: 'oui', defaut: true },
+      { id: 'penche', nom: 'Anneau penché', groupe: 'Forme', type: 'nombre', min: -40, max: 40, pas: 1, defaut: -18 },
+      { id: 'lune', nom: 'Petite lune', groupe: 'Forme', type: 'oui', defaut: true },
+      { id: 'iris', nom: 'Planète', groupe: 'Couleurs', type: 'couleur', defaut: '#ff9d5c' },
+      { id: 'iris2', nom: 'Côté ombre', groupe: 'Couleurs', type: 'couleur', defaut: '= melange(sombre($iris, .45), \'#5a1f6e\', .4)' },
+      { id: 'bague', nom: 'Anneau', groupe: 'Couleurs', type: 'couleur', defaut: '#ffe2a8' }
+    ],
+    visage: { ecart: 52, y: 104, taille: .38 }, eyes: { taille: .8 },
+    boite: { rx: 100, ry: 88 }, clin: 'paupiere',
+    paupieres: { couleur: '= clair($peau, .1)', bord: '= sombre($iris2, .3)', epaisseur: 5 },
+    calques: [
+      { nom: 'planete', forme: 'rond', r: 78, couleur: '= clair($iris, .2)', degrade: { couleur: '$iris2', sens: 'vertical' }, contour: { couleur: '= sombre($iris2, .3)', epaisseur: 4 } },
+      { repeter: '$bandes', comme: 'n', faire: { nom: 'bande', forme: 'rect', w: 190, h: '= 13 - $n * 2', arrondi: 5, y: '= -44 + $n * 27', rotation: '$penche', couleur: '= clair($iris, .55)', opacite: .38, dans: 'planete', liens: [{ si: 'onde', alors: 'dy', fois: '= cos($n * 180) * 3' }] } },
+      { nom: 'pupille', forme: 'rond', r: 30, couleur: '= sombre($iris2, .7)', contour: { couleur: '= clair($iris, .3)', epaisseur: 4 }, suit: 32, dans: 'planete', liens: [{ si: 'pupille', alors: 'echelle', fois: 1.6, autour: .55 }] },
+      { nom: 'reflet', forme: 'rond', r: 9, x: -10, y: -12, miroir: false, couleur: '#ffffff', suit: 32, dans: 'planete' },
+      { afficher: '$anneau', nom: 'devant', forme: 'rect', w: 260, h: 60, y: 30, rotation: '$penche', opacite: 0, paupiere: false },
+      { afficher: '$anneau', nom: 'bague', forme: 'anneau', r: 104, e: 32, etirer: [1.05, .32], rotation: '$penche', y: 6, couleur: '$bague', contour: { couleur: '= sombre($bague, .4)', epaisseur: 2 }, dans: 'devant', paupiere: false },
+      { afficher: '$lune', nom: 'lune', forme: 'poly', points: Array.from({ length: 10 }, (_, k) => [Math.round(12 * Math.cos(k * Math.PI / 5)), Math.round(12 * Math.sin(k * Math.PI / 5)) - 100]), couleur: '#f2f0ff', paupiere: false, liens: [{ si: 'temps', alors: 'rotation', fois: 45 }] }
+    ]
+  },
+  {
+    nom: 'Brasier', genre: 'Fantastiques', fond: '#2a0f14',
+    params: [
+      { id: 'hauteur', nom: 'Hauteur des flammes', groupe: 'Forme', type: 'nombre', min: .6, max: 1.3, pas: .05, defaut: 1 },
+      { id: 'vacille', nom: 'Vacille', groupe: 'Forme', type: 'nombre', min: 0, max: .3, pas: .01, defaut: .13 },
+      { id: 'pupille', nom: 'Pupille', groupe: 'Forme', type: 'choix', options: ['fente', 'ronde', 'rien'], defaut: 'fente' },
+      { id: 'iris', nom: 'Flamme', groupe: 'Couleurs', type: 'couleur', defaut: '#ff6a1a' },
+      { id: 'coeur', nom: 'Cœur de la flamme', groupe: 'Couleurs', type: 'couleur', defaut: '#ffd23e' },
+      { id: 'noir', nom: 'Pupille', groupe: 'Couleurs', type: 'couleur', defaut: '= sombre($iris, .85)' }
+    ],
+    visage: { ecart: 50, y: 108, taille: .42 }, eyes: { taille: .85 },
+    boite: { rx: 90, ry: 100 }, clin: 'ecrase',
+    paupieres: { couleur: null, bord: null, haut: .8, bas: .8, incl: 1.4, courbe: 0, max: .85 },
+    calques: [
+      { nom: 'flamme', forme: 'poly', points: BRAISE, etirer: [1.7, '= 1.9 * $hauteur'], y: '= 90 - 95 * $hauteur', couleur: '= sombre($iris, .12)', degrade: { couleur: '= melange($iris, $coeur, .35)', sens: 'vertical' }, liens: [{ si: 'onde', alors: 'sy', fois: '$vacille' }, { si: 'onde', alors: 'rotation', fois: '= 20 * $vacille' }, { si: 'ouvert', alors: 'echelle', fois: .12 }] },
+      { nom: 'coeur', forme: 'poly', points: BRAISE, etirer: [1.1, '= 1.25 * $hauteur'], y: '= 84 - 60 * $hauteur', couleur: '= melange($iris, $coeur, .6)', degrade: { couleur: '= clair($coeur, .35)', sens: 'vertical' }, suit: 8, dans: 'flamme', liens: [{ si: 'onde', alors: 'sy', fois: '= -1.2 * $vacille' }, { si: 'onde', alors: 'rotation', fois: '= -30 * $vacille' }] },
+      { afficher: "= $pupille != 'rien'", nom: 'pupille', forme: 'rond', rx: "= $pupille == 'fente' ? 10 : 24", ry: "= $pupille == 'fente' ? 34 : 24", y: 36, couleur: '$noir', suit: 22, dans: 'flamme', liens: [{ si: 'pupille', alors: 'sx', fois: 1.6, autour: .55 }, { si: 'ouvert', alors: 'sx', fois: .6 }] }
+    ]
+  },
+  {
+    nom: 'Arcade', genre: 'Pixel', fond: '#2b2350',
+    params: [
+      { id: 'forme', nom: 'Forme', groupe: 'Forme', type: 'choix', options: ['haut', 'coeur', 'envahisseur', 'lunettes'], defaut: 'haut' },
+      { id: 'case', nom: 'Taille des pixels', groupe: 'Forme', type: 'nombre', min: 13, max: 20, pas: 1, defaut: 17 },
+      { id: 'saute', nom: 'Sautille', groupe: 'Forme', type: 'oui', defaut: false },
+      { id: 'iris', nom: 'Couleur', groupe: 'Couleurs', type: 'couleur', defaut: "= $forme == 'coeur' ? '#ff3b5c' : $forme == 'envahisseur' ? '#6dff6a' : $forme == 'lunettes' ? '#15131f' : '#4ad8ff'" },
+      { id: 'clair', nom: 'Reflet', groupe: 'Couleurs', type: 'couleur', defaut: '#ffffff' },
+      { id: 'ombre', nom: 'Ombre', groupe: 'Couleurs', type: 'couleur', defaut: '= sombre($iris, .4)' }
+    ],
+    visage: { ecart: 52, y: 104, taille: .42 }, eyes: { taille: .95 },
+    boite: { rx: '= 5.5 * $case', ry: '= 5 * $case' }, clin: 'paupiere',
+    paupieres: { couleur: '$peau', bord: '$ombre', epaisseur: 5, courbe: 0, pas: '$case' },
+    calques: Object.entries(ARCADE).map(([f, grille]) => ({ afficher: `= $forme == '${f}'`, nom: 'oeil', forme: 'pixels', case: '$case', pas: '$case', suit: f === 'lunettes' ? 0 : '$case', miroir: false, grille, couleurs: { x: '$iris', w: '$clair', o: '$ombre' }, liens: [{ si: 'onde', alors: 'dy', fois: '= $saute ? $case * .7 : 0' }] }))
   }
 ];
 

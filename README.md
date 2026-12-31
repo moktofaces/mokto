@@ -133,7 +133,7 @@ Le format des humeurs est décrit dans `docs/humeurs.md`.
 ## Licences
 
 - **Le code** (site, serveur, firmware, moteur, outils) : [AGPL-3.0](LICENSE). Tu peux l'utiliser, le modifier et même vendre ce que tu en fais, à condition de publier tes modifications sous la même licence, y compris si tu en fais un site.
-- **Les créations** (`coques/`, `public/coques/stl/`, et les 10 personnages originaux : Mokto, Boulon, Potiron, Cyclopin, Moustique, Flocon, Bandelette, Rocaille, Papi Noël et Ferraille) : [CC BY-NC-SA 4.0](LICENSE-CREATIONS.txt). Tu peux les imprimer, les partager et les modifier en citant Mokto, mais pas les vendre. Cette partie n'est donc pas « open source » au sens strict.
+- **Les créations** (`coques/`, `public/coques/stl/`, et les 25 personnages originaux : Mokto, Boulon, Potiron, Cyclopin, Moustique, Flocon, Bandelette, Rocaille, Papi Noël, Ferraille, Bambou, Croquette, Coasse, Hulotte, Bigorneau, Drapinou, Vladou, Grumdur, Babou, Sonar, Fraisie, Braisou, Mygalette, Cosmo et Pixou) : [CC BY-NC-SA 4.0](LICENSE-CREATIONS.txt). Tu peux les imprimer, les partager et les modifier en citant Mokto, mais pas les vendre. Cette partie n'est donc pas « open source » au sens strict.
 - **Les personnages connus** de la galerie (Pikachu, Spider-Man, etc.) sont des hommages de fans, non officiels et sans lien avec les ayants droit. Leurs noms et leurs personnages appartiennent à leurs titulaires : aucune licence n'est donnée dessus. Un ayant droit peut demander un retrait en ouvrant un ticket.
 - **Le nom et le logo Mokto** ne sont pas couverts par ces licences.
 

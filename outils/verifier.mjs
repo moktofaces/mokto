@@ -42,6 +42,16 @@ for (const [l] of ino.matchAll(/web\.on\([^\n]*/g)) for (const m of l.split('web
 voir(!/web\.(onFileUpload|addHandler|serveStatic|removeMiddleware)\b/.test(ino), 'mokto.ino : une route contourne la porte');
 const sansCarte = essais(); soucis.push(...sansCarte.soucis);
 
+// Les styles de bouche : autant de noms que de formes, et la même borne partout. Une borne oubliée ferait refuser un visage par le serveur.
+{
+  const nbS = nb('public/moteur.js', /STYLES = (\d+)/), noms = f => texte(f).match(/const (?:STYLES_B|BOUCHES) = (\[[\s\S]*?\]);/)?.[1], app = new Function('return ' + noms('public/app.js'))(), rec = new Function('return ' + noms('public/recette.js'))();
+  voir(nb('sources-firmware/moteur.h', /int STYLES = (\d+)/) === nbS, 'STYLES : moteur.h et moteur.js ne connaissent pas le même nombre de bouches');
+  voir(nb('serveur/index.js', /style: n\(m\.style, 0, (\d+)\)/) === nbS - 1, 'serveur/index.js n\'accepte pas les mêmes bouches que moteur.js');
+  voir(app.length === nbS && JSON.stringify(app.map(b => b[0])) === JSON.stringify(rec), 'STYLES_B (app.js) et BOUCHES (recette.js) doivent nommer les mêmes bouches, dans l\'ordre de moteur.js');
+  const POILS = [...(texte('sources-firmware/moteur.h').match(/uint32_t POILS = ([^;]+)/)?.[1] ?? '').matchAll(/<< (\d+)/g)].map(m => m[1]).join(), POIL = texte('public/moteur.js').match(/POIL = \[([\d, ]+)\]/)?.[1].replace(/ /g, '');
+  voir(POILS && POILS === POIL, 'POIL (moteur.js) et POILS (moteur.h) diffèrent');
+}
+
 const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
 for (const f of js) voir(!spawnSync(process.execPath, ['--check', f]).status, 'erreur de syntaxe dans ' + f);
 JSON.parse(texte('public/galerie/base.json'));

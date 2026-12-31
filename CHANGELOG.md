@@ -1,5 +1,13 @@
 # Ce qui change
 
+## 0.10.0, 31 décembre 2026
+
+- **15 nouveaux personnages** dans la galerie, tous originaux : Bambou, Croquette, Coasse, Hulotte, Bigorneau, Drapinou, Vladou, Grumdur, Babou, Sonar, Fraisie, Braisou, Mygalette, Cosmo et Pixou. Dix d'entre eux changent d'yeux selon l'humeur.
+- **18 nouveaux modèles d'yeux**. Humeurs : Riche, Endormi, Hypnotisé, Sceptique et Complice, qui fait un clin d'œil. Les autres : Cartoon, Kawaii, Lunettes (rondes, carrées ou de soleil), Panda, Caméléon, Araignée, Radar, Caméra, Fantôme, Pirate, Planète, Brasier et Arcade. Ils marchent sur les cartes dès la 0.6.
+- **9 nouvelles bouches** : Vampire, Défenses, Pixels, Chewing-gum (la bulle gonfle quand la bouche s'ouvre), Triangle, Barbichette, Édentée, Tétine et Bave. **Pour les voir sur la carte, mets à jour son programme** (« Vérifier ma carte » puis « Mettre à jour », par le wifi). Une carte en 0.9 les montre en « En coin », une plus ancienne en « Petite ronde ».
+- 18 points de départ de plus pour créer une humeur : Bavard, Chanteur, Bâillement, Atchoum, Hoquet, Inquiet, Jaloux, Déçu, Soulagé, Perplexe, Machiavélique, Timide, Attendri, Hautain, Hypnotisé, Grognon, Espion et Ébloui.
+- À partir de cette version, une carte qui reçoit une bouche plus récente que son programme la montre toujours en « Petite ronde ».
+
 ## 0.9.0, 30 décembre 2026
 
 - **D'autres yeux selon l'humeur** : dans l'éditeur, « D'autres yeux selon l'humeur » donne à un visage des yeux différents quand il est content, fâché, surpris, endormi, ou dans une humeur que tu as créée. « Yeux expressifs partout » les choisit en un clic. Le changement se fait pendant un clignement.

@@ -63,6 +63,9 @@ const Mokto = (() => {
     const u = x - tr(a / 2), w = y + tr(a / 2); return max((a - x - abs(y)) * 181 >> 8, tr((r * r - u * u - w * w) / (2 * r + 1)));
   }
 
+  // styles de bouche : leur nombre, et ceux ou quelque chose se dessine par-dessus (moustache, dents de lapin, canines, bulle...)
+  const STYLES = 30, POIL = [8, 16, 21, 22, 24, 26, 28, 29];
+
   class Acteur {
     constructor(canvas) {
       canvas.width = canvas.height = N; this.cv = canvas; this.x = canvas.getContext('2d');
@@ -107,8 +110,8 @@ const Mokto = (() => {
       b.tire = m.style === 9 || p[12] > .02;
       for (const k of ['haut', 'bas', 'dh', 'db', 'lg', 'oh', 'ob', 'lh', 'lb', 'lc']) b[k] = new Int16Array(N);
       if (m.style > 5 && m.style !== 9) {                // les formes a part, meme calcul dans moteur.h
-        const abso = m.style < 14 || m.style === 16;       // dh et db : des hauteurs sur l'ecran, ou des tailles de dents
-        for (let x = 0; x < N; x++) { b.oh[x] = 1; b.dh[x] = 32; b.db[x] = -32; if (this[m.style > 11 ? 'forme2' : 'forme'](m.style, b, x, w, ep, op, cour, Y, HT, D, m.langue !== m.dedans, pen)) { if (b.tire) hi = max(hi, this.tirer(m.style, b, x, w, ep, op, HT, p[12], Y + cour * .25, pen)); lo = min(lo, b.oh[x] < b.ob[x] ? b.oh[x] : lo, abso && b.dh[x] < b.db[x] ? b.dh[x] : lo); hi = max(hi, b.oh[x] < b.ob[x] ? b.ob[x] : 0, abso && b.dh[x] < b.db[x] ? b.db[x] : 0); } }
+        const abso = m.style < 14 || POIL.includes(m.style);       // dh et db : des hauteurs sur l'ecran, ou des tailles de dents
+        for (let x = 0; x < N; x++) { b.oh[x] = 1; b.dh[x] = 32; b.db[x] = -32; if (this[m.style > 20 ? 'forme3' : m.style > 11 ? 'forme2' : 'forme'](m.style, b, x, w, ep, op, cour, Y, HT, D, m.langue !== m.dedans, pen)) { if (b.tire) hi = max(hi, this.tirer(m.style, b, x, w, ep, op, HT, p[12], Y + cour * .25, pen)); lo = min(lo, b.oh[x] < b.ob[x] ? b.oh[x] : lo, abso && b.dh[x] < b.db[x] ? b.dh[x] : lo); hi = max(hi, b.oh[x] < b.ob[x] ? b.ob[x] : 0, abso && b.dh[x] < b.db[x] ? b.db[x] : 0); } }
         b.y0 = tr(lo / 16) - 2 & -this.g; b.y1 = tr(hi / 16) + 1 + this.g & -this.g; this.zone(bi - ent(w) - 6 - ex, b.y0, bi + ent(w) + 6 + ex, b.y1); return;
       }
       for (let x = 0; x < N; x++) {
@@ -204,6 +207,52 @@ const Mokto = (() => {
       if (st === 13) { b.oh[x] = min(b.haut[x], b.dh[x]) - ent(eh * 16); b.ob[x] = max(b.bas[x], b.db[x]) + ent(eb * 16); }
       return true;
     }
+    // les bouches 21 a 29 : 21 vampire, 22 defenses, 23 pixels, 24 chewing-gum, 25 triangle, 26 barbichette, 27 edentee, 28 tetine, 29 bave.
+    // poil (dh, db) : ce qui se dessine par-dessus, dans la couleur « dent » : canines, defenses, bulle, barbe, bouton de la tetine, goutte
+    forme3(st, b, x, w, ep, op, cour, Y0, HT, D, lang, pen) {
+      const d = this.cx[x] / 16 - b.x, a = abs(d), c = min(a, w), u = c / w, q = u * u, Y = Y0 + pen * max(-1, min(1, d / w)), s = cour * (.5 - q);
+      let H = Y, B = Y, eh = 0, eb = 0, lg = 0; if (a > w + ep) return false;
+      const bout = a > w + .001 ? sqrt(ep * ep - (a - w) * (a - w)) : 0, pente = abs(cour * 2 * u / w), bord = bout > 0 ? bout : ep * sqrt(1 + pente * pente);
+      const poil = (h, l) => { b.dh[x] = ent(h * 16); b.db[x] = ent(l * 16); };
+      if (st === 21) {                          // vampire : deux canines qui depassent, meme bouche fermee
+        H = Y + s - op * .2 * (1 - q); B = Y + s + op * .6 * (1 - q); eh = eb = bord; if (lang && u < .62) lg = op * .35 * sqrt(1 - q / .3844);
+        const fw = max(4, w * .15 * D), fh = max(9, w * .42 * HT), z = abs(a - w * .5), y = H + eh * .5, fo = fw + ep;
+        if (z < fo) eb = max(eb, y + (fh + ep * 2) * (1 - z / fo) - B); if (z < fw) poil(y, y + fh * (1 - z / fw));
+      } else if (st === 22) {                   // defenses : deux dents du bas remontent, un peu ecartees
+        H = Y + s - op * .4 * (1 - q); B = Y + s + op * .4 * (1 - q); eh = eb = bord; if (lang && u < .5) lg = op * .3 * sqrt(1 - q / .25);
+        const fw = max(4, w * .17 * D), fh = max(9, w * .46 * HT), z = a - w * .62, k = z < 0 ? -z / (fw * 1.3) : z / (fw * .8), k1 = z < 0 ? -z / (fw * 1.3 + ep) : z / (fw * .8 + ep), y = B + eb * .4;
+        if (k1 < 1) eh = max(eh, H - y + (fh + ep * 2) * (1 - k1 * k1)); if (k < 1) poil(y - fh * (1 - k * k), y);
+      } else if (st === 23) {                   // pixels : un trait et une ouverture en escalier
+        const per = max(4, 7 * D), m = (Math.floor((a + .0137) / per) + .5) * per, r = v => Math.floor(v / per + .5037) * per; if (m > w) return false;
+        const v = m * m / (w * w), dernier = m + per > w, l = Y0 + r(pen * m / w * (d < 0 ? -1 : 1) + cour * (.5 - v)), o = r(op * .5 * sqrt(1 - v));
+        if (dernier) { H = B = l; eh = eb = max(per * .5, o - per * .5); } else if (m + per * 2 > w) { H = B = l; eh = eb = o + per * .5; } else { H = l - o; B = l + o; eh = eb = per * .5; }
+        if (lang && H < B && m < w * .55) lg = r(o * .7);
+      } else if (st === 24) {                   // chewing-gum : la bulle gonfle quand la bouche s'ouvre
+        const r = min(w * .92, w * .24 * HT + op * .8), r1 = r + ep, y = Y + cour * .25 + r * .3; H = B = Y + s; eh = eb = bord;
+        if (a < r1) { const k = sqrt(r1 * r1 - a * a); eh = max(eh, H - y + k); eb = max(eb, y + k - B); } if (a < r) { const k = sqrt(r * r - a * a); poil(y - k, y + k); }
+      } else if (st === 25) {                   // triangle : pointe en bas quand il sourit, en haut quand il est triste
+        const W = w * .72, v = min(1, a / W), rh = w * .3 * HT + op * .6, f = max(0, min(1, (cour + 6) / 12)), i = rh * (1 - v), y = Y - (2 * f - 1) * rh * .4, p2 = rh / W, e = ep * sqrt(1 + p2 * p2);
+        if (a > W + ep) return false; const plat = a > W ? sqrt(max(0, ep * ep - (a - W) * (a - W))) : ep, o = a > W ? plat : e; H = y - i * (1 - f); B = y + i * f; eh = plat + (o - plat) * (1 - f); eb = plat + (o - plat) * f;
+        if (lang && v < .5) lg = i * .55 * sqrt(1 - v * v * 4);
+      } else if (st === 26) {                   // barbichette : une bouche simple, la barbe dessous suit la levre
+        H = Y + s - op * .3 * (1 - q); B = Y + s + op * .6 * (1 - q); eh = eb = bord; if (lang && u < .62) lg = op * .4 * sqrt(1 - q / .3844);
+        const bw = w * .5, v = a / bw; if (v < 1) { const y = B + eb + 3; poil(y, max(y, Y + abs(cour) * .5 + op * .6 + ep + 5 + w * .62 * HT * (1 - v * v) * D)); }
+      } else if (st === 27) {                   // edentee : des dents separees, il en manque une ; une seule en bas
+        const per = max(7, w * .38), z = d + per * 2.5, i = Math.floor(z / per), v = z - i * per, trou = v < 1.7337 || v > per - 1.7337; H = Y + s * (op > 8 ? .6 : 1) - op * .35 * sqrt(1 - q); B = Y + s + op * .65 * sqrt(1 - q); eh = eb = bord;
+        if (!trou && i !== 3) b.dh[x] = ent(max(0, min(12 * D, (B - H) * .45)) * 16); else b.dh[x] = 0; b.db[x] = !trou && i === 1 ? ent(max(0, min(10 * D, (B - H) * .4)) * 16) : 0;
+        if (lang && u < .62) lg = op * .3 * sqrt(1 - q / .3844);
+      } else if (st === 28) {                   // tetine : la collerette (interieur), le bouton (dent) ; elle bouge quand il tete
+        const W = w * .72, R = w * .5 * HT * (1 + op * .008), y = Y + op * .15, W1 = W + ep, z = a / W1; if (z >= 1) return false;
+        const i = a < W ? R * sqrt(1 - a * a / (W * W)) : 0, o = (R + ep) * sqrt(1 - z * z), r = min(W, R) * .5 * D; H = y - i; B = y + i; eh = eb = o - i;
+        const k = min(r, R * .8); if (a < k) { const h = sqrt(k * k - a * a); poil(y - h, y + h); }
+      } else {                                 // bave : une goutte pend d'un cote de la levre
+        H = Y + s - op * .3 * (1 - q); B = Y + s + op * .7 * (1 - q); eh = eb = bord; if (lang && u < .62) lg = op * .4 * sqrt(1 - q / .3844);
+        const r = max(4, w * .15 * D), z = abs(d - w * .5), l = max(4, w * .34 * HT) + op * .35, r1 = r + ep * .7, y = B - eb * .3;
+        if (z < r1) eb = max(eb, y + l + sqrt(r1 * r1 - z * z) - B); if (z < r) poil(y, y + l + sqrt(r * r - z * z));
+      }
+      b.haut[x] = ent(H * 16); b.bas[x] = ent(B * 16); b.lg[x] = ent(lg * 16); b.oh[x] = ent((H - eh) * 16); b.ob[x] = ent((B + eb) * 16);
+      return true;
+    }
     pxOeil(q, x, y, fond) {
       const dx = this.cx[x] - q.x, dy = this.cx[y] - q.y; if (abs(dx) > q.rx + 64 || abs(dy) > q.ry + 64) return fond;
       const ux = sh(dx * dx * q.ax, 12), F = ux + sh(dy * dy * q.ay, 12), e = sh((65536 - F) * q.rm, 17), co = couv(e + this.bord); if (!co) return fond; if (q.plein) return mix(fond, q.blanc, co);
@@ -228,13 +277,13 @@ const Mokto = (() => {
         const X = this.cx[x], i = max(0, min(8, tr((X - b.hx[0] + (b.pas >> 1)) / b.pas))), dx = X - b.hx[i]; let dy = abs(Y - b.hy[i]) - b.hh[i];
         const r = b.r; if (b.style === 5) dy = max(0, dy); return mix(k, b.trt, couv(tr((r * r - dx * dx - dy * dy) / (2 * r))));
       }
-      const poil = b.style === 8 || b.style === 16 ? min(couv(Y - b.dh[x]), couv(b.db[x] - Y)) : 0;
+      const poil = POIL.includes(b.style) ? min(couv(Y - b.dh[x]), couv(b.db[x] - Y)) : 0;
       if (b.ob[x] < b.oh[x]) return mix(k, b.dent, poil);
       k = mix(k, b.trt, min(couv(Y - b.oh[x]), couv(b.ob[x] - Y))); const h = b.haut[x], s = b.bas[x], n = s - h < 24 ? 0 : min(couv(Y - h), couv(s - Y));
       if (b.style === 7 || b.style === 13) { k = mix(k, b.dent, min(couv(Y - b.dh[x]), couv(b.db[x] - Y))); k = mix(k, b.trt, min(couv(Y - h + 24), couv(s + 24 - Y))); }
       if (n) {
         let q = mix(b.dedans, 0x100810, borne(Y - h < 96 ? 96 - (Y - h) : 0));
-        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); const st = b.style; if (b.dh[x] && (st < 4 || st === 15 || st === 18 || st === 19)) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && (st === 3 || st === 15 || st === 18)) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
+        if (b.lg[x]) q = mix(q, b.langue, couv(Y - (s - b.lg[x]))); const st = b.style; if (b.dh[x] && (st < 4 || st === 15 || st === 18 || st === 19 || st === 27)) q = mix(q, b.dent, couv(h + b.dh[x] - Y)); if (b.db[x] && (st === 3 || st === 15 || st === 18 || st === 27)) q = mix(q, b.dent, couv(Y - (s - b.db[x]))); k = mix(k, q, n);
       }
       if (b.style === 2 && b.db[x]) k = mix(k, b.dent, min(couv(Y - (s - b.db[x])), couv(s - Y)));
       if (b.tire && b.lc[x] > 0) {                       // la langue passe par-dessus la levre
@@ -299,7 +348,7 @@ const Mokto = (() => {
         nom: t(d.nom, 24) || 'Sans nom', auteur: t(d.auteur, 24) || 'Anonyme', pal: d.pal.map(c), fond: l(d.fond), devant: l(d.devant), grain: [2, 4, 8].includes(d.grain) ? d.grain : 1,
         yeux: d.yeux.map(o => ({ x: n(o.x, 0, 119), y: n(o.y, 0, 119), rx: n(o.rx, 2, 40), ry: n(o.ry, 2, 40), cote: n(o.cote, -1, 1), ri: n(o.ri, 1, 38), fente: +!!o.fente, lueur: o.lueur === 2 ? 2 : +!!o.lueur, blanc: c(o.blanc), iris: c(o.iris), paup: c(o.paup), trt: c(o.trt) })),
         coque: (q => ({ type: n(q.type ?? 0, 0, COQUES.length - 1), couleur: c(q.couleur ?? d.pal[0]), accent: c(q.accent ?? '#ffcb2e'), modele: lien(q.modele) }))(d.coque && typeof d.coque === 'object' ? d.coque : {}),
-        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 20), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) }))(d.bouche) : null
+        bouche: d.bouche ? (m => ({ x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, STYLES - 1), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) }))(d.bouche) : null
       };
     } catch { return null; }
   }

@@ -61,7 +61,7 @@ function verifier(d) {
     coque: { type: n(k.type ?? 0, 0, 7), couleur: c(k.couleur ?? d.pal[0]), accent: c(k.accent ?? '#ffcb2e'), modele: lien(k.modele) },
     ...(d.source && typeof d.source === 'object' && propre(d.source.nom, 24) ? { source: { ...(Number.isInteger(d.source.id) && d.source.id > 0 ? { id: d.source.id } : {}), nom: propre(d.source.nom, 24), auteur: propre(d.source.auteur, 24) || 'Anonyme' } } : {}),      // remix : d'apres quel visage
     ...(Array.isArray(d.tags) ? (t => t.length ? { tags: t } : {})(lesTags(d.tags)) : {}),      // categories, meme liste que public/app.js
-    bouche: m && typeof m === 'object' ? { x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 20), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) } : null
+    bouche: m && typeof m === 'object' ? { x: n(m.x, 0, 119), y: n(m.y, 0, 119), w: n(m.w, 3, 50), style: n(m.style, 0, 29), lueur: +!!m.lueur, trt: c(m.trt), dedans: c(m.dedans), dent: c(m.dent), langue: c(m.langue), ...Object.fromEntries(['ep', 'haut', 'dents'].map(k => [k, n(m[k] ?? 100, 50, 200)]).filter(([, v]) => v !== 100)) } : null
   };
 }
 

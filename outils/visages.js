@@ -247,7 +247,73 @@ ajouter('Papi Noël', d, yeux(23, 44, 13, 14, 9, '#ffffff', '#3478cc', '#eaa880'
   }
 }
 
+// 0.10 : quinze personnages originaux de plus, avec les nouveaux yeux et les nouvelles bouches.
+// « humeurs » : d'autres yeux quand l'humeur change (docs/yeux-calques.md).
+{
+  const tpl = (l, tpl, reglages = {}, humeurs) => l.map(o => ({ ...o, modele: { tpl, reglages }, ...(humeurs ? { humeurs: Object.fromEntries(Object.entries(humeurs).map(([k, m]) => [k, typeof m === 'string' ? { tpl: m, reglages: {} } : m])) } : {}) }));
+  const cotes = f => { for (const c of [-1, 1]) f(c); };
+
+  d = dessin('#f7f4ec').taches(6, '#efeade', 8).ell(4, 8, 24, 22, '#26222b').ell(116, 8, 24, 22, '#26222b').ell(16, 82, 9, 5, '#ffd0d6').ell(104, 82, 9, 5, '#ffd0d6');
+  d.sur().ell(60, 73, 7.5, 5, '#26222b').ell(57.5, 71.4, 2.4, 1.2, '#6a6474').rect(59.2, 77, 1.6, 6, '#26222b');
+  ajouter('Bambou', d, tpl(yeux(23, 49, 14, 14, 9, '#ffffff', '#7a4a26', '#26222b', '#26222b'), 'Panda', { tache: 104 }, { dodo: { tpl: 'Endormi', reglages: { iris: '#26222b', lettre: '#8b86a0' } } }), bouche(90, 17, 6, '#26222b', '#8c2a44', '#ffffff', '#ff8898'), 0, '#f7f4ec', '#26222b');
+
+  d = dessin('#e9c08a').ell(14, 34, 34, 44, '#8a5530').ell(60, 96, 38, 34, '#fbeed8').ell(60, 10, 11, 40, '#fbeed8');
+  d.sur().ell(60, 69, 12, 8, '#2a1a18').ell(56, 66, 4, 2, '#7a5a58').rect(59.2, 76, 1.6, 9, '#2a1a18');
+  for (const [x, y] of [[40, 84], [35, 90], [43, 92], [80, 84], [85, 90], [77, 92]]) d.ell(x, y, 1.1, 1.1, '#a07850');
+  ajouter('Croquette', d, tpl(yeux(25, 45, 15, 15, 11, '#ffffff', '#5a3418', '#d2a56c', '#2a1a18'), 'Kawaii', { joues: 'rien', iris: '#2a1812', iris2: '#8a5530' }, { content: 'Rieur', surpris: 'Émerveillé', dodo: 'Endormi' }), bouche(89, 19, 9, '#2a1a18', '#7a1838', '#ffffff', '#ff7a90'), 0, '#e9c08a', '#8a5530');
+
+  d = dessin('#6cc04a').taches(9, '#62b442', 6).ell(60, 104, 52, 30, '#d8eeae').ell(18, 74, 6, 4, '#4f9c36').ell(102, 72, 5, 3.4, '#4f9c36').ell(60, 14, 7, 4, '#4f9c36').ell(56, 68, 1.4, 1, '#2f6a22').ell(64, 68, 1.4, 1, '#2f6a22');
+  ajouter('Coasse', d, tpl(yeux(28, 42, 20, 20, 13, '#ffc53d', '#15180c', '#8fd070', '#234a18'), 'Grenouille'), bouche(86, 42, 0, '#234a18', '#8a2440', '#ffffff', '#ff7088'), 0, '#6cc04a', '#d8eeae');
+
+  d = dessin('#7a5638').taches(12, '#6e4c30', 5).ell(60, 104, 40, 28, '#d9b88a');
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 5 - j; i++) d.ligne([[36 + j * 6 + i * 12 - 4, 98 + j * 8], [36 + j * 6 + i * 12, 102 + j * 8], [36 + j * 6 + i * 12 + 4, 98 + j * 8]], 1.8, '#a87c4c');
+  cotes(c => d.poly([[60 + c * 8, 26], [60 + c * 34, 2], [60 + c * 54, 0], [60 + c * 44, 26]], '#5a3c24'));
+  ajouter('Hulotte', d, tpl(yeux(25, 52, 17, 17, 9, '#ff9a1f', '#1c120a', '#a8805a', '#1c120a'), 'Hibou', {}, { fache: { tpl: 'Hibou', reglages: { iris: '#ff4a1f' } } }), bouche(80, 11, 7, '#1c120a', '#5a1a20', '#f0a030', '#5a1a20'), 2, '#7a5638', '#d9b88a');
+
+  d = dessin('#e2a578').taches(6, '#d99a6c', 7).rect(0, 0, 120, 23, '#b9222e').rect(0, 21, 120, 4, '#8a1420').ell(22, 74, 9, 6, '#ee8c74').ell(98, 74, 9, 6, '#ee8c74');
+  for (const [x, y] of [[14, 14], [34, 9], [56, 14], [78, 8], [100, 14]]) d.ell(x, y, 3, 3, '#fbeed8');
+  d.sur().ell(60, 69, 8, 6.5, '#c97a56').ell(60, 68, 7, 5.5, '#efae84');
+  ajouter('Bigorneau', d, tpl(yeux(25, 48, 16, 15, 9, '#fffaf0', '#2f8f8a', '#c98d62', '#2a1710'), 'Pirate'), bouche(86, 30, 26, '#3a1a10', '#7a1838', '#5a3018', '#ff7088'), 0, '#e2a578', '#b9222e');
+
+  d = dessin('#e6ecfa').ell(38, 20, 60, 44, '#f4f7ff').ell(12, 86, 9, 6, '#cbb8ee').ell(108, 86, 9, 6, '#cbb8ee'); for (let i = 0; i < 5; i++) d.ell(12 + i * 24, 121, 11, 7, '#c4cfe8');
+  ajouter('Drapinou', d, tpl(yeux(22, 48, 12, 16, 8, '#1b1730', '#9fe8ff', '#e6ecfa', '#1b1730'), 'Fantôme', {}, { dodo: { tpl: 'Endormi', reglages: { iris: '#1b1730', lettre: '#8f9ac8', cils: 0 } } }), bouche(88, 16, 11, '#1b1730', '#1b1730', '#ffffff', '#5a4a8a'), 0, '#e6ecfa', '#9fb4e8');
+
+  d = dessin('#cfd3e4').taches(5, '#c6cadd', 8).poly([[0, 0], [120, 0], [120, 30], [96, 20], [78, 22], [60, 38], [42, 22], [24, 20], [0, 30]], '#1a1622').ell(20, 78, 10, 6, '#b8a6c8').ell(100, 78, 10, 6, '#b8a6c8');
+  ajouter('Vladou', d, tpl(yeux(23, 54, 15, 13, 8, '#fff4f4', '#c81e34', '#a9a4c4', '#1a1622'), 'Réaliste', { proportion: .85, blanc: '#fff4f4', iris: '#c81e34', contour: '#1a1622', paupiere: '#a9a4c4', tailleIris: 48 }, { content: 'Hypnotisé' }), bouche(88, 27, 21, '#1a1622', '#6a1024', '#ffffff', '#d84a60'), 0, '#cfd3e4', '#8a1224');
+
+  d = dessin('#7f9a4a').taches(14, '#748e42', 5).ell(16, 88, 6, 5, '#5f7834').ell(100, 22, 5, 4, '#5f7834').ell(108, 80, 4, 3, '#5f7834');
+  d.sur().poly([[10, 28], [54, 37], [54, 45], [8, 38]], '#4c5f28').poly([[110, 28], [66, 37], [66, 45], [112, 38]], '#4c5f28').ell(60, 68, 11, 7.5, '#64803a').ell(56, 70, 2.2, 1.8, '#3a4a1c').ell(64, 70, 2.2, 1.8, '#3a4a1c');
+  ajouter('Grumdur', d, yeux(25, 50, 14, 12, 6, '#ffeeb0', '#b8341c', '#64803a', '#2c3814'), bouche(92, 33, 22, '#2c3814', '#5a1a1c', '#fff4d8', '#c0505a'), 0, '#7f9a4a', '#5f7834');
+
+  d = dessin('#ffd9c4').taches(4, '#ffe0ce', 9).ell(18, 74, 11, 8, '#ffb0ac').ell(102, 74, 11, 8, '#ffb0ac').ligne([[60, 0], [58, 10], [64, 16], [70, 11], [64, 7]], 3, '#a8683c');
+  ajouter('Babou', d, tpl(yeux(24, 50, 14, 14, 10, '#ffffff', '#5a8ad0', '#ffc6ac', '#5a3428'), 'Kawaii', { joues: 'rien', iris: '#3a2a4a', iris2: '#7a9ae0' }, { fache: 'En larmes', dodo: 'Endormi' }), bouche(85, 18, 28, '#3a5a8a', '#8fd0f4', '#ffd23e', '#8fd0f4'), 5, '#ffd9c4', '#8fd0f4');
+
+  d = dessin('#26343c').rect(8, 22, 104, 58, '#3c4e58', 16).rect(11, 25, 98, 52, '#1a262c', 14).rect(24, 86, 72, 22, '#3c4e58', 7).rect(26, 88, 68, 18, '#101a1e', 6);
+  for (const [x, y] of [[14, 14], [106, 14], [12, 104], [108, 104]]) d.ell(x, y, 3.4, 3.4, '#5c7480').rect(x - 2.6, y - .6, 5.2, 1.2, '#26343c');
+  ajouter('Sonar', d, tpl(yeux(24, 51, 18, 18, 8, '#4dff88', '#0a1a12', '#3c4e58', '#101a1e', { lueur: 1 }), 'Radar', {}, { fache: 'Viseur' }), bouche(97, 27, 5, '#4dff88', '#101a1e', '#101a1e', '#101a1e', 1), 3, '#5c7480', '#4dff88');
+
+  d = dessin('#ef3f52').poly([[0, 0], [120, 0], [120, 10], [104, 24], [92, 12], [76, 26], [60, 12], [44, 26], [28, 12], [16, 24], [0, 10]], '#4fae46').poly([[0, 0], [120, 0], [120, 4], [104, 15], [92, 6], [76, 16], [60, 6], [44, 16], [28, 6], [16, 15], [0, 4]], '#6cc85c');
+  for (const [x, y] of [[10, 40], [60, 36], [110, 40], [8, 68], [60, 66], [112, 68], [20, 92], [100, 92], [42, 108], [78, 108]]) d.ell(x, y, 1.6, 2.6, '#ffe08a');
+  ajouter('Fraisie', d, tpl(yeux(24, 54, 14, 15, 10, '#ffffff', '#3a1420', '#e0384a', '#3a1420'), 'Kawaii', { iris: '#3a1420', joue: '#ff9aa8' }, { content: 'Amoureux', dodo: 'Endormi' }), bouche(82, 15, 25, '#3a1420', '#8a1430', '#ffffff', '#ffb0b8'), 0, '#ef3f52', '#4fae46');
+
+  d = dessin('#34141a').ell(60, 130, 86, 62, '#4e1a1c').ell(60, 136, 74, 46, '#74241c'); for (const [x, y, r] of [[14, 60, 1.6], [104, 54, 1.8], [22, 24, 1.3], [92, 18, 1.5], [60, 14, 1.2], [110, 84, 1.3], [8, 88, 1.4]]) d.ell(x, y, r, r * 1.4, '#ffb03a');
+  ajouter('Braisou', d, tpl(yeux(24, 50, 18, 20, 9, '#ff8a2a', '#3a0c08', '#5a1a1c', '#5a1a1c', { lueur: 1 }), 'Brasier'), bouche(92, 32, 18, '#ff8a2a', '#3a0c08', '#ffd23e', '#3a0c08'), 6, '#4e1a1c', '#ff8a2a');
+
+  d = dessin('#4f3d66').taches(22, '#5a4674', 4).taches(14, '#46365a', 4, 31).ell(60, 110, 34, 20, '#6a5488');
+  ajouter('Mygalette', d, tpl(yeux(21, 60, 16, 16, 11, '#1a1020', '#8a3a6a', '#5e4a78', '#2a1c38'), 'Araignée'), bouche(94, 15, 21, '#1f1430', '#5a1a40', '#ffffff', '#d06a9a'), 0, '#4f3d66', '#d06a9a');
+
+  d = dessin('#171336').ell(96, 26, 20, 16, '#221b4c').ell(18, 92, 22, 16, '#221b4c'); for (const [x, y, r] of [[14, 22, 1.2], [36, 12, .9], [60, 24, 1.3], [84, 8, 1], [108, 40, 1.2], [8, 58, 1], [112, 78, 1.4], [30, 108, 1], [92, 104, 1.2], [60, 76, .9]]) d.ell(x, y, r, r, '#fff6d0');
+  ajouter('Cosmo', d, tpl(yeux(25, 50, 18, 16, 10, '#ff9d5c', '#3a1f4e', '#2a2454', '#5a2f6e'), 'Planète', {}, { surpris: 'Galaxie' }), bouche(90, 25, 10, '#ffe2a8', '#5a2f6e', '#ffffff', '#5a2f6e'), 0, '#171336', '#ff9d5c');
+
+  // Pixou, en pixel art : une console de poche sur une grille de 30 x 30 carres de 8 pixels
+  d = dessin('#1c1738'); const P = { a: '#3a2f6e', b: '#4a3d8a', c: '#5e4fa8', e: '#1c1738', r: '#ff3b5c', j: '#ffd23e' };
+  for (let y = 0; y < 30; y++) for (let x = 0; x < 30; x++) { const ec = x >= 3 && x < 27 && y >= 5 && y < 25, b = x >= 2 && x < 28 && y >= 4 && y < 26; d.rect(x * 4, y * 4, 3.9, 3.9, P[ec ? 'e' : b ? 'c' : (x + y) % 2 ? 'a' : 'b']); }
+  for (const [x, y, k] of [[12, 27, 'r'], [14, 27, 'j'], [16, 27, 'r'], [13, 1, 'j'], [14, 1, 'j'], [15, 1, 'j'], [16, 1, 'j']]) d.rect(x * 4, y * 4, 3.9, 3.9, P[k]);
+  ajouter('Pixou', d, tpl(yeux(21, 48, 14, 13, 1, '#4ad8ff', '#4ad8ff', P.e, P.e, { lueur: 1 }), 'Arcade', { iris: '#4ad8ff' }, { content: { tpl: 'Arcade', reglages: { forme: 'coeur' } }, fache: { tpl: 'Arcade', reglages: { forme: 'envahisseur', iris: '#ff5a3c' } }, surpris: { tpl: 'Arcade', reglages: { forme: 'envahisseur' } } }), bouche(80, 25, 23, '#4ad8ff', '#0e2a4a', '#ffffff', '#ff5c7a'), 3, '#3a2f6e', '#4ad8ff');
+  L.at(-1).grain = 4;
+}
+
 // categories de la galerie (liste dans public/app.js)
-const TAGS = {"Mokto": ["Monstres", "Mignons"], "Boulon": ["Robots"], "Potiron": ["Fêtes"], "Cyclopin": ["Monstres"], "Moustique": ["Animaux", "Mignons"], "Flocon": ["Fêtes"], "Bandelette": ["Monstres", "Fêtes"], "Rocaille": ["Monstres"], "Papi Noël": ["Fêtes"], "Ferraille": ["Robots", "Pixel art"], "Wall-E": ["Robots", "Pop culture"], "EVE": ["Robots", "Pop culture"], "Bender": ["Robots", "Pop culture"], "Minion": ["Pop culture"], "Mike": ["Monstres", "Pop culture"], "Kirby": ["Pop culture", "Mignons"], "Totoro": ["Animaux", "Pop culture"], "Pikachu": ["Animaux", "Pop culture", "Mignons"], "Baymax": ["Robots", "Pop culture"], "Hello Kitty": ["Animaux", "Pop culture", "Mignons"], "Cookie": ["Monstres", "Pop culture"], "Grogu": ["Pop culture", "Mignons"], "Spider-Man": ["Héros", "Pop culture", "Pixel art"], "Iron Man": ["Héros", "Pop culture", "Pixel art"], "Dr Fatalis": ["Héros", "Pop culture", "Pixel art"], "Wolverine": ["Héros", "Pop culture"], "Cyclope": ["Héros", "Pop culture"], "Deadpool": ["Héros", "Pop culture", "Pixel art"]};
-const sortie = L.map(({ d, y, b, ...r }) => { if (d.pal.length > 32) throw r.nom; const v = F.verifier(F.fermer({ ...r, pal: d.pal, fond: d.fond, devant: d.devant, yeux: y, bouche: b })); if (!v) throw 'invalide ' + r.nom; y.forEach((o, i) => { if (o.modele) v.yeux[i].modele = o.modele; }); if (TAGS[v.nom]) v.tags = TAGS[v.nom]; return v; });
+const TAGS = {"Mokto": ["Monstres", "Mignons"], "Boulon": ["Robots"], "Potiron": ["Fêtes"], "Cyclopin": ["Monstres"], "Moustique": ["Animaux", "Mignons"], "Flocon": ["Fêtes"], "Bandelette": ["Monstres", "Fêtes"], "Rocaille": ["Monstres"], "Papi Noël": ["Fêtes"], "Ferraille": ["Robots", "Pixel art"], "Wall-E": ["Robots", "Pop culture"], "EVE": ["Robots", "Pop culture"], "Bender": ["Robots", "Pop culture"], "Minion": ["Pop culture"], "Mike": ["Monstres", "Pop culture"], "Kirby": ["Pop culture", "Mignons"], "Totoro": ["Animaux", "Pop culture"], "Pikachu": ["Animaux", "Pop culture", "Mignons"], "Baymax": ["Robots", "Pop culture"], "Hello Kitty": ["Animaux", "Pop culture", "Mignons"], "Cookie": ["Monstres", "Pop culture"], "Grogu": ["Pop culture", "Mignons"], "Spider-Man": ["Héros", "Pop culture", "Pixel art"], "Iron Man": ["Héros", "Pop culture", "Pixel art"], "Dr Fatalis": ["Héros", "Pop culture", "Pixel art"], "Wolverine": ["Héros", "Pop culture"], "Cyclope": ["Héros", "Pop culture"], "Deadpool": ["Héros", "Pop culture", "Pixel art"], "Bambou": ["Animaux", "Mignons"], "Croquette": ["Animaux", "Mignons"], "Coasse": ["Animaux"], "Hulotte": ["Animaux"], "Bigorneau": ["Fêtes"], "Drapinou": ["Monstres", "Fêtes"], "Vladou": ["Monstres", "Fêtes"], "Grumdur": ["Monstres"], "Babou": ["Mignons"], "Sonar": ["Robots"], "Fraisie": ["Mignons"], "Braisou": ["Monstres"], "Mygalette": ["Animaux", "Monstres"], "Cosmo": ["Mignons"], "Pixou": ["Robots", "Pixel art"]};
+const sortie = L.map(({ d, y, b, ...r }) => { if (d.pal.length > 32) throw r.nom; const v = F.verifier(F.fermer({ ...r, pal: d.pal, fond: d.fond, devant: d.devant, yeux: y, bouche: b })); if (!v) throw 'invalide ' + r.nom; y.forEach((o, i) => { if (o.modele) v.yeux[i].modele = o.modele; if (o.humeurs) v.yeux[i].humeurs = o.humeurs; }); if (TAGS[v.nom]) v.tags = TAGS[v.nom]; return v; });
 fs.writeFileSync(ici('galerie/base.json'), '[' + sortie.map(v => JSON.stringify(v)).join(',\n') + ']\n');
