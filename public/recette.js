@@ -6,7 +6,7 @@
   const BOUCHES = ['Simple', 'Dents', 'Crocs', 'Citrouille', 'Charbons', 'Barres LED', 'Chat', 'Bec', 'Moustache', 'Langue tirée', 'Zigzag', 'Petite ronde', 'Cœur', 'Lèvres', 'Cousue', 'Dents serrées', 'Lapin', 'Vague', 'Requin', 'Grand rire', 'En coin', 'Vampire', 'Défenses', 'Pixels', 'Chewing-gum', 'Triangle', 'Barbichette', 'Édentée', 'Tétine', 'Bave'];
   const CLASSIQUE = 'Classique', DESSINE = F.DESSINE ?? 'Dessiné';
   const DEFAUT = { peau: '#f0b060', yeux: { y: 48, ecart: 50, rx: 18, ry: 19, centre: 11, iris: '#3a9be0', blanc: '#ffffff', contour: '#2a1830' }, bouche: { y: 92, largeur: 30, contour: '#2a1830', interieur: '#8c1c3c', dents: '#ffffff', langue: '#ff7088' } };
-  const COQUES = () => F.COQUES ?? ['Ronde', 'Monstre à cornes', 'Chat', 'Robot', 'Citrouille', 'Bonnet', 'Rocher', 'Bonnet et barbe'];
+  const COQUES = () => F.COQUES ?? ['Ronde', 'Monstre à cornes', 'Chat', 'Robot', 'Citrouille', 'Bonnet', 'Rocher', 'Bonnet et barbe', 'Ourson', 'Chien', 'Grenouille', 'Hibou', 'Fantôme', 'Fraise', 'Planète', 'Borne d\'arcade', 'Vampire', 'Momie', 'Chevalier', 'Pirate', 'Sorcière', 'Dragon', 'Lapin', 'Renard', 'Lion', 'Pingouin', 'Requin', 'Abeille', 'Araignée', 'Licorne', 'Dinosaure', 'Extraterrestre', 'Astronaute', 'Champignon', 'Cactus', 'Ananas', 'Couronne', 'Cupcake', 'Poulpe', 'Créature à boulons'];
   const templates = () => (F.TEMPLATES ?? []).filter(t => t.nom !== DESSINE);
 
   class Faute extends Error {}

@@ -52,6 +52,14 @@ const sansCarte = essais(); soucis.push(...sansCarte.soucis);
   voir(POILS && POILS === POIL, 'POIL (moteur.js) et POILS (moteur.h) diffèrent');
 }
 
+// Les coques : même liste dans le moteur, la recette, l'atelier 3D et la borne du serveur, et chaque forme de l'atelier existe.
+{
+  const lis = (f, r) => { const m = texte(f).match(r)?.[1]; return m ? new Function('return ' + m)() : []; }, K = lis('public/moteur.js', /const COQUES = (\[.*?\]);/), A = lis('public/coques/editeur.js', /const FORMES = (\[.*?\]),/);
+  voir(K.length > 0 && JSON.stringify(K) === JSON.stringify(lis('public/recette.js', /F\.COQUES \?\? (\[.*?\]);/)), 'COQUES (moteur.js) et la liste de recette.js doivent nommer les mêmes coques, dans le même ordre');
+  voir(nb('serveur/index.js', /coque: \{ type: n\(k\.type \?\? 0, 0, (\d+)\)/) === K.length - 1, 'serveur/index.js n\'accepte pas les mêmes coques que moteur.js');
+  voir(A.length === K.length && A.every(f => texte('public/coques/personnages.js').includes(`\n  ${f}: () =>`)), 'FORMES (editeur.js) : il faut une forme de personnages.js par coque, dans l\'ordre de moteur.js');
+}
+
 const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
 for (const f of js) voir(!spawnSync(process.execPath, ['--check', f]).status, 'erreur de syntaxe dans ' + f);
 JSON.parse(texte('public/galerie/base.json'));

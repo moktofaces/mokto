@@ -7,8 +7,27 @@ const cle = d => d.nom + '|' + d.auteur + '|' + d.fond.length + d.fond.slice(0, 
 let tm; const dire = s => { const m = $('msg'); m.textContent = s; m.hidden = false; m.hidePopover?.(); m.showPopover?.(); clearTimeout(tm); tm = setTimeout(() => { m.hidden = true; m.hidePopover?.(); }, 5000); };      // popover : passe devant une fenetre ouverte (la fiche)
 const choix = (boite, noms, sel, f) => (typeof boite === 'string' ? $(boite) : boite).replaceChildren(...noms.map((n, i) => { const b = el('button', { textContent: n, onclick: () => f(i) }); b.setAttribute('aria-pressed', i === sel); return b; }));
 
+// ---------- menu a recherche : une fenetre avec un champ, des genres et des tuiles. l : [{ nom, cat, mots, sous, vig, ici, f }], vig fait la vignette quand la tuile arrive a l'ecran ----------
+const plat = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(), catsM = {};
+function menuRecherche({ titre, quoi, l, plus = [], large }) {
+  const d = $('menu-c') ?? document.body.appendChild(el('dialog', { id: 'menu-c', className: 'choix-yeux', onclick: e => { if (e.target === d) d.close(); } }));
+  const cats = ['Tous', ...new Set(l.map(x => x.cat).filter(Boolean))], b = el('div', { className: 'tuiles2' + (large ? '' : ' serre'), role: 'group', ariaLabel: titre }), vide = el('p', { className: 'note', textContent: 'Rien ne correspond à ta recherche.' });
+  const ch = el('input', { type: 'search', placeholder: 'Chercher ' + quoi, ariaLabel: 'Chercher ' + quoi, autocomplete: 'off' }), tg = el('div', { className: 'l tags', role: 'group', ariaLabel: 'Genre' }), n = el('span', { className: 'note', role: 'status' }); let cat = cats.includes(catsM[titre]) ? catsM[titre] : 'Tous';
+  const vu = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; vu.unobserve(e.target); const v = e.target.vig?.(); if (v) e.target.firstChild.replaceChildren(v); }), { root: d, rootMargin: '200px' });
+  const tuiles = l.map(x => { const t = el('button', { onclick: () => { d.close(); x.f(); } }, el('i', { className: 'mv' }), el('span', { textContent: x.nom }), ...(x.sous ? [el('small', { textContent: x.sous })] : [])); t.setAttribute('aria-pressed', !!x.ici); t.vig = x.vig; t.cle = plat([x.nom, x.cat, x.mots, x.sous].filter(Boolean).join(' ')); t.cat = x.cat; return t; });
+  const voir = () => {
+    const m = plat(ch.value).split(/\s+/).filter(Boolean), r = tuiles.filter(t => (m.length || cat === 'Tous' || t.cat === cat) && m.every(w => t.cle.includes(w)));      // une recherche regarde dans tous les genres
+    b.replaceChildren(...r); r.forEach(t => { if (!t.firstChild.firstChild) vu.observe(t); }); vide.hidden = r.length > 0; n.textContent = r.length + ' sur ' + l.length;
+    tg.replaceChildren(...cats.map(c => { const k = el('button', { textContent: c, onclick: () => { cat = catsM[titre] = c; ch.value = ''; voir(); } }); k.setAttribute('aria-pressed', !m.length && c === cat); return k; })); tg.hidden = cats.length < 3;
+  };
+  ch.oninput = voir; ch.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (ch.value.trim()) b.firstChild?.click(); } };
+  d.onclose = () => vu.disconnect(); d.replaceChildren(el('div', { className: 'm-tete' }, el('div', { className: 'e-ligne' }, el('h2', { textContent: titre }), el('button', { className: 'rondb', ariaLabel: 'Fermer', textContent: '✕', onclick: () => d.close() })), el('div', { className: 'm-ch' }, ch, n), ...plus, tg), b, vide);
+  if (!d.open) d.showModal(); voir(); d.scrollTop = 0; if (matchMedia('(pointer:fine)').matches) ch.focus(); else b.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' });      // au doigt, pas de clavier qui cache tout
+}
+const boutonMenu = (texte, f) => el('button', { className: 'avec menu-b', ariaHasPopup: 'dialog', onclick: f }, dessin('loupe'), texte);
+
 // ---------- pictos : un dessin, et son nom pour les lecteurs d'ecran et au survol ----------
-const TRACES = { plus: 'M12 4v16M4 12h16', doux: 'M3 18c9 0 9-12 18-12', sec: 'M3 18h9V6h9', rebond: 'M3 19C6 2 9 2 11 12q2-9 4-2 2-5 6-2', tremble: 'M2 12l3-6 3 12 3-12 3 12 3-12 3 12 2-6', boucle: 'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5', fois1: 'M4 12h13M12 6l6 6-6 6M21 5v14', gauche: 'M20 12H5M11 6l-6 6 6 6', droite: 'M4 12h15M13 6l6 6-6 6',
+const TRACES = { loupe: 'M10.5 4a6.5 6.5 0 1 0 .01 0M15.5 15.5 21 21', plus: 'M12 4v16M4 12h16', doux: 'M3 18c9 0 9-12 18-12', sec: 'M3 18h9V6h9', rebond: 'M3 19C6 2 9 2 11 12q2-9 4-2 2-5 6-2', tremble: 'M2 12l3-6 3 12 3-12 3 12 3-12 3 12 2-6', boucle: 'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5', fois1: 'M4 12h13M12 6l6 6-6 6M21 5v14', gauche: 'M20 12H5M11 6l-6 6 6 6', droite: 'M4 12h15M13 6l6 6-6 6',
   main: 'M5 3l14 8-6 2-2.5 6ZM13 13l6 6', double: 'M4 4h11v11H4ZM9 15v5h11V9h-5M14.5 12v5M12 14.5h5', monter: 'M12 20V5M6 11l6-6 6 6', descendre: 'M12 4v15M6 13l6 6 6-6', 
   trait: 'M4 19Q7 5 20 5M4 19h.01M20 5h.01', rond: 'M12 3.5a8.5 8.5 0 1 0 .01 0', carre: 'M4 5h16v14H4Z', triangle: 'M12 4l9 16H3Z', etoile: 'M12 3l2.8 6 6.4.7-4.8 4.4 1.4 6.4L12 17.3l-5.8 3.2 1.4-6.4L2.8 9.7 9.2 9Z', coeur: 'M12 20C2 13 3 5 8 5q3 0 4 3 1-3 4-3c5 0 6 8-4 15Z', plein: 'M12 3.5a8.5 8.5 0 1 0 .01 0M6 12h12M7.5 8h9M7.5 16h9', echange: 'M4 8h14l-4-4M20 16H6l4 4', ok: 'M4 12.5l5.5 5.5L20 6.5', simple: 'M8 4h8v16H8Z', rosace: 'M12 12V3M12 12l7.8-4.5M12 12l7.8 4.5M12 12v9M12 12l-7.8 4.5M12 12 4.2 7.5',
   annuler: 'M8 5 3.5 9.5 8 14M4 9.5h10a5.5 5.5 0 0 1 0 11H9', retablir: 'M16 5l4.5 4.5L16 14M20 9.5H10a5.5 5.5 0 0 0 0 11h5', crayon: 'M4 20l1-5L16 4l4 4L9 19ZM13.5 6.5l4 4', gomme: 'M9 20 3.5 14.5 14 4l6.5 6.5L11 20ZM8.5 9.5l6.5 6.5M8 20h12', pot: 'M4 12 12 4l7 7-7.5 7.5ZM9 7 6.5 3.5M4.5 11.5h14M20.5 15.5q-2 3 0 4.5q2-1.5 0-4.5', pipette: 'M13 7l4 4M4 20l1-4 9-9 3 3-9 9ZM15 5l1.5-1.5 4 4L19 9',
@@ -60,7 +79,7 @@ F.TAGS = ['Monstres', 'Animaux', 'Robots', 'Héros', 'Pop culture', 'Fêtes', 'M
 const lireTags = l => Array.isArray(l) ? [...new Set(l.filter(t => F.TAGS.includes(t)))].slice(0, 4) : [];
 function tagsDe(d) {
   const t = new Set(d.tags ?? []), k = d.coque?.type, m = (d.yeux ?? []).map(o => o.modele?.tpl), genre = g => F.TEMPLATES.some(x => x.genre === g && m.includes(x.nom));
-  if (k === 3 || genre('Robots')) t.add('Robots'); if (k === 2 || genre('Animaux')) t.add('Animaux'); if ([4, 5, 7].includes(k)) t.add('Fêtes'); if (m.includes('Pixel') || d.grain > 1) t.add('Pixel art');
+  if (k === 3 || genre('Robots')) t.add('Robots'); if ([2, 8, 9, 10, 11, 22, 23, 24, 25, 26, 27, 28].includes(k) || genre('Animaux')) t.add('Animaux'); if ([4, 5, 7].includes(k)) t.add('Fêtes'); if (m.includes('Pixel') || d.grain > 1) t.add('Pixel art');
   return t;
 }
 { const v0 = F.verifier; F.verifier = d => { const r = v0(d), s = d?.source; if (r) { const t = lireTags(d?.tags); if (t.length) r.tags = t; } if (r && s && typeof s === 'object') { const t = v => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 24), nom = t(s.nom), auteur = t(s.auteur); if (nom) r.source = { ...(Number.isInteger(s.id) && s.id > 0 ? { id: s.id } : {}), nom, auteur: auteur || 'Anonyme' }; } return r; }; }
@@ -173,7 +192,11 @@ function montrerH(x) {
 $('fermer').onclick = () => $('fiche').close();
 $('fiche').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };      // clic a cote de la fiche
 const nomsHum = () => F.HUMEURS.map(mine);
-const majHum = () => { choix('hum', nomsHum(), humeur, i => { humeur = i; const a = acteurs.get($('grand')); a.humeur = i; if (calme) a.figer(i); majHum(); }); $('hum').append(el('a', { className: 'bt', href: '#humeurs', textContent: '+ Créer la tienne' })); };
+const majHum = () => {
+  const noms = nomsHum(), prendre = i => { humeur = i; const a = acteurs.get($('grand')); a.humeur = i; if (calme) a.figer(i); majHum(); }, l = noms.map((_, i) => i).filter(i => noms.length < 9 || i < 5 || i === humeur); choix('hum', l.map(i => noms[i]), l.indexOf(humeur), i => prendre(l[i]));
+  if (l.length < noms.length) $('hum').append(boutonMenu('Toutes (' + noms.length + ')', () => menuRecherche({ titre: 'Ses humeurs', quoi: 'une humeur', l: noms.map((nom, i) => ({ nom, ici: i === humeur, f: () => prendre(i) })) })));
+  $('hum').append(el('a', { className: 'bt', href: '#humeurs', textContent: '+ Créer la tienne' }));
+};
 const majAjout = () => { const o = vueH ? enCarte(vueH.f) >= 0 : !!courant && dansCarte(courant) >= 0; $('ajout').textContent = o ? '✓ Dans ma sélection' : '+ Ma sélection'; $('ajout').title = o ? 'Touche pour la retirer' : ''; $('ajout').className = o ? '' : 'fort'; majSel(); $('envoi').hidden = !carte.length; $('nbc').hidden = !carte.length; $('nbc').textContent = carte.length; };
 function vignette(d, f, extra) { const c = el('canvas', { className: 'rond' }), b = el('button', { className: 'carte', onclick: f }, c, el('span', {}, d.nom, el('small', { textContent: extra ?? d.auteur }))); perso(c, d); animer(c, d); return b; }
 // carte de la galerie : la toucher ouvre la fiche, son bouton la met dans la selection ou l'en retire
@@ -458,7 +481,13 @@ function pastilles(boite, l, v, f, nom) {
 // ---- coque : la couleur du filament est aussi celle de la peau, pour que l'ecran se fonde dans la piece ----
 function majCoque() { const q = ed.coque; majKTypes(); $('k-coul').value = q.couleur; $('k-acc').value = q.accent; $('k-lien').value = q.modele; $('k-peau').disabled = ed.pal[0] === q.couleur; }
 // les formes de coque, chacune dessinee avec les couleurs de ce visage
-function majKTypes() { $('k-types').replaceChildren(...F.COQUES.map((n, i) => { const b = el('button', { onclick: () => { if (ed.coque.type === i) return; memo(); ed.coque.type = i; rendre(); majOutils(); garder(); } }, el('i', { className: 'kq', innerHTML: '<svg viewBox="0 0 200 210" aria-hidden="true">' + F.coque({ ...ed.coque, type: i }) + '</svg>' }), n); b.setAttribute('aria-pressed', ed.coque.type === i); return b; })); }
+const GENRES_K = [['Simples', [0, 5, 6, 36]], ['Animaux', [2, 8, 9, 10, 11, 22, 23, 24, 25, 26, 27, 28, 38]], ['Monstres', [1, 12, 16, 17, 20, 39]], ['Fantastiques', [21, 29, 30, 31]], ['Fêtes', [4, 7]], ['Robots et espace', [3, 14, 15, 32]], ['Héros', [18, 19]], ['Nature et gourmandises', [13, 33, 34, 35, 37]]], K_COURTS = [0, 1, 2, 3, 8, 16, 21, 31];      // K_COURTS : montrees d'abord
+const MOTS_K = { 0: 'boule', 1: 'diable', 4: 'halloween', 5: 'pompon hiver', 6: 'pierre', 7: 'noel pere', 8: 'panda', 9: 'toutou', 10: 'crapaud', 11: 'chouette', 12: 'halloween drap', 13: 'fruit', 14: 'saturne anneau espace', 15: 'jeu video console', 16: 'halloween dracula cape', 17: 'halloween egypte bandes', 18: 'armure casque', 19: 'corsaire chapeau', 20: 'halloween chapeau magie', 22: 'paques', 23: 'goupil', 24: 'criniere', 25: 'banquise', 26: 'mer poisson dents', 27: 'guepe insecte', 28: 'halloween insecte', 29: 'cheval corne', 30: 'dino', 31: 'alien martien ovni espace', 32: 'cosmonaute casque', 33: 'amanite foret', 34: 'desert plante', 35: 'fruit', 36: 'roi reine prince', 37: 'gateau muffin', 38: 'pieuvre mer', 39: 'frankenstein halloween' };
+function majKTypes() {
+  const prendre = i => { if (ed.coque.type === i) return; memo(); ed.coque.type = i; rendre(); majOutils(); majKTypes(); garder(); }, vig = i => el('i', { className: 'kq', innerHTML: '<svg viewBox="0 0 200 210" aria-hidden="true">' + F.coque({ ...ed.coque, type: i }) + '</svg>' }), t = ed.coque.type;
+  $('k-types').replaceChildren(...(K_COURTS.includes(t) ? K_COURTS : [t, ...K_COURTS.slice(0, -1)]).map(i => { const b = el('button', { onclick: () => prendre(i) }, vig(i), F.COQUES[i]); b.setAttribute('aria-pressed', t === i); return b; }));
+  $('k-toutes').replaceChildren(boutonMenu('Toutes les coques (' + F.COQUES.length + ')', () => menuRecherche({ titre: 'Choisir une coque', quoi: 'une coque', l: GENRES_K.flatMap(([cat, l]) => l.map(i => ({ nom: F.COQUES[i], cat, mots: MOTS_K[i], ici: ed.coque.type === i, vig: () => vig(i), f: () => prendre(i) }))) })));
+}
 let enCoque = false; const finCoque = () => { enCoque = false; majCoque(); majPal(); majElts(); majOutils(); garder(); };
 function peindrePeau(c) { const v = ed.pal[0]; doc.pal[0] = c; cache = null; rejouer(0); ed.yeux.forEach(o => { if (o.paup === v) o.paup = c; }); }
 $('k-coul').oninput = e => { if (!enCoque) { memo(); enCoque = true; } const v = e.target.value; if (ed.pal[0] === ed.coque.couleur) peindrePeau(v); ed.coque.couleur = v; rendre(); };
@@ -759,6 +788,7 @@ const BOUCHE = { x: 60, y: 92, w: 30, style: 1, lueur: 0, trt: '#2a1830', dedans
 const STYLES_B = [['Simple', 'dl'], ['Dents', 'dnl', 'Dents', 'Taille des dents'], ['Crocs', 'dnl', 'Crocs', 'Taille des crocs'], ['Citrouille', 'dnl', 'Dents', 'Taille des dents'], ['Charbons', ''], ['Barres LED', ''], ['Chat', 'dl'], ['Bec', 'dn', 'Bec'], ['Moustache', 'dln', 'Moustache'], ['Langue tirée', 'dl'], ['Zigzag', 'd', '', 'Taille des zigzags'], ['Petite ronde', 'dl'],
   ['Cœur', 'dl'], ['Lèvres', 'dn', 'Lèvres'], ['Cousue', 'd', '', 'Écart des points'], ['Dents serrées', 'dn', 'Dents', 'Largeur des dents'], ['Lapin', 'dnl', 'Dents', 'Largeur des dents'], ['Vague', 'd', '', 'Taille des vagues'], ['Requin', 'dn', 'Dents', 'Taille des dents'], ['Grand rire', 'dnl', 'Dents', 'Taille des dents'], ['En coin', 'dl'],
   ['Vampire', 'dnl', 'Canines', 'Largeur des canines'], ['Défenses', 'dnl', 'Défenses', 'Largeur des défenses'], ['Pixels', 'dl', '', 'Taille des pixels'], ['Chewing-gum', 'n', 'Bulle'], ['Triangle', 'dl'], ['Barbichette', 'dln', 'Barbichette', 'Longueur de la barbe'], ['Édentée', 'dnl', 'Dents', 'Taille des dents'], ['Tétine', 'dn', 'Bouton', 'Taille du bouton'], ['Bave', 'dln', 'Goutte', 'Taille de la goutte']];
+const GENRES_B = ['Simples', 'Avec des dents', 'Monstres', 'Monstres', 'Drôles', 'Robots', 'Animaux', 'Animaux', 'Drôles', 'Drôles', 'Monstres', 'Simples', 'Simples', 'Simples', 'Monstres', 'Avec des dents', 'Animaux', 'Simples', 'Animaux', 'Avec des dents', 'Simples', 'Monstres', 'Monstres', 'Robots', 'Drôles', 'Simples', 'Drôles', 'Drôles', 'Drôles', 'Drôles'];
 const DENT_B = { 7: '#f0982e', 8: '#3a2414', 13: '#e8486a', 24: '#ff8fc4', 26: '#3a2414', 28: '#ffd23e', 29: '#8fd8ff' };         // un bec orange, une moustache brune, des levres roses, une bulle rose... tant qu'on n'a pas choisi
 const bouchePour = (b, style) => ({ ...b, style, dent: b.dent === (DENT_B[b.style] ?? '#ffffff') ? DENT_B[style] ?? '#ffffff' : b.dent });
 // vignettes des yeux : un visage nu avec ces yeux, recadre sur les yeux
@@ -795,11 +825,11 @@ function mettreYeux(o, m, fin) { memo(); if (m) o.modele = structuredClone(m); e
 function tuilesYeux(o, l, fin, pour) {
   const sv = (pour ? pour in (o.humeurs ?? {}) ? o.humeurs[pour]?.tpl ?? '' : null : o.modele?.tpl ?? '');
   return el('div', { className: 'tuiles2', role: 'group', ariaLabel: 'Style des yeux' }, ...l.map(t => {
-    const b = el('button', { onclick: () => { if (!t.ici) { if (pour) yeuxHumeur(o, { [pour]: t.m }, fin); else mettreYeux(o, t.m, fin); $('choix-yeux')?.close(); } } }, vigYeux(t.m, o), el('span', { textContent: t.nom }), el('small', { textContent: t.sous }));
+    const b = el('button', { onclick: () => { if (!t.ici) { if (pour) yeuxHumeur(o, { [pour]: t.m }, fin); else mettreYeux(o, t.m, fin); } } }, vigYeux(t.m, o), el('span', { textContent: t.nom }), el('small', { textContent: t.sous }));
     b.setAttribute('aria-pressed', !!t.ici || (t.sous === 'de base' && sv !== F.DESSINE && (t.m?.tpl ?? '') === sv)); return b;
   }));
 }
-let catY = 'Tous'; const GENRES_Y = { Classique: 'Humains', 'Dessiné': 'Dessinés', ...Object.fromEntries(F.TEMPLATES.map(t => [t.nom, t.genre])) }, YEUX_COURTS = ['Classique', 'Réaliste', 'Manga', 'Robot', 'Chat', 'Étourdi', 'Émotif'];      // YEUX_COURTS : montres d'abord, les autres sont dans « Tous les yeux »
+const GENRES_Y = { Classique: 'Humains', 'Dessiné': 'Dessinés', ...Object.fromEntries(F.TEMPLATES.map(t => [t.nom, t.genre])) }, YEUX_COURTS = ['Classique', 'Réaliste', 'Manga', 'Robot', 'Chat', 'Étourdi', 'Émotif'];      // YEUX_COURTS : montres d'abord, les autres sont dans « Tous les yeux »
 // d'autres yeux selon l'humeur : { code: modele }, null pour l'oeil classique, undefined pour revenir a ceux de tous les jours
 function yeuxHumeur(o, l, fin) {
   const h = { ...o.humeurs }; for (const [k, m] of Object.entries(l)) if (m === undefined) delete h[k]; else h[k] = m && structuredClone(m);
@@ -824,13 +854,9 @@ function selonHumeur(o, fin) {
 }
 // tous les yeux : ceux de base et les tiens (« Mes yeux »). pour : la fiche d'une humeur, pour choisir ses yeux a elle
 function tousYeux(o, fin, pour) {
-  const d = $('choix-yeux') ?? document.body.appendChild(el('dialog', { id: 'choix-yeux', className: 'choix-yeux', onclick: e => { if (e.target === d) d.close(); } }));
-  const genre = t => GENRES_Y[t.m?.tpl ?? 'Classique'] ?? 'Humains', garde = l => catY === 'Tous' ? l : l.filter(t => genre(t) === catY), base = garde(yeuxBase()), mien = garde(yeuxMiens());
-  const cats = el('div', { className: 'l tags', role: 'group', ariaLabel: 'Genre d\'yeux' }, ...['Tous', 'Humeurs', 'Humains', 'Robots', 'Animaux', 'Fantastiques', 'Pixel', 'Dessinés'].map(c => { const b = el('button', { textContent: c, onclick: () => { catY = c; tousYeux(o, fin, pour); } }); b.setAttribute('aria-pressed', c === catY); return b; }));
-  d.replaceChildren(el('div', { className: 'e-ligne' }, el('h2', { textContent: pour ? 'Ses yeux : ' + pour.nom : 'Choisir des yeux' }), el('button', { className: 'rondb', ariaLabel: 'Fermer', textContent: '✕', onclick: () => d.close() })), ...(pour && pour.code in (o.humeurs ?? {}) ? [el('button', { className: 'fort', textContent: 'Comme d\'habitude', onclick: () => { yeuxHumeur(o, { [pour.code]: undefined }, fin); d.close(); } })] : []), cats,
-    ...(base.length ? [el('h3', { textContent: 'De base' }), tuilesYeux(o, base, fin, pour?.code)] : []), el('h3', { textContent: 'Les tiens' }),
-    mien.length ? tuilesYeux(o, mien, fin, pour?.code) : el('p', { className: 'note', textContent: yeuxMiens().length ? 'Aucun dans ce genre.' : 'Pas encore. Règle des yeux, puis « Garder ces yeux » dans « Plus de réglages ».' }));
-  if (!d.open) d.showModal();
+  const sv = pour ? pour.code in (o.humeurs ?? {}) ? o.humeurs[pour.code]?.tpl ?? '' : null : o.modele?.tpl ?? '', l = t => ({ nom: t.nom, cat: t.sous === 'les tiens' ? 'Les tiens' : GENRES_Y[t.nom] ?? 'Humains', sous: t.sous === 'les tiens' ? t.sous : '', ici: t.sous === 'de base' && sv !== F.DESSINE && (t.m?.tpl ?? '') === sv, vig: () => vigYeux(t.m, o), f: () => pour ? yeuxHumeur(o, { [pour.code]: t.m }, fin) : mettreYeux(o, t.m, fin) });
+  menuRecherche({ titre: pour ? 'Ses yeux : ' + pour.nom : 'Choisir des yeux', quoi: 'des yeux', large: true, l: [...yeuxMiens(), ...yeuxBase()].map(l),
+    plus: pour && pour.code in (o.humeurs ?? {}) ? [el('div', { className: 'l' }, el('button', { className: 'fort', textContent: 'Comme d\'habitude', onclick: () => { yeuxHumeur(o, { [pour.code]: undefined }, fin); $('menu-c').close(); } }))] : [] });
 }
 // retoucher au crayon : les yeux deviennent un dessin, ouvert en plein ecran
 function retoucher(o, fin) {
@@ -861,7 +887,9 @@ function majElts() {
   if (onglet === 1) {                                  // la bouche : un style par tuile, « Aucune » l'enleve
     // bouche fermee, plusieurs styles se reduisent au meme trait : choisir un style montre « Content », bouche ouverte
     elt = ny; const b = ed.bouche, BS = ['Aucune', ...STYLES_B.map(s => s[0])];
-    boite.append(el('div', { className: 'tuiles2', role: 'group', ariaLabel: 'Style de la bouche' }, ...BS.map((n, i) => { const t = el('button', { onclick: () => { memo(); if (!i) ed.bouche = null; else { ed.bouche = bouchePour(ed.bouche || BOUCHE, i - 1); if (!F.HUMEURS[humed].ouvert) { arretDefile(); humed = 1; } } fin(); } }, vigBouche(i - 1), el('span', { textContent: n })); t.setAttribute('aria-pressed', b ? b.style === i - 1 : !i); return t; })));
+    const mettre = i => { memo(); if (!i) ed.bouche = null; else { ed.bouche = bouchePour(ed.bouche || BOUCHE, i - 1); if (!F.HUMEURS[humed].ouvert) { arretDefile(); humed = 1; } } fin(); }, ici = b ? b.style + 1 : 0, courts = [0, 1, 2, 3, 7, 10, 20, 22];
+    boite.append(el('div', { className: 'tuiles2', role: 'group', ariaLabel: 'Style de la bouche' }, ...(courts.includes(ici) ? courts : [ici, ...courts.slice(0, -1)]).map(i => { const t = el('button', { onclick: () => mettre(i) }, vigBouche(i - 1), el('span', { textContent: BS[i] })); t.setAttribute('aria-pressed', i === ici); return t; })),
+      el('div', { className: 'l' }, boutonMenu('Toutes les bouches (' + STYLES_B.length + ')', () => menuRecherche({ titre: 'Choisir une bouche', quoi: 'une bouche', l: BS.map((nom, i) => ({ nom, cat: GENRES_B[i - 1] ?? 'Simples', ici: i === ici, vig: () => vigBouche(i - 1), f: () => mettre(i) })) }))));
     if (!b) return;
     rg('Largeur', b.w, 4, 45, v => { b.w = v; }); rg('Épaisseur', b.ep ?? 100, 50, 200, v => { b.ep = v; }); rg('Hauteur', b.haut ?? 100, 50, 200, v => { b.haut = v; }); if (STYLES_B[b.style][3]) rg(STYLES_B[b.style][3], b.dents ?? 100, 50, 200, v => { b.dents = v; }); boite.append(g);
   } else {                                             // un bouton par oeil, seulement s'ils ne sont pas regles ensemble
@@ -878,7 +906,7 @@ function majElts() {
   if (elt < ny) {
     // style : l'oeil classique, un template de yeux/modeles.js, ou des yeux dessines au crayon
     const dess = o.modele?.tpl === F.DESSINE && !!o.modele.dessin, T = !dess && o.modele && F.TEMPLATES.find(t => t.nom === o.modele.tpl);
-    z.append(el('div', { className: 'e-ligne' }, el('h3', { textContent: ny === 2 && symY ? 'Ses yeux' : 'Cet œil' }), el('button', { className: 'petit', textContent: 'Tous les yeux (' + yeuxBase().length + ')…', onclick: () => tousYeux(o, fin) })));
+    z.append(el('div', { className: 'e-ligne' }, el('h3', { textContent: ny === 2 && symY ? 'Ses yeux' : 'Cet œil' }), boutonMenu('Tous les yeux (' + yeuxBase().length + ')', () => tousYeux(o, fin))));
     const tu = tuilesYeux(o, [...(dess ? [{ nom: 'Au crayon', m: o.modele, sous: 'dessinés', ici: true }] : []), ...yeuxBase().filter(t => YEUX_COURTS.includes(t.nom) || t.nom === o.modele?.tpl)], fin);
     tu.append(el('button', { className: 'crayon', innerHTML: CRAYON, onclick: () => retoucher(o, fin) }, 'Retoucher au crayon')); z.append(tu);
     const k = o.ry / o.rx; rg('Taille', o.rx, 3, 36, v => { o.rx = v; o.ry = Math.max(3, Math.min(36, Math.round(v * k))); });
@@ -1021,13 +1049,44 @@ const DEPARTS = [
   ['Hypnotisé', { base: 3, haut: 6, sourire: 5, ouvert: 30, large: 60, regard: 0, vitesse: 8, clin: 0, etapes: enEtapes({ haut: 6, sourire: 5, ouvert: 30, large: 60, passage: 8, tenue: 0 }, { pupille: 20 }, { pupille: 90 }) }],
   ['Grognon', { base: 2, haut: 36, bas: 10, incl: 50, sourire: -65, ouvert: 5, large: 80, pupille: 45, regard: 10, vitesse: 10, etapes: enEtapes({ haut: 36, bas: 10, incl: 50, sourire: -65, large: 80, pupille: 45, passage: 2, tenue: 2 }, { ouvert: 5, tenue: 12 }, { ouvert: 35, bx: -8 }, { ouvert: 10, bx: 8 }, { ouvert: 40, bx: -4 }) }],
   ['Espion', { base: 0, haut: 55, bas: 32, incl: 10, sourire: 0, ouvert: 0, large: 45, pupille: 40, regard: 0, clin: 2, vitesse: 20, etapes: enEtapes({ haut: 55, bas: 32, incl: 10, sourire: 0, large: 45, pupille: 40, passage: 2, tenue: 9 }, { rx: -90 }, { rx: 90 }, { rx: 0, haut: 25, bas: 10, tenue: 5 }, { rx: 90, ry: -30 }) }],
-  ['Ébloui', { base: 3, haut: 72, bas: 40, incl: -10, sourire: -30, ouvert: 25, large: 95, pupille: 15, ry: 25, regard: 0, vitesse: 20, clin: 0, etapes: enEtapes({ haut: 72, bas: 40, incl: -10, sourire: -30, ouvert: 25, large: 95, pupille: 15, ry: 25, passage: 2, tenue: 6 }, { rx: 20 }, { haut: 95, rx: 30, effet: 3 }) }]
+  ['Ébloui', { base: 3, haut: 72, bas: 40, incl: -10, sourire: -30, ouvert: 25, large: 95, pupille: 15, ry: 25, regard: 0, vitesse: 20, clin: 0, etapes: enEtapes({ haut: 72, bas: 40, incl: -10, sourire: -30, ouvert: 25, large: 95, pupille: 15, ry: 25, passage: 2, tenue: 6 }, { rx: 20 }, { haut: 95, rx: 30, effet: 3 }) }],
+  ['Ronfleur', { base: 4, haut: 100, sourire: 10, ouvert: 10, large: 60, regard: 0, vitesse: 3, clin: 0, etapes: enEtapes({ haut: 100, large: 60, passage: 12, tenue: 2 }, { ouvert: 5, sourire: 15 }, { ouvert: 95, large: 48, sourire: 0, ry: -20, tenue: 5 }, { ouvert: 30, large: 40, effet: 1, passage: 4, tenue: 4 }) }],
+  ['Fou de joie', { base: 1, haut: 4, sourire: 100, ouvert: 110, large: 120, pupille: 85, regard: 10, vitesse: 24, clin: 2, etapes: enEtapes({ haut: 4, sourire: 100, large: 120, pupille: 85, passage: 2, tenue: 1 }, { ouvert: 110, ry: -50 }, { ouvert: 150, ry: 30, coin: 20 }, { ouvert: 120, ry: -50 }, { haut: 60, bas: 50, ouvert: 160, ry: 30, coin: -20, effet: 2, tenue: 4 }) }],
+  ['Victorieux', { base: 1, haut: 20, bas: 20, incl: 25, sourire: 100, ouvert: 60, large: 115, regard: 10, vitesse: 12, etapes: enEtapes({ haut: 20, bas: 20, incl: 25, sourire: 100, large: 115, passage: 3, tenue: 8 }, { ouvert: 40, ry: -20 }, { ouvert: 130, ry: -60, haut: 5, effet: 2, tenue: 10 }) }],
+  ['Siffloteur', { base: 1, haut: 30, sourire: 0, ouvert: 25, large: 25, ry: -30, regard: 5, vitesse: 8, clin: 5, etapes: enEtapes({ haut: 30, large: 25, ouvert: 25, passage: 3, tenue: 3 }, { rx: -40, ry: -40, coin: -20 }, { rx: 0, ry: -55, ouvert: 40 }, { rx: 40, ry: -40, coin: 20 }, { rx: 0, ry: -55, ouvert: 15, large: 20 }) }],
+  ['Gourmand', { base: 1, haut: 12, bas: 14, sourire: 80, ouvert: 20, large: 90, pupille: 85, ry: 35, regard: 10, clin: 6, etapes: enEtapes({ haut: 12, bas: 14, sourire: 80, large: 90, pupille: 85, ry: 35, passage: 3, tenue: 6 }, { ouvert: 10 }, { ouvert: 35, tire: 80, bx: -20 }, { ouvert: 35, tire: 80, bx: 20 }, { haut: 85, ouvert: 0, sourire: 100, tenue: 8 }) }],
+  ['Suppliant', { base: 0, haut: 0, bas: 10, incl: -80, sourire: -30, ouvert: 5, large: 45, pupille: 90, ry: -30, regard: 10, vitesse: 5, clin: 12 }],
+  ['Têtu', { base: 2, haut: 34, bas: 12, incl: 40, sourire: -35, ouvert: 0, large: 55, pupille: 45, regard: 0, clin: 3, etapes: enEtapes({ haut: 34, bas: 12, incl: 40, sourire: -35, large: 55, pupille: 45, passage: 3, tenue: 14 }, { rx: 0 }, { rx: -70, tenue: 1 }, { rx: 70, tenue: 1 }, { rx: -70, tenue: 1 }, { rx: 0, haut: 60, tenue: 8 }) }],
+  ['Nostalgique', { base: 0, haut: 36, incl: -45, sourire: 20, ouvert: 0, large: 60, pupille: 75, ry: -25, regard: 10, vitesse: 3, clin: 8, etapes: enEtapes({ haut: 36, incl: -45, sourire: 20, large: 60, pupille: 75, passage: 14, tenue: 12 }, { rx: 45, ry: -30 }, { rx: 25, ry: 30, haut: 55, sourire: -15 }) }],
+  ['Terrifié', { base: 3, haut: 0, incl: -60, sourire: -80, ouvert: 120, large: 105, pupille: 15, regard: 0, vitesse: 28, clin: 0, etapes: enEtapes({ haut: 0, incl: -60, sourire: -80, large: 105, pupille: 15, effet: 3, passage: 1, tenue: 3 }, { ouvert: 120 }, { ouvert: 170, bx: 6 }, { ouvert: 140, bx: -6, haut: 12 }) }],
+  ['Stressé', { base: 3, haut: 12, bas: 14, incl: -30, sourire: -25, ouvert: 20, large: 80, pupille: 28, regard: 30, vitesse: 26, clin: 30, etapes: enEtapes({ haut: 12, bas: 14, incl: -30, sourire: -25, large: 80, pupille: 28, passage: 1, tenue: 4 }, { rx: -55, ouvert: 10 }, { rx: 50, ry: 20, ouvert: 30 }, { rx: -10, ry: -45, ouvert: 5 }, { oeil: 40, ouvert: 25, effet: 3 }) }],
+  ['Dubitatif', { base: 0, haut: 40, bas: 10, incl: 5, sourire: -30, ouvert: 0, large: 65, pupille: 50, rx: 25, oeil: 45, regard: 5, clin: 4, etapes: enEtapes({ haut: 40, bas: 10, sourire: -30, large: 65, pupille: 50, passage: 5, tenue: 14 }, { rx: 25, oeil: 45, coin: 40 }, { rx: 45, oeil: 60, coin: 55, bx: 15 }) }],
+  ['Diva', { base: 1, haut: 55, bas: 0, incl: 15, sourire: 35, ouvert: 0, large: 60, pupille: 60, ry: 15, regard: 10, vitesse: 5, clin: 10, etapes: enEtapes({ haut: 55, incl: 15, sourire: 35, large: 60, pupille: 60, passage: 7, tenue: 9 }, { rx: -45, coin: -30 }, { rx: 45, coin: 30, haut: 65 }, { haut: 95, large: 28, ouvert: 20, tenue: 4 }) }],
+  ['Zombie', { base: 4, haut: 48, bas: 8, incl: -10, sourire: -20, ouvert: 60, large: 80, pupille: 22, regard: 0, vitesse: 3, clin: 0, etapes: enEtapes({ haut: 48, bas: 8, incl: -10, sourire: -20, large: 80, pupille: 22, passage: 12, tenue: 6 }, { ouvert: 60, rx: -30, coin: -35, oeil: 30 }, { ouvert: 100, rx: 30, coin: -10, oeil: -30 }) }],
+  ['Robotique', { base: 0, haut: 0, sourire: 0, ouvert: 0, large: 85, pupille: 40, regard: 0, vitesse: 30, clin: 0, etapes: enEtapes({ haut: 0, sourire: 0, large: 85, pupille: 40, passage: 0, tenue: 5 }, { rx: -80 }, { rx: 0, ouvert: 60 }, { rx: 80 }, { rx: 0, ouvert: 60 }, { haut: 50, bas: 50, tenue: 2 }) }]
 ].map(([nom, r]) => F.verifierHumeur({ code: 'depart', nom, ...r })).filter(Boolean);
 let departH = null;                                   // le nom du modele dont part la fiche en cours
 const departs = () => DEPARTS.filter(f => !F.HUMEURS.some(h => sansAccent(h.nom) === sansAccent(f.nom)));      // une officielle du meme nom le remplace
-const sansAccent = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-function majDepart() { $('h-depart').replaceChildren(...F.HUMEURS.map(h => { const b = el('button', { textContent: mine(h), onclick: () => editerH({ ...h, base: h.num }) }); b.setAttribute('aria-pressed', hed?.base === h.num && !hcode && !departH); return b; }), ...departs().map(f => { const b = el('button', { textContent: f.nom, onclick: () => { editerH(f, null, null, f.nom); } }); b.setAttribute('aria-pressed', departH === f.nom && !hcode); return b; }), picto('hasard', 'Au hasard', { className: 'fort', onclick: hasardH }, 'Au hasard')); }
-function majPersosH() { $('h-perso').replaceChildren(...persos().map((d, i) => el('option', { value: i, textContent: d.nom }))); hperso = Math.min(hperso, Math.max(0, persos().length - 1)); $('h-perso').value = hperso; }
+const sansAccent = plat;
+// les familles du menu, avec d'autres mots pour les retrouver
+const FAMILLES_H = { Joie: { Content: 'heureux sourire', 'Émerveillé': 'waouh etoiles', 'Mort de rire': 'mdr lol hilare', Fier: '', 'Excité': 'content', Bavard: 'parler', Chanteur: 'chanson musique', 'Soulagé': 'ouf', 'Fou de joie': 'heureux', Victorieux: 'gagner bravo', Siffloteur: 'musique siffler', Gourmand: 'manger faim miam' }, Tendresse: { Amoureux: 'coeur amour', Bisou: 'coeur amour', Attendri: 'mignon', Timide: 'gene', 'Gêné': 'honte rougir', Suppliant: 'pitie s il te plait' }, 'Colère': { 'Fâché': 'enerve', Furieux: 'enerve rage', Boudeur: 'bouder', Grognon: 'ronchon', Jaloux: 'envie', 'Dégoûté': 'beurk', 'Têtu': 'non' }, Tristesse: { Triste: '', 'En pleurs': 'larmes pleurer', 'Déçu': '', Malade: 'fievre', Nostalgique: 'souvenir' }, 'Peur et surprise': { Surpris: 'oh', 'Paniqué': 'peur', 'Choqué': 'peur', Inquiet: 'peur souci', 'Ébloui': 'lumiere soleil', 'Terrifié': 'peur horreur', 'Stressé': 'nerveux travail', 'Frigorifié': 'froid hiver' }, Calme: { Neutre: 'normal', Dodo: 'dormir sommeil nuit', 'Fatigué': 'dormir sommeil', Zen: 'meditation yoga', 'Rêveur': 'nuage', 'Blasé': 'ennui', 'Concentré': 'travail', Ronfleur: 'dormir sommeil', 'Bâillement': 'dormir fatigue' }, Malice: { Coquin: 'clin d oeil', Taquin: 'langue', 'Méfiant': 'doute', Espion: 'agent secret', 'Machiavélique': 'mechant', Hautain: 'snob', Curieux: '', Perplexe: 'doute question', Dubitatif: 'doute bof', Diva: 'star snob' }, 'Drôles': { 'Étourdi': 'vertige', 'Affamé': 'manger faim', Atchoum: 'eternuer rhume', Hoquet: '', 'Hypnotisé': '', Zombie: 'halloween mort', Robotique: 'robot machine' } };
+const familleH = n => Object.keys(FAMILLES_H).find(k => n in FAMILLES_H[k]);
+function vigHumeur(f) {                                 // le visage choisi pour l'essai, avec cette humeur
+  const d = persos()[hperso] ?? base[0], c = el('canvas', { width: 120, height: 120, className: 'rond', ariaHidden: 'true' }); if (!d) return c;
+  try { if (vhDe !== d) { vhAct ??= new F.Acteur(vhCv); vhAct.charger(F.ouvrir(d)); vhDe = d; } vhAct.figer(f.etapes?.length ? { ...f, ...f.etapes[Math.min(1, f.etapes.length - 1)], etapes: [] } : f); c.getContext('2d').drawImage(vhCv, 0, 0, 120, 120); } catch (e) { console.warn(e); } return c;
+}
+const vhCv = el('canvas'); let vhAct = null, vhDe = null;
+function majDepart() {
+  const l = [...F.HUMEURS.map(h => ({ nom: h.nom, h, ici: hed?.base === h.num && !hcode && !departH, f: () => editerH({ ...h, base: h.num }) })), ...departs().map(h => ({ nom: h.nom, h, ici: departH === h.nom && !hcode, f: () => editerH(h, null, null, h.nom) }))].map(x => ({ ...x, cat: familleH(x.nom) ?? 'Drôles', mots: FAMILLES_H[familleH(x.nom)]?.[x.nom], vig: () => vigHumeur(x.h) }));
+  const courts = l.filter((x, i) => i < 5 || x.ici);
+  $('h-depart').replaceChildren(...courts.map(x => { const b = el('button', { textContent: mine(x.h), onclick: x.f }); b.setAttribute('aria-pressed', x.ici); return b; }), el('span', { className: 'saut' }),
+    boutonMenu('Toutes les expressions (' + l.length + ')', () => menuRecherche({ titre: 'Partir d\'une expression', quoi: 'une expression', l: l.sort((a, b) => Object.keys(FAMILLES_H).indexOf(a.cat) - Object.keys(FAMILLES_H).indexOf(b.cat)) })), picto('hasard', 'Au hasard', { onclick: hasardH }, 'Au hasard'));
+}
+function majPersosH() {
+  const l = persos(); hperso = Math.min(hperso, Math.max(0, l.length - 1)); $('h-perso').textContent = l[hperso]?.nom ?? 'Choisir';
+  $('h-perso').onclick = () => menuRecherche({ titre: 'Essayer sur', quoi: 'un personnage', l: persos().map((d, i) => ({ nom: d.nom, cat: i >= base.length ? 'Les miens' : [...tagsDe(d)][0] ?? 'Autres', mots: [...tagsDe(d), F.COQUES[d.coque.type]].join(' '), ici: i === hperso, vig: () => tetePerso(d), f: () => { hperso = i; majPersosH(); voirH(); majChampsH(); } })) });
+}
+function tetePerso(d) { const c = el('canvas'), z = el('div', { className: 'mp' }, el('i', { innerHTML: '<svg viewBox="0 0 200 210" aria-hidden="true">' + F.coque(d.coque) + '</svg>' }), c), a = new F.Acteur(c); try { a.charger(F.ouvrir(d)); a.figer(1); } catch { /* visage illisible : la coque seule */ } return z; }
 function majChampsH() {
   const vue = k => F.POSE.includes(k) || k in ARRET, n = hed.etapes.length;
   const change = (k, v) => { const pose = F.POSE.includes(k); if (pose || k in F.TEMPS) etapeH()[k] = v; if (!(k in F.TEMPS) && (!pose || !he)) hed[k] = v; poserVig(); if (vue(k)) arreterH(); };
@@ -1083,7 +1142,7 @@ async function enregistrerH() {
   } else { hcode ??= codeLocal(); f.code = hcode; hlocal = [f, ...hlocal.filter(h => h.code !== f.code)].slice(0, 60); if (!ecrire('hmes', hlocal)) throw new Error('la mémoire de ce navigateur est pleine'); }
   $('h-nom').value = f.nom; if (enCarte(f) >= 0) poserH(f); garderH(); majBoutonsH(); majListesH(); return f;
 }
-$('h-nom').oninput = garderH; $('h-perso').onchange = e => { hperso = +e.target.value; voirH(); majChampsH(); };
+$('h-nom').oninput = garderH;
 $('h-sauver').onclick = () => tenter(async () => { const f = await enregistrerH(); dire('« ' + f.nom + ' » est enregistrée ' + (moi ? 'dans ton compte.' : 'sur cet appareil. Connecte-toi pour la proposer à la communauté.')); });
 $('h-carte').onclick = () => tenter(async () => { const f = await enregistrerH(); if (poserH(f)) dire('« ' + f.nom + ' » est dans ta sélection, prête à partir sur ta carte.'); });
 async function chargerMesH() {
