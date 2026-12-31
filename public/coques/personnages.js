@@ -1,4 +1,5 @@
 // Les coques des personnages, en 3D : une tête creusable avec sa place d'écran, et ses accessoires de couleur à imprimer à part.
+// Ces formes et les pièces qu'on en tire sont des créations de Mokto, sous licence CC BY-NC-SA 4.0 (LICENSE-CREATIONS.txt), pas AGPL : pas de vente.
 // En mm : -y devant, z en haut. Le devant est coupé à plat en y = -F, le centre de l'écran est en (0, -F, C).
 import { M, cyl, pave, plat } from './solide.js';
 const R = 45, F = 28, C = 50, { hypot, min, max, abs, sin, cos, PI } = Math;

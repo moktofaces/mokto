@@ -138,7 +138,7 @@ async function recalculer() {
   finally { occupe = false; montrer(); if (encore) { encore = false; recalculer(); } }
 }
 const ecarter = (q, c) => { const d = q.centre.map((x, i) => x - c[i]), n = Math.hypot(...d) || 1; return d.map(x => x / n * (q.genre === 'trappe' ? .7 : 1.1)); };
-const fichier = q => `${nom}-${q.nom.normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}.stl`.replace(/-+/g, '-');
+const fichier = q => `${nom}-${q.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').toLowerCase()}.stl`.replace(/-+/g, '-');
 
 // ---------- annuler
 const etat = () => JSON.stringify(p); let dernierMemo = '', heure = 0;
@@ -310,7 +310,8 @@ document.querySelectorAll('[data-rot]').forEach(b => b.onclick = async () => { i
 $('ouvrir').onclick = () => $('fichier').click(); $('fichier').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) charger(await f.arrayBuffer(), f.name); };
 addEventListener('dragover', e => { e.preventDefault(); $('depot').hidden = false; }); addEventListener('dragleave', e => { if (!e.relatedTarget) $('depot').hidden = true; });
 addEventListener('drop', async e => { e.preventDefault(); $('depot').hidden = true; const f = e.dataTransfer.files[0]; if (f) charger(await f.arrayBuffer(), f.name); });
-$('zip').onclick = () => { if (resultat) donner(zip(resultat.pieces.map(q => [fichier(q), stl(q.stl)])), nom + '-mokto.zip'); };
+const LICENCE = `Coque et personnage : création de Mokto, https://moktofaces.com\nLicence CC BY-NC-SA 4.0 : https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr\n\nTu peux imprimer, offrir et modifier ces pièces en citant Mokto.\nTu ne peux pas les vendre, ni les fichiers, ni les objets imprimés.\nLes personnages connus appartiennent à leurs titulaires : aucune licence n'est donnée dessus.\n\nPour un usage commercial, demande d'abord : contact@moktofaces.com\n`;
+$('zip').onclick = () => { if (resultat) donner(zip([...resultat.pieces.map(q => [fichier(q), stl(q.stl)]), ...(perso ? [['LICENCE.txt', new TextEncoder().encode(LICENCE).buffer]] : [])]), nom + '-mokto.zip'); };      // un modele depose reste a son auteur : pas de licence jointe
 $('prets').innerHTML = PRETS.map(([t, d, l]) => `<div class="bloc"><h3>${t}</h3><p>${d}</p><div class="l">${l.map(([n, f]) => `<a class="bt" href="stl/mokto-${f}.stl" download>${n}</a>`).join('')}</div></div>`).join('');
 try { scene3d(); peindre('#8a5bd6', '#ee4438'); champs(); tout(); galerie().then(() => prendrePerso(visages[0])).catch(x => { console.error(x); dire('Ouvre ton STL ou ton OBJ pour commencer.'); }); } catch (x) { console.error(x); dire('La 3D ne marche pas sur ce navigateur. Tu peux quand même télécharger les coques prêtes.', true); $('ouvrir').disabled = true; }
 }
