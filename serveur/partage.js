@@ -1,6 +1,7 @@
 // Partage : /v/k7x2p9ab (un visage de la communaute, table liens) ou /v/Totoro (un personnage Mokto) ouvre sa fiche, avec un titre et une image pour les messageries.
 // La meme adresse suivie de .png est cette image : le personnage dans sa coque, dessine ici avec le meme moteur que le site.
 import charger from './moteur.genere.js';
+import { VISAGES, simple } from '../outils/textes.mjs';
 let moteur; const F = () => moteur ??= charger();
 const VERSION = 1;                        // a augmenter quand le dessin change : les images gardees en cache sont refaites
 const L = 1200, H = 630, E = 240 / 112, GX = Math.round(L / 2 - 100 * E), GY = Math.round(H / 2 - 107 * E), FOND = [255, 203, 46];
@@ -69,11 +70,12 @@ function bloc(nom, d) {
   const r = new Uint8Array(12 + d.length), v = new DataView(r.buffer); v.setUint32(0, d.length); r.set([...nom].map(c => c.charCodeAt()), 4); r.set(d, 8);
   let c = -1; for (let i = 4; i < 8 + d.length; i++) c = CRC[(c ^ r[i]) & 255] ^ c >>> 8; v.setUint32(8 + d.length, ~c); return r;
 }
-export async function image(visage) {
-  const im = dessiner(visage); if (!im) return;
-  const z = new Uint8Array(await new Response(new Blob([im]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()), t = new Uint8Array(13), v = new DataView(t.buffer); v.setUint32(0, L); v.setUint32(4, H); t.set([8, 2], 8);
+// im : une ligne = un octet de filtre (0), puis rouge, vert, bleu
+export async function png(im, l, h) {
+  const z = new Uint8Array(await new Response(new Blob([im]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()), t = new Uint8Array(13), v = new DataView(t.buffer); v.setUint32(0, l); v.setUint32(4, h); t.set([8, 2], 8);
   return new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), bloc('IHDR', t), bloc('IDAT', z), bloc('IEND', new Uint8Array())], { type: 'image/png' });
 }
+export async function image(visage) { const im = dessiner(visage); return im && png(im, L, H); }
 
 // ---- le visage demande : { nom, auteur, json } s'il est en ligne, sinon rien ----
 async function trouver(env, url, ref) {
@@ -84,9 +86,16 @@ async function trouver(env, url, ref) {
   const [l, r] = await Promise.all([env.ASSETS.fetch(new URL('/galerie/base.json', url)).then(x => x.json()), env.DB.prepare("SELECT json FROM retouches WHERE genre='base' AND ref=?").bind(ref).first('json')]);
   const d = l.find(x => x.nom === ref), t = r ? JSON.parse(r) : {}; return d && !t.cache ? { nom: t.nom ?? d.nom, auteur: 'Mokto', json: JSON.stringify(d) } : null;
 }
+// les creations publiees, pour les moteurs de recherche. Les personnages connus n'y sont pas : aucune licence n'est donnee dessus.
+async function plan(env, url) {
+  const l = (await env.DB.prepare("SELECT l.code, v.maj FROM visages v JOIN liens l ON l.visage=v.id WHERE v.statut='public' AND NOT EXISTS (SELECT 1 FROM json_each(v.json,'$.tags') WHERE value='Pop culture') ORDER BY v.maj DESC LIMIT 5000").all()).results;
+  const x = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + l.map(r => { const a = `${url.origin}/v/${r.code}`; return `<url><loc>${a}</loc>${r.maj ? `<lastmod>${new Date(r.maj * 1000).toISOString().slice(0, 10)}</lastmod>` : ''}<image:image><image:loc>${a}.png</image:loc></image:image></url>`; }).join('\n') + '</urlset>\n';
+  return new Response(x, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
+}
 export async function partage(rq, env, ctx) {
   const url = new URL(rq.url), png = url.pathname.endsWith('.png'); let ref; try { ref = decodeURIComponent(url.pathname.slice(3, png ? -4 : undefined)); } catch { ref = ''; }
   if (rq.method !== 'GET' && rq.method !== 'HEAD') return new Response(null, { status: 405 });
+  if (ref === 'sitemap.xml') return plan(env, url);
   const v = ref && ref.length <= 60 ? await trouver(env, url, ref) : null;
   if (png) {
     if (!v) return new Response('Visage introuvable', { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -100,9 +109,13 @@ export async function partage(rq, env, ctx) {
     return new Response(r.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
   }
   const page = await env.ASSETS.fetch(new URL('/', url)), adresse = `${url.origin}/v/${encodeURIComponent(ref)}`;
-  const e = s => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt() + ';'), titre = v ? `${v.nom}, par ${v.auteur}` : 'Mokto', texte = v ? 'Un visage animé pour ton Mokto. Regarde-le bouger, mets-le sur ta carte ou pars de lui pour dessiner le tien.' : "Ce visage n'est plus publié. Viens voir les autres.";
+  const e = s => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt() + ';'), d = v ? JSON.parse(v.json) : {}, tags = d.tags ?? [], connu = tags.includes('Pop culture'), dela = v?.auteur === 'Mokto' && VISAGES[ref];
+  const titre = v ? `${v.nom}, par ${v.auteur}` : 'Mokto', texte = dela || (v ? `${v.nom}, un visage animé${tags.length ? ' (' + tags.join(', ').toLowerCase() + ')' : ''} créé par ${v.auteur} pour écran rond et ESP32. Regarde-le bouger, mets-le sur ta carte ou pars de lui pour dessiner le tien.` : "Ce visage n'est plus publié. Viens voir les autres.");
   const meta = { 'og:site_name': 'Mokto', 'og:type': 'website', 'og:title': titre, 'og:description': texte, ...(v ? { 'og:url': adresse, 'og:image': adresse + '.png', 'og:image:width': L, 'og:image:height': H, 'og:image:alt': titre } : {}) };
-  const tete = `<base href="/"><meta name="description" content="${e(texte)}">` + Object.entries(meta).map(([k, x]) => `<meta property="${k}" content="${e(String(x))}">`).join('') + (v ? '<meta name="twitter:card" content="summary_large_image">' : '<meta name="robots" content="noindex">');
-  const r = new HTMLRewriter().on('head', { element(x) { x.prepend(tete, { html: true }); } }).on('title', { element(x) { x.setInnerContent(v ? titre + ' · Mokto' : 'Mokto'); } }).transform(page);
-  return new Response(r.body, { status: v ? 200 : 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' } });
+  // un personnage de Mokto a sa propre page (outils/pages.mjs) : c'est elle que les moteurs gardent. Un personnage connu ne s'y montre pas.
+  const canon = dela ? `${url.origin}/visages/${simple(ref)}/` : adresse, objet = { '@context': 'https://schema.org', '@type': 'ImageObject', name: titre, contentUrl: adresse + '.png', creditText: v?.auteur, creator: { '@type': 'Person', name: v?.auteur } };
+  const tete = `<base href="/"><meta name="description" content="${e(texte)}">` + Object.entries(meta).map(([k, x]) => `<meta property="${k}" content="${e(String(x))}">`).join('') + (v ? `<link rel="canonical" href="${canon}"><meta name="twitter:card" content="summary_large_image">` : '') + (!v || connu ? '<meta name="robots" content="noindex">' : dela ? '' : '<script type="application/ld+json">' + JSON.stringify(objet).replace(/</g, '\\u003c') + '</script>');
+  const oter = { element(x) { x.remove(); } }, r = new HTMLRewriter().on('head', { element(x) { x.prepend(tete, { html: true }); } }).on('title', { element(x) { x.setInnerContent(v ? titre + ' · Mokto' : 'Mokto'); } });
+  for (const q of ['head > meta[name="description"]', 'head > meta[property]', 'head > meta[name="twitter:card"]', 'head > link[rel="canonical"]', 'head > link[hreflang]', 'head > script[type="application/ld+json"]']) r.on(q, oter);      // ceux de l'accueil
+  return new Response(r.transform(page).body, { status: v ? 200 : 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' } });
 }

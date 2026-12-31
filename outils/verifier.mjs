@@ -1,5 +1,6 @@
 // Contrôles avant de publier : npm run verifier, ou npm run verifier -- v0.3.0 pour une étiquette. Ne modifie rien.
 import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +76,24 @@ for (const t of MODELES) {
   }
 }
 
+// les regles de publication : la meme version partout, et un texte change demande une nouvelle version (les anciennes empreintes restent ici)
+{
+  const TEXTES = { 1: '40cc02ed290cc76914b80e808a6832da7afc5333b264aae3a5ecfff7fa7e17e5' }, h = texte('public/index.html'), t = h.match(/<div id="regles">[\s\S]*?(?=<\/div>)/)?.[0] ?? '', v = +h.match(/Règles de publication \(version (\d+)\)/)?.[1];
+  for (const f of ['public/app.js', 'serveur/index.js']) voir(+texte(f).match(/const REGLES = (\d+);/)?.[1] === v, `${f} : REGLES n'est pas la version ${v} d'index.html`);
+  voir(createHash('sha256').update(t).digest('hex') === TEXTES[v], 'règles de publication : le texte a changé, il faut une nouvelle version (index.html, app.js, serveur/index.js, verifier.mjs)');
+}
+// les pages publiques : chaque personnage original et chaque modele d'yeux a son texte, un titre et une description de bonne taille, et des liens qui menent quelque part
+try {
+  const { VISAGES, YEUX, simple } = await import('./textes.mjs'), noms = JSON.parse(texte('public/galerie/base.json')).filter(d => !(d.tags ?? []).includes('Pop culture')).map(d => d.nom), titres = new Set();
+  for (const n of noms) voir(VISAGES[n], `textes.mjs : ${n} n'a pas de description`); for (const n of ['Classique', ...MODELES.map(t => t.nom)]) voir(YEUX[n], `textes.mjs : les yeux ${n} n'ont pas de description`);
+  const { existsSync } = await import('node:fs'), pages = ['/', '/lecteur/', '/coques/', '/visages/', '/yeux/', '/guide/', '/en/', ...noms.map(n => `/visages/${simple(n)}/`), ...Object.keys(YEUX).map(n => `/yeux/${simple(n)}/`)], plan = texte('public/sitemap.xml');
+  for (const p of pages) {
+    const h = texte(`public${p}index.html`), t = h.match(/<title>(.*?)<\/title>/)?.[1] ?? '', d = h.match(/<meta name="description" content="([^"]*)"/)?.[1].replace(/&#\d+;/g, "'") ?? '';
+    voir(t.length > 15 && t.length < 90 && !titres.has(t), `${p} : titre absent, trop long ou en double`); titres.add(t); voir(d.length > 40 && d.length < 175, `${p} : description de ${d.length} caractères`); voir(h.includes(`rel="canonical" href="https://moktofaces.com${p}"`), `${p} : adresse canonique`); voir(plan.includes(`<loc>https://moktofaces.com${p}</loc>`), `${p} : absente de sitemap.xml`);
+    for (const [, l] of p === '/' || p === '/coques/' || p === '/lecteur/' ? [] : h.matchAll(/(?:href|src)="(\/[^"#?]*)["#?]/g)) if (!l.startsWith('/v/')) voir(existsSync('public' + l + (l.endsWith('/') ? 'index.html' : '')), `${p} : lien cassé vers ${l}`);
+    for (const [, j] of h.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(j);
+  }
+} catch (e) { soucis.push('pages publiques : ' + e.message); }
 // le lecteur : le fichier genere marche sans page autour de lui, et la page hors ligne a tout ce qu'il lui faut
 try {
   let vu = null; const g = { HTMLElement: class {}, customElements: { get: () => null, define: (n, c) => { vu = [n, c]; } } }; new Function('globalThis', ...Object.keys(g), texte('public/lecteur/mokto-lecteur.js'))(g, ...Object.values(g));

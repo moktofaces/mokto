@@ -5,3 +5,10 @@ node_modules
 serveur/moteur.genere.js
 public/version.json
 public/lecteur/mokto-lecteur.js
+public/visages/
+public/yeux/*/
+public/yeux/index.html
+public/guide/
+public/en/
+public/sitemap.xml
+public/llms.txt

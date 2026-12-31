@@ -1,0 +1,7 @@
+# Tout le monde est bienvenu, les IA aussi. Résumé pour elles : https://moktofaces.com/llms.txt
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://moktofaces.com/sitemap.xml
+Sitemap: https://moktofaces.com/v/sitemap.xml

@@ -37,6 +37,14 @@ INSERT INTO refus(compte,genre,json,cree) SELECT compte, 'humeur', json, maj FRO
 CREATE TABLE IF NOT EXISTS h_signalements(humeur INTEGER REFERENCES humeurs(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, motif TEXT, texte TEXT, PRIMARY KEY(humeur, compte));
 CREATE TABLE IF NOT EXISTS pseudos_refuses(compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, pseudo TEXT NOT NULL, nouveau TEXT NOT NULL, par INTEGER REFERENCES comptes(id) ON DELETE SET NULL, cree INTEGER);
 CREATE INDEX IF NOT EXISTS i_pseudos_refuses ON pseudos_refuses(compte);
+-- accords : la preuve que l'auteur a accepte les regles de publication (section « regles » d'index.html), a chaque creation proposee.
+-- ref : code de partage du visage, ou code de l'humeur. regles : la version acceptee. empreinte : SHA-256 de la creation. Sans le compte, la ligne reste mais n'est plus liee a personne.
+CREATE TABLE IF NOT EXISTS accords(id INTEGER PRIMARY KEY, compte INTEGER REFERENCES comptes(id) ON DELETE SET NULL, genre TEXT NOT NULL, ref TEXT NOT NULL, regles INTEGER NOT NULL, empreinte TEXT NOT NULL, cree INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS i_accords ON accords(genre, ref);
+CREATE INDEX IF NOT EXISTS i_accords_c ON accords(compte);
 -- liens : l'adresse de partage d'un visage (/v/code), au hasard pour qu'on ne puisse ni les parcourir, ni les compter. Un code ne change jamais.
 CREATE TABLE IF NOT EXISTS liens(code TEXT PRIMARY KEY, visage INTEGER UNIQUE NOT NULL REFERENCES visages(id) ON DELETE CASCADE);
 INSERT OR IGNORE INTO liens SELECT lower(hex(randomblob(4))), id FROM visages WHERE id NOT IN (SELECT visage FROM liens);
+-- ce qui attendait un vote avant l'arrivee des regles redevient prive : son auteur le propose a nouveau, en les acceptant.
+UPDATE visages SET statut='prive' WHERE statut='attente' AND NOT EXISTS (SELECT 1 FROM accords a JOIN liens l ON l.code=a.ref WHERE a.genre='visage' AND l.visage=visages.id);
+UPDATE humeurs SET statut='prive', accord=NULL WHERE statut='attente' AND NOT EXISTS (SELECT 1 FROM accords a WHERE a.genre='humeur' AND a.ref=humeurs.code);
