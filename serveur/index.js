@@ -75,6 +75,18 @@ function verifierHumeur(h) {
     if (h.etapes.length > 1) { r.etapes = h.etapes.map(e => { const o = {}; for (const k of [...POSE, ...Object.keys(TEMPS)]) { const [a, b, d] = REGLAGES[k] ?? TEMPS[k], v = e?.[k] ?? d; if (typeof v !== 'number' || !(v >= a && v <= b)) refus('réglage hors limites : ' + k); o[k] = Math.round(v); } return o; }); for (const k of POSE) r[k] = r.etapes[0][k]; }
   } return r;
 }
+// Humeur rangee dans un pack : elle garde son code, son numero et son auteur (meme regle que verifierHumeur dans public/moteur.js). Ne garde que les champs connus.
+function verifierHumeurPack(h) {
+  if (!h || typeof h !== 'object' || Array.isArray(h) || typeof h.code !== 'string' || !/^[a-z][a-z0-9]{2,14}$/.test(h.code) || h.code === 'auto') refus('humeur de pack invalide');
+  const num = Number.isInteger(h.num) && h.num >= 0 && h.num < 100 ? h.num : 255;
+  if (num < 100 && !/^[a-z]+$/.test(h.code)) refus('humeur de pack invalide');
+  const r = { num, code: h.code, nom: propre(h.nom, 20) || h.code, auteur: propre(h.auteur, 24), base: Number.isInteger(h.base) && h.base >= 0 && h.base < 100 ? h.base : 0 };
+  for (const k in REGLAGES) { const [a, b, d] = REGLAGES[k], v = h[k] ?? d; if (typeof v !== 'number' || !(v >= a && v <= b)) refus('réglage hors limites : ' + k); r[k] = Math.round(v); }
+  if (h.etapes !== undefined) {
+    if (!Array.isArray(h.etapes) || h.etapes.length > 6) refus('6 étapes maximum');
+    if (h.etapes.length > 1) { r.etapes = h.etapes.map(e => { const o = {}; for (const k of [...POSE, ...Object.keys(TEMPS)]) { const [a, b, d] = REGLAGES[k] ?? TEMPS[k], v = e?.[k] ?? d; if (typeof v !== 'number' || !(v >= a && v <= b)) refus('réglage hors limites : ' + k); o[k] = Math.round(v); } return o; }); for (const k of POSE) r[k] = r.etapes[0][k]; }
+  } return r;
+}
 function codeCustom() {                     // une lettre, cinq caracteres, au moins un chiffre : jamais un mot officiel
   const L = 'abcdefghjkmnpqrstuvwxyz', T = L + '23456789';
   for (;;) { const b = crypto.getRandomValues(new Uint8Array(6)), s = L[b[0] % L.length] + [...b.slice(1)].map(x => T[x % T.length]).join(''); if (/\d/.test(s)) return s; }
@@ -219,7 +231,7 @@ async function api(rq, env, a) {
     case 'sortir': await q('DELETE FROM sessions WHERE jeton=?', jeton).run(); return rendre({ ok: true }, 200, biscuit('', 0));
     case 'effacer': await env.DB.batch([q("DELETE FROM humeurs WHERE compte=? AND statut<>'officielle'", uid), q('DELETE FROM collection WHERE compte=?', uid), q('DELETE FROM packs WHERE compte=?', uid), q('DELETE FROM comptes WHERE id=?', uid), q('DELETE FROM codes WHERE email=?', moi.email)]); return rendre({ ok: true }, 200, biscuit('', 0));
     case 'pseudo': { const p = propre(d.pseudo, 24); if (p.length < 2) refus('pseudo trop court'); if ((await tout('SELECT pseudo FROM pseudos_refuses WHERE compte=?', uid)).some(x => plat(x.pseudo) === plat(p))) refus('ce pseudo a été refusé par la modération'); await q('UPDATE comptes SET pseudo=? WHERE id=?', p, uid).run(); return rendre({ pseudo: p }); }
-    case 'prefs': if (!d.prefs || typeof d.prefs !== 'object') refus('format inconnu'); await q('UPDATE comptes SET prefs=? WHERE id=?', JSON.stringify(d.prefs), uid).run(); return rendre({ ok: true });
+    case 'prefs': { if (!d.prefs || typeof d.prefs !== 'object') refus('format inconnu'); const p = JSON.stringify(d.prefs); if (p.length > 1400000) refus('préférences trop lourdes'); await q('UPDATE comptes SET prefs=? WHERE id=?', p, uid).run(); return rendre({ ok: true }); }
     case 'coeur': {                          // ajoute a ma collection, ou retire
       const g = d.genre, ref = typeof d.ref === 'string' ? d.ref : String(d.ref ?? '');
       if (!['base', 'visage', 'humeur'].includes(g) || !ref || ref.length > 40 || /[\u0000-\u001f<>]/.test(ref)) refus('format inconnu');
@@ -229,8 +241,8 @@ async function api(rq, env, a) {
     }
     case 'pack': {                           // une selection enregistree : ses visages en entier, ses humeurs en plus des officielles
       const nom = propre(d.nom, 30) || 'Mon pack', v = d.visages, h = d.humeurs;
-      if (!Array.isArray(v) || v.length > 24 || !Array.isArray(h) || h.length > 60 || h.some(x => !x || typeof x !== 'object' || Array.isArray(x))) refus('format inconnu');
-      const j = JSON.stringify({ nom, visages: v.map(verifier), humeurs: h }); if (j.length > 1400000) refus('pack trop lourd : retire quelques visages');
+      if (!Array.isArray(v) || v.length > 24 || !Array.isArray(h) || h.length > 60) refus('format inconnu');
+      const j = JSON.stringify({ nom, visages: v.map(verifier), humeurs: h.map(verifierHumeurPack) }); if (j.length > 1400000) refus('pack trop lourd : retire quelques visages');
       if (id) { if (!(await q('UPDATE packs SET nom=?, json=?, maj=? WHERE id=? AND compte=?', nom, j, t, id, uid).run()).meta.changes) refus('pack introuvable', 404); return rendre({ id }); }
       if (await val('SELECT COUNT(*) FROM packs WHERE compte=?', uid) >= 50) refus('50 packs maximum');
       return rendre(await un('INSERT INTO packs(compte,nom,json,maj) VALUES(?,?,?,?) RETURNING id', uid, nom, j, t));
