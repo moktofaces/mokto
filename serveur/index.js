@@ -5,6 +5,7 @@ const SEUIL = 3;          // ecart de votes pour publier ou refuser un visage
 const SIGNALEMENTS = 3;   // signalements avant retrait automatique
 const MOTIFS = ['copie', 'choquant', 'casse', 'autre'], SIGNALER = [...MOTIFS, 'pseudo'], PUBLIER = ['lancement', 'qualite', 'verifie', 'autre'];      // PUBLIER : pourquoi la moderation publie sans attendre les votes
 const plat = s => s.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();      // pour comparer deux pseudos
+const REGLES = 1;      // version des regles de publication (index.html, app.js) : a augmenter quand leur texte change, les accords deja donnes gardent la leur
 const JOUR = 86400, maintenant = () => Math.floor(Date.now() / 1000);
 
 class Refus extends Error { constructor(m, code = 400) { super(m); this.code = code; } }
@@ -202,6 +203,9 @@ async function api(rq, env, a) {
     const b = await (await env.ASSETS.fetch(new URL('/galerie/base.json', rq.url))).json(), o = b.find(x => x.nom === s.nom); if (!o || o.tags?.includes('Pop culture')) refus('il part de « ' + s.nom + ' », un personnage connu : il ne peut pas être proposé pour « Faire parler »');
   };
   const mettreParle = oui => q(`UPDATE visages SET json=${oui ? "json_set(json,'$.parle',1)" : "json_remove(json,'$.parle')"} WHERE id=? AND compte=?`, id, uid);
+  // les regles de publication : sans accord sur la version en cours, rien n'est propose. La preuve part dans le meme lot que la mise au vote.
+  const regles = () => { if (d.regles !== REGLES) refus('il faut accepter les règles de publication. Si tu ne les vois pas, recharge la page'); };
+  const prouver = async (genre, json) => { const e = await sha(json); return q(`INSERT INTO accords(compte,genre,ref,regles,empreinte,cree) SELECT x.compte, ?, ${genre === 'visage' ? '(SELECT code FROM liens WHERE visage=x.id)' : 'x.code'}, ?, ?, ? FROM ${genre === 'visage' ? 'visages' : 'humeurs'} x WHERE x.id=? AND x.statut IN ('prive','refuse')`, genre, REGLES, e, t, id); };
   const vider = () => [q('DELETE FROM votes WHERE visage=?', id), q('DELETE FROM signalements WHERE visage=?', id)];
   // Refus (vote ou moderation) : la version refusee est notee par compte. Une copie ou une nouvelle version trop proche ne repasse pas au vote.
   const noter = (table, genre) => q(`INSERT INTO refus(compte,genre,json,cree) SELECT compte, ?, json, ? FROM ${table} x WHERE id=? AND statut IN ('refuse','retire') AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre=? AND r.json=x.json)`, genre, t, id, genre);
@@ -264,11 +268,11 @@ async function api(rq, env, a) {
       return rendre(n);
     }
     case 'soumettre':
-      await pasRetire(mien);
+      regles(); await pasRetire(mien);
       if (!['prive', 'refuse'].includes((await mien()).statut)) refus('déjà soumis');
       await nouveau('visage', (await mien()).json); if (d.parle === true) await parlable((await mien()).json);
       if (await val("SELECT COUNT(*) FROM visages WHERE compte=? AND statut='attente'", uid) >= 10) refus('10 visages en attente maximum');
-      await env.DB.batch([...vider(), ...(typeof d.parle === 'boolean' ? [mettreParle(d.parle)] : []), q("UPDATE visages SET statut='attente', maj=? WHERE id=? AND statut IN ('prive','refuse')", t, id)]); return rendre({ ok: true });
+      await env.DB.batch([await prouver('visage', (await mien()).json), ...vider(), ...(typeof d.parle === 'boolean' ? [mettreParle(d.parle)] : []), q("UPDATE visages SET statut='attente', maj=? WHERE id=? AND statut IN ('prive','refuse')", t, id)]); return rendre({ ok: true });
     case 'parler': { const f = await mien(); if (d.oui === true) { await pasRetire(mien); await parlable(f.json); } await mettreParle(d.oui === true).run(); return rendre({ parle: d.oui === true }); }
     case 'retirer': await pasRetire(mien); await q("UPDATE visages SET statut='prive' WHERE id=? AND statut<>'retire'", id).run(); return rendre({ ok: true });
     case 'supprimer': await mien(); await q('DELETE FROM visages WHERE id=?', id).run(); return rendre({ ok: true });
@@ -291,11 +295,11 @@ async function api(rq, env, a) {
     }
     case 'h-soumettre':                      // accord : elle pourra devenir officielle et open source, avec le nom de l'auteur
       if (d.accord !== true) refus("il faut accepter que l'humeur puisse devenir officielle");
-      await pasRetire(mienH);
+      regles(); await pasRetire(mienH);
       if (!['prive', 'refuse'].includes((await mienH()).statut)) refus('déjà soumise');
       await nouveau('humeur', (await mienH()).json);
       if (await val("SELECT COUNT(*) FROM humeurs WHERE compte=? AND statut='attente'", uid) >= 10) refus('10 humeurs en attente maximum');
-      await env.DB.batch([q('DELETE FROM humeurs_votes WHERE humeur=?', id), q('DELETE FROM h_signalements WHERE humeur=?', id), q("UPDATE humeurs SET statut='attente', accord=?, maj=? WHERE id=? AND statut IN ('prive','refuse')", t, t, id)]); return rendre({ ok: true });
+      await env.DB.batch([await prouver('humeur', (await mienH()).json), q('DELETE FROM humeurs_votes WHERE humeur=?', id), q('DELETE FROM h_signalements WHERE humeur=?', id), q("UPDATE humeurs SET statut='attente', accord=?, maj=? WHERE id=? AND statut IN ('prive','refuse')", t, t, id)]); return rendre({ ok: true });
     case 'h-retirer': case 'h-supprimer':
       if ((await mienH()).statut === 'officielle') refus('une humeur officielle ne peut plus être retirée');
       if (a === 'h-retirer') await pasRetire(mienH);

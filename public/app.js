@@ -55,9 +55,9 @@ function ouvrirActions(b, l, info) {
     if (o.coche !== undefined) { x.setAttribute('role', 'switch'); x.setAttribute('aria-checked', o.coche); } return x;
   }), ...(info ? [el('p', { textContent: info })] : []));
   m.addEventListener('toggle', e => { b.setAttribute('aria-expanded', e.newState === 'open'); if (e.newState !== 'open') m.remove(); }); b.after(m); $('bulle').hidden = true; m.showPopover();
-  const r = b.getBoundingClientRect(), L = document.documentElement.clientWidth; m.style.left = Math.max(8, Math.min(L - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px'; m.style.top = Math.max(8, r.bottom + m.offsetHeight + 8 < innerHeight ? r.bottom + 6 : r.top - m.offsetHeight - 6) + 'px'; m.querySelector('button').focus({ focusVisible: false });
+  const r = b.getBoundingClientRect(), L = document.documentElement.clientWidth; m.style.left = Math.max(8, Math.min(L - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px'; m.style.top = Math.max(8, r.bottom + m.offsetHeight + 8 < innerHeight ? r.bottom + 6 : r.top - m.offsetHeight - 6) + 'px'; m.querySelector('button').focus({ focusVisible: false, preventScroll: true }); m.dataset.y = scrollY;
 }
-addEventListener('scroll', () => $('menu-a')?.hidePopover(), { passive: true });
+addEventListener('scroll', () => { const m = $('menu-a'); if (m && Math.abs(scrollY - m.dataset.y) > 4) m.hidePopover(); }, { passive: true });      // le doigt a vraiment fait defiler
 const MINES = { neutre: '😐', content: '😊', fache: '😠', surpris: '😲', dodo: '😴' }, mine = h => (MINES[h.code] ? MINES[h.code] + ' ' : '') + h.nom;
 
 // ---------- animation : seuls les visages visibles sont dessines, dans un temps limite par passage ----------
@@ -404,7 +404,7 @@ async function majCompte() { majParler();
     const ms = recus(m); $('m-vide').hidden = ms.length > 0;
     liste('g-miens', ms, d => enMenu(d.nom, [['+ Sélection', () => { basculer(d, true); location.hash = 'selection'; }], ['Modifier', () => { editer(d, ['public', 'retire'].includes(d.info.statut) ? null : d.id); location.hash = 'editeur'; }],
       ...(d.info.statut === 'public' ? [['Partager le lien', () => partager(d), '', { icone: 'droite' }]] : []),
-      ...(d.info.statut === 'prive' ? [['Proposer à la communauté', agir('soumettre', { id: d.id }, () => 'Soumis. La communauté peut voter.'), '', { icone: 'monter' }]] : []),
+      ...(d.info.statut === 'prive' ? [['Proposer à la communauté', async () => { const r = await accepter(d.nom, 'visage', connu(d)); if (r) agir('soumettre', { id: d.id, ...r }, () => 'Soumis. La communauté peut voter.')(); }, '', { icone: 'monter' }]] : []),
       ...(['public', 'attente'].includes(d.info.statut) && !(d.tags ?? []).includes('Pop culture') ? [['Utilisable par les autres', agir('parler', { id: d.id, oui: !accepte(d) }, () => accepte(d) ? 'C\'est noté. Les autres ne peuvent plus l\'emporter.' : 'Merci ! Les autres peuvent le faire parler ailleurs, en citant ton pseudo.'), '', { coche: accepte(d), note: 'Dans leur site ou leur appli, gratuitement, avec ton pseudo. Pas de vente.' }]] : []),
       ...(['public', 'attente'].includes(d.info.statut) ? [['Retirer de la galerie', agir('retirer', { id: d.id }, () => 'Le visage est de nouveau privé.'), '', { icone: 'descendre' }]] : []),
       ['Supprimer', confirmer('Confirmer la suppression', agir('supprimer', { id: d.id }, () => 'Visage supprimé.'))]], choixMod(d.info)),
@@ -482,7 +482,7 @@ const photo = () => ({ e: JSON.stringify({ ...ed, fond: 0, devant: 0, pal: 0 }),
 const garder = () => { const d = F.fermer(ed); ecrire('brouillon', d); ecrire('element', ecrireDoc(signe(d))); };
 const figerToile = () => toile.figer(ecran === 'visage' ? 0 : humed);      // l'humeur choisie sous l'apercu ; neutre pour dessiner en plein ecran
 function rendre() { toile.charger(ed); figerToile(); perso($('mini'), ed); const a = animer($('mini'), ed); a.humeur = humed; if (calme) a.figer(humed); }
-function editer(d, id) { $('e-parle').checked = false; fermerEcran(true); arretDefile(); humed = 0; obj = null; ident = id ?? null; ecrire('ident', ident); d = F.verifier(d); ed = F.ouvrir(d); lireDoc(d); majTagsE(); passe = []; futur = []; coul = Math.min(1, doc.pal.length - 1); coul2 = Math.min(2, doc.pal.length - 1); slot = 0; elt = 0; $('f-nom').value = ed.nom; $('e-titre').textContent = ed.bouche ? 'Un visage' : 'Des yeux'; $('f-aut').value = lire('pseudo', ''); tout(); garder(); $('f-source').hidden = !ed.source; $('f-source').textContent = ed.source ? 'Remix ' + dapres(ed) : ''; $('f-source').title = ed.source ? 'Son nom restera affiché avec le tien.' : ''; }
+function editer(d, id) { fermerEcran(true); arretDefile(); humed = 0; obj = null; ident = id ?? null; ecrire('ident', ident); d = F.verifier(d); ed = F.ouvrir(d); lireDoc(d); majTagsE(); passe = []; futur = []; coul = Math.min(1, doc.pal.length - 1); coul2 = Math.min(2, doc.pal.length - 1); slot = 0; elt = 0; $('f-nom').value = ed.nom; $('e-titre').textContent = ed.bouche ? 'Un visage' : 'Des yeux'; $('f-aut').value = lire('pseudo', ''); tout(); garder(); $('f-source').hidden = !ed.source; $('f-source').textContent = ed.source ? 'Remix ' + dapres(ed) : ''; $('f-source').title = ed.source ? 'Son nom restera affiché avec le tien.' : ''; }
 function remettre(f) { obj = null; trace = null; ed = JSON.parse(f.e); doc = { pal: [...f.pal], base: f.base, ops: JSON.parse(f.ops) }; grain = f.g; cache = null; rejouer(0); coul = Math.min(coul, doc.pal.length - 1); coul2 = Math.min(coul2, doc.pal.length - 1); elt = Math.min(elt, ed.yeux.length); tout(); garder(); }
 function revenir(de, vers) { if (!de.length) return; vers.push(photo()); remettre(de.pop()); }
 let edEnRetard = false;                               // editeur cache : ses vignettes sont dessinees a son ouverture (page)
@@ -1007,8 +1007,9 @@ $('e-carte').onclick = () => tenter(async () => {     // une nouvelle version re
 $('copier').onclick = () => tenter(async () => { const d = signer(); await navigator.clipboard.writeText(F.entete(d)); dire('Copié. Colle-le dans un fichier visage.h de ton projet Arduino.'); });
 $('publier').onclick = e => tenter(async () => {
   if (!depot && !moi) { ranger(signer()); return versCompte('Ton visage est gardé sur cet appareil. Connecte-toi pour le soumettre.'); }
+  const s = signer(), r = depot ? {} : await accepter(s.nom, 'visage', connu(s)); if (!r) return;
   e.target.disabled = true;
-  try { const d = await enregistrer(); if (depot) dire(await depot.envoyer(d)); else { await api('soumettre', { id: ident, parle: $('e-parle').checked }); majCompte(); dire('Soumis. Il rejoindra la galerie quand la communauté l\'aura validé.'); } montrer(d); } finally { e.target.disabled = false; }
+  try { const d = await enregistrer(); if (depot) dire(await depot.envoyer(d)); else { await api('soumettre', { id: ident, ...r }); majCompte(); dire('Soumis. Il rejoindra la galerie quand la communauté l\'aura validé.'); } montrer(d); } finally { e.target.disabled = false; }
 });
 
 // ---------- editeur d'humeurs ----------
@@ -1189,13 +1190,21 @@ function listeH(id, l, boutons, texte) {
   oublier($(id)); const d = base[0];
   $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte hum' }, c, el('span', {}, x.f.nom, el('small', {}, ...[texte(x)].flat())), actions(boutons(x))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
 }
+// Avant de proposer une creation : les regles a accepter, la meme fenetre pour un visage et une humeur. Rend null si on annule.
+const REGLES = 1;      // la version du texte (section « regles » d'index.html), la meme que dans serveur/index.js
+$('p-texte').append(...[...$('regles').children].map(x => x.cloneNode(true)));
+const accepter = (nom, genre, connu) => new Promise(ok => {
+  const f = $('publication'); f.returnValue = ''; f.querySelector('form').reset(); f.querySelector('details').open = false; $('p-nom').textContent = 'Proposer «\u00a0' + nom + '\u00a0»'; $('z-parle').hidden = genre !== 'visage' || !!connu; $('p-hum').hidden = genre !== 'humeur';
+  f.onclose = () => ok(f.returnValue === 'oui' ? { regles: REGLES, ...(genre === 'visage' ? { parle: $('e-parle').checked } : { accord: true }) } : null); f.showModal();
+});
+const connu = d => (d.tags ?? []).includes('Pop culture');
 const confirmer = (t, f) => e => { if (e.currentTarget.dataset.sur) return f(); demander(e.currentTarget, t); };
 function majListesH() {
   const agir = (a, c, t) => () => tenter(async () => { const r = await api(a, c); dire(t(r)); await chargerMesH(); await majHumeurs(); });
   const carteB = x => enCarte(x.f) < 0 ? ['+ Sélection', () => poserH(x.f)] : ['✓ Sélection', () => retirerH(x.f), 'fort'], haut = () => scrollTo({ top: 0, behavior: calme ? 'auto' : 'smooth' });
   const l = [...hmiennes, ...hlocal.map(f => ({ f }))]; $('h-vide').hidden = l.length > 0; $('z-hmes').hidden = !l.length && !moi;
   listeH('h-miennes', l, x => x.statut === 'officielle' ? [] : enMenu(x.f.nom, [carteB(x), ['Modifier', () => { editerH(x.f, x.id, x.f.code); location.hash = 'humeurs'; haut(); }],
-    ...(!x.id || ['retire', 'refuse'].includes(x.statut) ? [] : x.statut === 'prive' ? [['Proposer à la communauté', confirmer('J\'accepte qu\'elle devienne officielle et open source, avec mon pseudo', agir('h-soumettre', { id: x.id, accord: true }, () => 'Soumise. La communauté peut voter.')), '', { icone: 'monter' }]] : [['Retirer de la galerie', agir('h-retirer', { id: x.id }, () => 'L\'humeur est de nouveau privée.'), '', { icone: 'descendre' }]]),
+    ...(!x.id || ['retire', 'refuse'].includes(x.statut) ? [] : x.statut === 'prive' ? [['Proposer à la communauté', async () => { const r = await accepter(x.f.nom, 'humeur'); if (r) agir('h-soumettre', { id: x.id, ...r }, () => 'Soumise. La communauté peut voter.')(); }, '', { icone: 'monter' }]] : [['Retirer de la galerie', agir('h-retirer', { id: x.id }, () => 'L\'humeur est de nouveau privée.'), '', { icone: 'descendre' }]]),
     ['Supprimer', confirmer('Confirmer la suppression', () => { const fin = () => { if (hcode === x.f.code) { hid = hcode = null; garderH(); majBoutonsH(); } }; if (x.id) agir('h-supprimer', { id: x.id }, () => { fin(); return 'Humeur supprimée.'; })(); else { hlocal = hlocal.filter(h => h.code !== x.f.code); ecrire('hmes', hlocal); fin(); majListesH(); } })]], choixMod(x)),
     x => etat({ ...x, publie: null }, STATUTSH, 'Modifie-la nettement pour la soumettre à nouveau.'));
   const R = { public: 'Vote compté : l\'humeur est publiée.', refuse: 'Vote compté : l\'humeur est refusée.', attente: 'Vote compté.' };
