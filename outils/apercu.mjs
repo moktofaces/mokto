@@ -11,3 +11,5 @@ writeFileSync('public/lecteur/mokto-lecteur.js', '/* Mokto ' + readFileSync('VER
 // La version affichee par le site, et celle du programme de la carte, lue dans le firmware lui-meme.
 const programme = readFileSync('public/firmware/esp32c3.bin').toString('latin1').match(/(\d+\.\d+\.\d+)\+\d{4}\.\d\d\.\d\d-\d{4}/)?.[1] ?? '';
 writeFileSync('public/version.json', JSON.stringify({ site: readFileSync('VERSION', 'utf8').trim(), programme }) + '\n');
+// Les pages pour les moteurs de recherche et les IA
+await import('./pages.mjs');
