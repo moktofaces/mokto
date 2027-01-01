@@ -6,7 +6,7 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promi
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  if (/^\/(v|visages|guide|en)\//.test(u.pathname) || /^\/yeux\/([^.]*$|.*\/)/.test(u.pathname)) return;      // liens partages et pages publiques : toujours par le reseau, jamais a la place de l'accueil
+  if (/^\/(v|visages|guide|integrer|en)\//.test(u.pathname) || /^\/yeux\/([^.]*$|.*\/)/.test(u.pathname)) return;      // liens partages et pages publiques : toujours par le reseau, jamais a la place de l'accueil
   if (u.pathname.includes('/api/') && !/\/api\/(galerie|humeurs)$/.test(u.pathname)) return;    // rien de personnel dans la copie locale
   const cle = e.request.mode === 'navigate' ? (u.pathname.includes('/coques') ? 'coques/' : u.pathname.includes('/lecteur') ? 'lecteur/' : './') : e.request;
   e.respondWith(fetch(e.request).then(r => { if (r.ok) { const k = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(cle, k))); } return r; }).catch(async () => await caches.match(cle) || Response.error()));

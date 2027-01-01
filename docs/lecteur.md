@@ -2,7 +2,7 @@
 
 `<mokto-visage>` pose un visage Mokto dans une page web, ou dans une appli qui affiche du web (Electron, Tauri, une borne, un écran de bureau). Sa bouche et ses yeux suivent le son. Un seul fichier, sans dépendance, qui marche sans internet.
 
-Le plus simple : sur la page « Mokto parle » du site, choisis un visage puis « Télécharger le dossier ». Ouvre `index.html`, ça marche déjà.
+Le plus simple : sur la page « Mokto parle » du site, choisis un visage puis « Télécharger le dossier ». Ouvre `index.html`, ça marche déjà. Pour débuter, suis [le tuto pas à pas](https://moktofaces.com/integrer/) : ici, c'est la liste complète.
 
 ```html
 <script src="mokto-lecteur.js"></script>

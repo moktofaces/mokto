@@ -181,7 +181,7 @@
     #image(t) {
       const a = this.#a, m = this.#m, dt = Math.min(.1, (t - this.#t) / 1000) || .016; this.#t = t;
       const r = this.#entendre(t, dt), ecoute = !!this.#oreille && this.#role === 'ecoute' && !this.#texte && !this.#main; this.#voix = r ?? { niveau: 0, ouvert: 0, large: .5, dents: 0, hauteur: 0, attaque: 0, voix: false };
-      if (r?.voix) { this.#dernier = t; if (!ecoute && this.#etat === 'repos') this.etat = 'parle'; }
+      if (r?.voix) { this.#dernier = t; if (!ecoute && ['repos', 'reflechit'].includes(this.#etat)) this.etat = 'parle'; }
       const silence = t - this.#dernier, parle = !ecoute && silence < 700, v = this.#voix; if (this.#etat === 'parle' && silence > 700 && !this.#texte) this.etat = 'repos';
       // la bouche s'ouvre vite et se ferme un peu moins vite, comme une vraie
       const vers = (k, c, h, b) => { m[k] = (m[k] + (c - m[k]) * (1 - Math.exp(-dt * (c > m[k] ? h : b)))) || 0; }; vers('o', ecoute ? 0 : v.ouvert, 38, 24); vers('l', v.voix ? v.large : .5, 20, 20); vers('d', v.dents, 30, 20); vers('haut', v.hauteur, 9, 9);

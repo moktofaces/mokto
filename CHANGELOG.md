@@ -4,6 +4,7 @@
 
 - **« Mokto parle » sur iPhone** : le micro repart de zéro à chaque fois. Avant, il pouvait ne plus rien entendre quand on le rallumait. Si tu as déjà le lecteur dans ton projet, télécharge-le à nouveau.
 - **Un seul bouton pour la voix**, « Parler au micro ». Le texte a sa propre partie, et marche sans micro.
+- **Un tuto pour mettre un Mokto dans ton site**, ton appli ou ton assistant, avec du code à copier.
 - Un micro qui ne marche pas ? La page `/lecteur/?test` affiche ce qu'il reçoit : envoie-nous une capture.
 - Le programme de la carte ne change pas, à part son numéro.
 
