@@ -10,7 +10,7 @@
 - **Un bouton « Remixer »** sur les visages dont l'auteur est d'accord. Le remix cite toujours l'original. Quand tu publies, tu choisis ce que les autres peuvent faire de ton visage. Le détail est dans les mentions légales.
 - **« J'aime » et « Validé par la commu »** : la modération vérifie chaque visage, puis la communauté dit lesquels elle préfère. Un visage publié se corrige sans quitter la galerie.
 - **Le défi du mois** : un thème, des dates, et tu inscris ton visage en le publiant. Le plus aimé passe en page d'accueil.
-- L'administrateur reçoit un e-mail, avec le lien, quand quelque chose attend la modération.
+- L'administrateur et les modérateurs reçoivent un e-mail, avec le lien, quand quelque chose attend la modération.
 - **Atelier 3D : un kit d'essai pour ton écran.** Cinq petites pièces à imprimer avant la coque, avec trois blocs plus ou moins serrés, pour trouver celui qui tient le mieux. Il est calculé pour l'écran choisi, même avec tes propres mesures.
 - Atelier 3D : l'écran carré à 8 broches est dans la liste, **à vérifier avec le kit**. Pour les autres écrans, tu peux dire où se trouve le rond sur le circuit.
 - Atelier 3D : le bloc qui tient l'écran s'imprime dans le bon sens, sans support.

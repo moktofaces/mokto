@@ -209,7 +209,7 @@ async function api(rq, env, a, ctx) {
   if (!moi) refus("connecte-toi d'abord", 401);
   const uid = moi.id, admin = !!env.ADMIN && env.ADMIN.toLowerCase() === moi.email, role = admin ? 'admin' : moi.role === 'moderateur' ? 'moderateur' : 'membre', modo = role !== 'membre', id = Number.isInteger(d.id) ? d.id : 0;
   if (!poste) {
-    if (a === 'moi') return rendre({ connecte: true, pseudoRefuse: await val('SELECT pseudo FROM pseudos_refuses WHERE compte=? AND nouveau=? LIMIT 1', uid, moi.pseudo) ?? null, pseudo: moi.pseudo, email: moi.email, admin, role, seuil: await seuil(), profil: await un('SELECT adresse, public FROM profils WHERE compte=?', uid), ...(admin ? { finBeta: await B.finBeta() ?? null, defis: await D.actif(), alertes: await alertes(env).actif() } : {}), prefs: JSON.parse(moi.prefs ?? 'null') });
+    if (a === 'moi') return rendre({ connecte: true, pseudoRefuse: await val('SELECT pseudo FROM pseudos_refuses WHERE compte=? AND nouveau=? LIMIT 1', uid, moi.pseudo) ?? null, pseudo: moi.pseudo, email: moi.email, admin, role, seuil: await seuil(), profil: await un('SELECT adresse, public FROM profils WHERE compte=?', uid), ...(admin ? { finBeta: await B.finBeta() ?? null, defis: await D.actif() } : {}), ...(modo ? { alertes: await alertes(env).actif(uid) } : {}), prefs: JSON.parse(moi.prefs ?? 'null') });
     if (a === 'mes') return liste(await tout(`SELECT ${CHAMPS}, CASE WHEN statut IN ('refuse','retire') THEN (SELECT motif FROM moderations WHERE visage=v.id AND faire=v.statut ORDER BY id DESC LIMIT 1) END retrait, CASE WHEN statut='public' THEN ${publie('visage', 'v')} END publie${DE}WHERE v.compte=? ORDER BY maj DESC`, uid));
     if (a === 'mes-versions') return liste(await tout(`SELECT ${CHAMPS_VERSION}, w.motif retrait${DE}JOIN versions w ON w.visage=v.id WHERE v.compte=? AND v.statut='public' ORDER BY w.maj DESC`, uid));
     if (a === 'mes-aimes') return rendre((await tout('SELECT visage FROM aimes WHERE compte=?', uid)).map(x => x.visage));
@@ -443,7 +443,6 @@ async function api(rq, env, a, ctx) {
         const avant = await B.finBeta(); await env.DB.batch([...B.pionniers(avant), ...B.pionniers(d.valeur), d.valeur === null ? q("DELETE FROM reglages WHERE cle='fin_beta'") : q("REPLACE INTO reglages VALUES('fin_beta',?,?)", d.valeur, t)]); return rendre({ finBeta: d.valeur });
       }
       if (d.cle === 'defis') { if (typeof d.valeur !== 'boolean') refus('format inconnu'); await q("REPLACE INTO reglages VALUES('defis',?,?)", +d.valeur, t).run(); return rendre({ defis: d.valeur }); }
-      if (d.cle === 'alertes') { if (typeof d.valeur !== 'boolean') refus('format inconnu'); await q("REPLACE INTO reglages VALUES('alertes',?,?)", +d.valeur, t).run(); return rendre({ alertes: d.valeur }); }
       if (d.cle !== 'seuil' || !Number.isInteger(d.valeur) || d.valeur < 1 || d.valeur > 100000) refus('un nombre entier, à partir de 1');
       await q("REPLACE INTO reglages VALUES('seuil',?,?)", d.valeur, t).run(); const r = await env.DB.batch(await valider()); return rendre({ seuil: d.valeur, valides: r[1].meta.changes });
     }
@@ -543,6 +542,11 @@ async function api(rq, env, a, ctx) {
         ...renommer(neuf, c.id),      // les remix citent son nom
         q("DELETE FROM signalements WHERE motif='pseudo' AND visage IN (SELECT id FROM visages WHERE compte=?)", c.id), q("DELETE FROM h_signalements WHERE motif='pseudo' AND humeur IN (SELECT id FROM humeurs WHERE compte=?)", c.id), q("DELETE FROM c_signalements WHERE motif='pseudo' AND coque IN (SELECT id FROM coques WHERE compte=?)", c.id)]);
       return rendre({ pseudo: neuf });
+    }
+    case 'alertes': {                        // chacun garde ou coupe ses e-mails de moderation
+      if (!modo) refus('réservé aux modérateurs', 403);
+      if (typeof d.oui !== 'boolean') refus('format inconnu');
+      await q(d.oui ? 'DELETE FROM alertes_non WHERE compte=?' : 'INSERT OR IGNORE INTO alertes_non VALUES(?)', uid).run(); return rendre({ alertes: d.oui });
     }
     case 'role': {                           // l'admin nomme un moderateur, ou lui retire ce role. L'admin, lui, vient toujours du secret ADMIN.
       if (!admin) refus("réservé à l'administrateur", 403);

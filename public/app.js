@@ -475,7 +475,7 @@ const versModeration = () => { if (location.hash === '#compte/moderation' && moi
 async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() => {});
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) { mesIds = null; return; }
-  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) { $('al-actif').checked = moi.alertes; $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); majDefis().catch(() => {}); }
+  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; $('al-actif').checked = !!moi.alertes; if (moi.admin) { $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); majDefis().catch(() => {}); }
   tenter(majMesCoques);
   await tenter(async () => {
     const [m, mv, ma, sg, sv, hm, ph] = await Promise.all([api('mes'), api('mes-versions'), api('mes-aimes'), modo() ? api('signales') : [], modo() ? api('versions') : [], modo() ? api('h-merge') : [], modo() ? api('photos') : []]); listeMerge(hm); majPhotos(ph); mesAimes = new Set(ma); mesIds = new Set(m.map(x => x.id)); majAime(); if (courant && !vueH) { majModif(); majParler(); }
@@ -610,7 +610,7 @@ async function ouvrirProfil(a) {
 }
 // admin : la fin de la beta, et les badges obtenus en trichant
 const jourLocal = t => { const d = new Date(t * 1000); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); };
-$('al-actif').onchange = e => tenter(async () => { try { moi.alertes = (await api('reglage', { cle: 'alertes', valeur: e.target.checked })).alertes; dire(moi.alertes ? 'Notifications activées.' : 'Notifications coupées.'); } finally { e.target.checked = moi.alertes; } });
+$('al-actif').onchange = e => tenter(async () => { try { moi.alertes = (await api('alertes', { oui: e.target.checked })).alertes; dire(moi.alertes ? 'Notifications activées.' : 'Notifications coupées.'); } finally { e.target.checked = moi.alertes; } });
 $('f-beta').onsubmit = e => { e.preventDefault(); tenter(async () => { const [a, m, j] = $('be-d').value.split('-').map(Number), valeur = a ? Math.floor(new Date(a, m - 1, j + 1) / 1000) : null; moi.finBeta = (await api('reglage', { cle: 'fin_beta', valeur })).finBeta; dire(valeur ? 'Date enregistrée.' : 'Sans date, la bêta continue.'); }); };
 const chercherB = () => tenter(async () => {
   const l = await api('badges-de?pseudo=' + encodeURIComponent($('en-p').value.trim()));
