@@ -19,13 +19,19 @@ async function brancher(quoi, source, role) {
   erreur(''); if (actif === quoi && quoi !== 'fichier') return arreter(); arreter(); actif = quoi; boutons();
   try { await v.ecouter(source, { role }); } catch (e) { if (actif !== quoi) return; arreter(); erreur(e.name === 'NotAllowedError' ? 'Le micro est refusé. Autorise-le dans les réglages du site, puis réessaie.' : e.name === 'NotFoundError' ? 'Aucun micro trouvé sur cet appareil.' : 'Le son n\'a pas pu démarrer : ' + e.message); }
 }
+// rien n'arrive du micro : le dire, avec le nom du micro, plutot que de laisser croire que ca marche
+let entendu = 0, fort = -100, avis = false; setInterval(() => {
+  const t = performance.now(), m = v.micro; if (m === null) { entendu = 0; if (avis) { avis = false; erreur(''); } return; }
+  const s = v.son; if (!entendu) { entendu = t; fort = -100; } fort = Math.max(fort, s.db ?? -100); if (s.voix) { entendu = t; fort = -100; if (avis) { avis = false; erreur(''); } return; }
+  if (!avis && t - entendu > 6000) { avis = true; erreur((fort < -90 ? 'Ce micro n\'envoie aucun son' : 'Je n\'entends presque rien') + (m ? ' : « ' + m + ' »' : '') + (fort < -90 ? '. Vérifie' : '. Parle plus fort ou plus près. Sinon, vérifie') + ' qu\'il n\'est pas coupé, ou choisis-en un autre dans les réglages du navigateur.'); }
+}, 150);
 $('micro').onclick = () => brancher('micro', 'micro', 'parle'); $('oreille').onclick = () => brancher('oreille', 'micro', 'ecoute'); $('stop').onclick = arreter;
 $('fichier').onclick = () => $('son').click();
 $('son').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const a = $('lect'); await brancher('fichier', a, 'parle'); URL.revokeObjectURL(a.src); a.src = URL.createObjectURL(f); a.hidden = false; a.play().catch(() => erreur('Ce fichier ne se lit pas ici. Essaie un MP3 ou un WAV.')); };
 $('dire').onclick = async () => { erreur(''); arreter(); $('dire').disabled = true; await v.dire($('txt').value); $('dire').disabled = false; };
 document.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { vue = b.dataset.vue; montrer(); });
 groupe('etats', ETATS, 'repos', k => { v.etat = k; }); groupe('humeurs', HUMEURS, 'neutre', k => { v.humeur = k; marquer(); });
-const PHRASES = { repos: 'Il attend.', ecoute: 'Il t\'écoute.', reflechit: 'Il réfléchit…', parle: 'Il parle.', fini: 'C\'est fait !', erreur: 'Il y a un souci.', dort: 'Il dort.' };
+const PHRASES = { repos: 'Il attend.', ecoute: 'Il t\'écoute : seuls ses yeux bougent.', reflechit: 'Il réfléchit…', parle: 'Il parle.', fini: 'C\'est fait !', erreur: 'Il y a un souci.', dort: 'Il dort.' };
 v.addEventListener('etat', () => { marquer(); if (v.etat !== 'parle' || $('dit').textContent !== PHRASES.parle) $('dit').textContent = PHRASES[v.etat]; });
 const barre = $('niveau').firstChild; (function niveau() { barre.style.transform = 'scaleX(' + v.son.niveau.toFixed(2) + ')'; requestAnimationFrame(niveau); })();
 

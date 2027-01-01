@@ -18,15 +18,26 @@
 
   // ---- l'oreille : du son vers { niveau, ouvert, large, dents, hauteur, attaque, voix }. Tout se calcule ici, rien n'est enregistre ni envoye.
   // niveau 0..1, regle tout seul entre le bruit de fond et la voix la plus forte. ouvert 0..1, large 0..1 (0 : « ou », 1 : « i »), dents 0..1 (« s », « ch »).
+  // les frequences se calculent ici, a partir du son brut (Fourier, fenetre de Blackman, comme AnalyserNode) : celles du navigateur ne sont pas fiables partout
+  const TF = 2048, REV = new Uint16Array(TF), COS = new Float64Array(TF / 2), SIN = new Float64Array(TF / 2), FEN = new Float64Array(TF), RE = new Float64Array(TF), IM = new Float64Array(TF);
+  for (let i = 0; i < TF; i++) { REV[i] = REV[i >> 1] >> 1 | (i & 1 ? TF >> 1 : 0); const a = 2 * Math.PI * i / TF; FEN[i] = (.42 - .5 * Math.cos(a) + .08 * Math.cos(2 * a)) / TF; if (i < TF / 2) { COS[i] = Math.cos(a); SIN[i] = -Math.sin(a); } }
+  function frequences(t, f) {
+    for (let i = 0; i < TF; i++) { RE[REV[i]] = t[i] * FEN[i]; IM[i] = 0; }
+    for (let l = 2; l <= TF; l *= 2) for (let h = l / 2, pas = TF / l, i = 0; i < TF; i += l) for (let k = 0; k < h; k++) {
+      const c = COS[k * pas], s = SIN[k * pas], p = i + k, q = p + h, x = RE[q] * c - IM[q] * s, y = RE[q] * s + IM[q] * c; RE[q] = RE[p] - x; IM[q] = IM[p] - y; RE[p] += x; IM[p] += y;
+    }
+    for (let i = 0; i < TF / 2; i++) f[i] = 10 * Math.log10(RE[i] * RE[i] + IM[i] * IM[i] + 1e-20);
+  }
+
   class Oreille {
-    constructor(ctx) { this.an = ctx.createAnalyser(); this.an.fftSize = 2048; this.an.smoothingTimeConstant = 0; this.pas = ctx.sampleRate / 2048; this.t = new Float32Array(2048); this.f = new Float32Array(1024); this.raz(); }
-    raz() { this.bas = -62; this.haut = -26; this.m = -100; this.f0 = 0; this.avant = 0; this.r = { niveau: 0, ouvert: 0, large: .5, dents: 0, hauteur: 0, attaque: 0, voix: false }; }
+    constructor(ctx) { this.an = ctx.createAnalyser(); this.an.fftSize = 2048; this.pas = ctx.sampleRate / 2048; this.t = new Float32Array(2048); this.f = new Float32Array(1024); this.raz(); }
+    raz() { this.bas = -62; this.haut = -26; this.m = -100; this.f0 = 0; this.avant = 0; this.r = { niveau: 0, ouvert: 0, large: .5, dents: 0, hauteur: 0, attaque: 0, voix: false, db: -100 }; }
     force(a, b) { let s = 0; for (let i = Math.max(1, Math.round(a / this.pas)), z = Math.min(1023, Math.round(b / this.pas)); i <= z; i++) s += 10 ** (this.f[i] / 10); return s; }
     lire(dt) {
-      this.an.getFloatTimeDomainData(this.t); this.an.getFloatFrequencyData(this.f); return this.mesurer(dt);
+      this.an.getFloatTimeDomainData(this.t); frequences(this.t, this.f); return this.mesurer(dt);
     }
     mesurer(dt) {
-      const t = this.t, r = this.r; let s = 0; for (let i = 1024; i < 2048; i++) s += t[i] * t[i]; const db = 10 * Math.log10(s / 1024 + 1e-10);
+      const t = this.t, r = this.r; let s = 0; for (let i = 1024; i < 2048; i++) s += t[i] * t[i]; const db = 10 * Math.log10(s / 1024 + 1e-10); r.db = db;
       // le bruit de fond descend vite et remonte lentement ; la voix la plus forte, l'inverse
       this.bas += (db - this.bas) * borne(dt * (db < this.bas ? 6 : db < this.bas + 9 ? .5 : .02)); this.bas = borne(this.bas, -85, -35);
       this.haut += (db - this.haut) * borne(dt * (db > this.haut ? 8 : db > this.bas + 14 ? .25 : .01)); this.haut = borne(this.haut, Math.max(this.bas + 18, -50), 0);
@@ -115,15 +126,20 @@
     /** branche un son : 'micro', un MediaStream, un <audio>, un <video> ou un AudioNode. role 'parle' : sa bouche suit ; 'ecoute' : il ecoute quelqu'un. A lancer depuis un clic. */
     async ecouter(source = 'micro', { role = 'parle', contexte } = {}) {
       this.couper(); const n = this.#src = { n: Symbol() }; let flux = source, aMoi = false;
-      if (source === 'micro') { if (!navigator.mediaDevices?.getUserMedia) throw Error('Le micro demande une page en https.'); flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }); aMoi = true; }
+      if (source === 'micro') { if (!navigator.mediaDevices?.getUserMedia) throw Error('Le micro demande une page en https.');
+        // l'anti-echo efface ce que jouent les enceintes de l'appareil : utile pour ecouter quelqu'un pendant que l'assistant parle, pas pour imiter ce qu'on entend
+        flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: role === 'ecoute', noiseSuppression: true, autoGainControl: false } }); aMoi = true; }
       if (this.#src !== n) { if (aMoi) flux.getTracks().forEach(t => t.stop()); return; }
-      const media = typeof HTMLMediaElement !== 'undefined' && flux instanceof HTMLMediaElement, noeud = !media && !(flux instanceof MediaStream), ctx = noeud ? flux.context : contexte ?? (MoktoVisage.contexte ??= new AudioContext()); if (ctx.state === 'suspended') await ctx.resume();
+      const media = typeof HTMLMediaElement !== 'undefined' && flux instanceof HTMLMediaElement, noeud = !media && !(flux instanceof MediaStream), ctx = noeud ? flux.context : contexte ?? (MoktoVisage.contexte ??= new AudioContext()); if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(f => setTimeout(f, 2000))]);      // sans clic, certains navigateurs ne repondent jamais
       if (this.#src !== n) { if (aMoi) flux.getTracks().forEach(t => t.stop()); return; }
-      const s = noeud ? flux : media ? (flux.moktoSource ??= ctx.createMediaElementSource(flux)) : ctx.createMediaStreamSource(flux); this.#oreille = new Oreille(ctx); s.connect(this.#oreille.an); if (media && !flux.moktoSorti) { s.connect(ctx.destination); flux.moktoSorti = true; }
-      Object.assign(n, { s, flux: aMoi ? flux : null }); this.#role = role; this.etat = role === 'ecoute' ? 'ecoute' : 'repos'; this.#lancer();
+      if (aMoi && ctx.state !== 'running') { flux.getTracks().forEach(t => t.stop()); this.#src = null; throw Error('le navigateur bloque le son, touche encore le bouton.'); }
+      const s = noeud ? flux : media ? (flux.moktoSource ??= ctx.createMediaElementSource(flux)) : ctx.createMediaStreamSource(flux); this.#oreille = new Oreille(ctx); s.connect(this.#oreille.an);
+      const muet = ctx.createGain(); muet.gain.value = 0; this.#oreille.an.connect(muet).connect(ctx.destination);      // une analyse reliee a rien peut rester arretee selon le navigateur ; volume zero : on n'entend rien
+      if (media && !flux.moktoSorti) { s.connect(ctx.destination); flux.moktoSorti = true; }
+      Object.assign(n, { s, muet, flux: aMoi ? flux : null }); this.#role = role; this.etat = role === 'ecoute' ? 'ecoute' : 'repos'; this.#lancer();
     }
     /** debranche le son, et rend le micro */
-    couper() { const s = this.#src; this.#src = null; if (s?.s) try { s.s.disconnect(this.#oreille.an); } catch { /* deja debranche */ } s?.flux?.getTracks().forEach(t => t.stop()); this.#oreille = null; if (s && ['ecoute', 'parle'].includes(this.#etat)) this.etat = 'repos'; }
+    couper() { const s = this.#src; this.#src = null; if (s?.s) try { s.s.disconnect(this.#oreille.an); s.muet.disconnect(); } catch { /* deja debranche */ } s?.flux?.getTracks().forEach(t => t.stop()); this.#oreille = null; if (s && ['ecoute', 'parle'].includes(this.#etat)) this.etat = 'repos'; }
     /** dit un texte avec la voix du navigateur ; voix: false ne fait que bouger la bouche. Rend une promesse, tenue a la fin. */
     dire(texte, { voix = true, langue = 'fr-FR', vitesse = 1, ton = 1 } = {}) {
       this.#texte?.fin(); const mots = [...(texte = String(texte)).matchAll(/\S+\s*/g)].map(m => ({ i: m.index, l: formes(m[0]) })), l = mots.flatMap(m => m.l); if (!l.length) return Promise.resolve();
@@ -141,6 +157,8 @@
     taire() { this.#texte?.fin(); this.couper(); this.#main = null; }
     /** ce que l'oreille entend en ce moment, pour afficher un niveau */
     get son() { return { ...this.#voix }; }
+    /** le nom du micro utilise, ou null */
+    get micro() { return this.#src?.flux?.getAudioTracks()[0]?.label ?? null; }
 
     #lancer() { if (!this.#raf && this.isConnected && this.#data && this.#vu) this.#raf = requestAnimationFrame(t => { this.#t = t; this.#image(t); }); }
     #entendre(t, dt) {                               // la voix du moment, d'ou qu'elle vienne : le son, un volume donne par l'appli, ou un texte
@@ -157,7 +175,7 @@
       if (r?.voix) { this.#dernier = t; if (!ecoute && this.#etat === 'repos') this.etat = 'parle'; }
       const silence = t - this.#dernier, parle = !ecoute && silence < 700, v = this.#voix; if (this.#etat === 'parle' && silence > 700 && !this.#texte) this.etat = 'repos';
       // la bouche s'ouvre vite et se ferme un peu moins vite, comme une vraie
-      const vers = (k, c, h, b) => { m[k] += (c - m[k]) * (1 - Math.exp(-dt * (c > m[k] ? h : b))); }; vers('o', ecoute ? 0 : v.ouvert, 38, 24); vers('l', v.voix ? v.large : .5, 20, 20); vers('d', v.dents, 30, 20); vers('haut', v.hauteur, 9, 9);
+      const vers = (k, c, h, b) => { m[k] = (m[k] + (c - m[k]) * (1 - Math.exp(-dt * (c > m[k] ? h : b)))) || 0; }; vers('o', ecoute ? 0 : v.ouvert, 38, 24); vers('l', v.voix ? v.large : .5, 20, 20); vers('d', v.dents, 30, 20); vers('haut', v.hauteur, 9, 9);
       const e = ETATS[this.#etat], fond = e === 'dodo' ? F.trouver('dodo') : e ?? this.#humeur, bouge = parle || ecoute || this.#but || m.o > .02;
       if (!bouge) a.humeur = fond; else {
         const f = this.#vif, b = fond.etapes?.length ? { ...fond, ...fond.etapes[0] } : fond; Object.assign(f, b, { etapes: [], souffle: 0 });
