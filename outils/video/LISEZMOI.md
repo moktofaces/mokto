@@ -39,3 +39,5 @@ Si une durée change dans une scène, change-la aussi dans `verticale.cjs` ou `p
 ## La bande-son
 
 `python3 bande-son.py theme|sans-voix|court|boucle|jingle fichier.wav` (Python et NumPy). Tout est calculé, aucun son enregistré. La boucle se répète sans raccord.
+
+Le jingle sur le logo, à la fin d'une vidéo : `python3 signer.py video.mp4 jingle.wav sortie.mp4 debut [dossier d'images]`. Début, en secondes : turbo 13.5, arcade 22.55, yeux 23.98, verticale 35.75, tutos 3,65 s avant la fin. Les courtes sont prolongées d'environ une seconde : `node versions.cjs film yeux vertical 26.5-27.6`, puis le dossier d'images.
