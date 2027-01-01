@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
-// deux parties sans lien entre elles, chacune avec sa base et son serveur : elles tournent ensemble. Une seule : npm run essais -- badges
-const PARTIES = ['galerie', 'badges'], PARTIE = process.argv[2];
+// des parties sans lien entre elles, chacune avec sa base et son serveur : elles tournent ensemble. Une seule : npm run essais -- badges
+const PARTIES = ['galerie', 'badges', 'defi'], PARTIE = process.argv[2];
 if (!PARTIE) {
   const codes = await Promise.all(PARTIES.map(p => new Promise(ok => spawn(process.execPath, [fileURLToPath(import.meta.url), p], { stdio: 'inherit' }).on('exit', ok).on('error', () => ok(1)))));
   process.exit(codes.every(c => c === 0) ? 0 : 1);
@@ -121,6 +121,47 @@ try {
   voir(de_('vote').c === 0 && de_('vote').n === 12, 'historique : un vote ne doit pas dire qui a voté, et compte une fois, ' + JSON.stringify(de_('vote'))); voir(sql('SELECT COUNT(*) n FROM evenements WHERE compte=3')[0].n === 0, 'historique : un compte effacé y reste');
   voir((await api(null, 'humeurs')).code === 200 && (await api('bob', 'c-attente')).code === 200 && (await api('bob', 'h-attente')).code === 200, 'les humeurs ou les coques ne répondent plus');
   // ---- badges, flashs et profil ----
+  } else if (PARTIE === 'defi') {
+  const J = 86400, n = Math.floor(Date.now() / 1000), df = async (titre, debut, fin, plus) => api('admin', 'defi', { titre, theme: 'Un thème', debut, fin, ...plus }), defis = async () => (await oui('defis', api('admin', 'defis'))), pub = async () => (await oui('défi', api(null, 'defi')));
+  voir(JSON.stringify(await pub()) === '{"courant":null,"gagnant":null}', 'un défi existe déjà');
+  for (const q of ['bob', 'modo']) { await non('créer un défi', api(q, 'defi', { titre: 'Pirate', theme: '', debut: n, fin: n + J }), 403); await non('voir les défis', api(q, 'defis'), 404); }
+  for (const [m, x] of [['à l\'envers', [n + J, n]], ['trop long', [n, n + 93 * J]], ['déjà fini', [n - 3 * J, n - J]], ['sans date', [n, 'x']]]) await non('un défi ' + m, df('Raté', ...x), 400); await non('sans titre', df(' ', n, n + J), 400);
+  const doubles = await Promise.all([1, 2, 3].map(() => df('Hiver', n - 10 * J, n + 10 * J))); voir(doubles.filter(r => r.code === 200).length === 1, 'trois défis au même moment, ' + doubles.map(r => r.code)); await non('chevauchement', df('Bis', n + 9 * J, n + 20 * J), 409); await oui('le suivant, collé au premier', df('Printemps', n + 10 * J, n + 20 * J));
+  const H = (await defis()).find(d => d.titre === 'Hiver').id, P = (await defis()).find(d => d.titre === 'Printemps').id, c = (await pub()).courant; voir(c.id === H && c.visages === 0, 'défi en cours');
+
+  // s'inscrire : a la soumission seulement
+  const E = { defi: H }, [f1, f2, f3, sans, cache, moche] = await Promise.all([['ana', E], ['bob', E], ['v0', E], ['v1', {}], ['v2', E], ['v3', E]].map(([q, e], i) => neuf(q, sien('D' + i), e))); voir((await pub()).courant.visages === 0, 'un visage soumis se voit dans le défi avant la modération');
+  for (const i of [f1, f2, f3, sans, cache]) await accepter(i); await oui('refuser', api('modo', 'moderer', { id: moche, faire: 'refuse', motif: 'casse' }));
+  const vus = (await oui('visages du défi', api(null, 'defi-visages'))).map(v => v.id); voir((await pub()).courant.visages === 4 && vus.length === 4 && !vus.includes(sans) && !vus.includes(moche), 'visages du défi : ' + vus);
+  let p = (await oui('provenance', api('v3', 'provenance', { id: moche, visage: sien('D5') }))).defi; voir(p?.inscrit === true && p.titre === 'Hiver', 'un visage refusé doit garder son inscription'); await oui('soumettre sans le défi', api('v3', 'soumettre', { id: moche, regles: 3, remix: 'oui' })); p = (await api('v3', 'provenance', { id: moche, visage: sien('D5') })).j.defi; voir(p.inscrit === false, 'on ne peut pas se désinscrire');
+  await oui('modifier', api('v1', 'garder', { id: sans, visage: sien('D3 bis') })); voir((await api('v1', 'provenance', { id: sans, visage: sien('D3 bis') })).j.defi === null, 'une nouvelle version se voit proposer le défi'); await non('une nouvelle version entre dans le défi', api('v1', 'soumettre', { id: sans, regles: 3, remix: 'oui', ...E }), 400, /fini/);
+  const autre = (await oui('garder', api('v4', 'garder', { visage: sien('Trop tôt') }))).id; await non('un défi pas commencé', api('v4', 'soumettre', { id: autre, regles: 3, remix: 'oui', defi: P }), 400);
+  const wl = base.find(b => b.tags?.includes('Pop culture')), pop = (await oui('garder', api('v4', 'garder', { visage: { ...B('Boulon'), nom: 'Star', tags: wl.tags } }))).id; await non('un personnage connu', api('v4', 'soumettre', { id: pop, regles: 3, remix: 'non', ...E }), 400, /connu/);
+
+  // l'interrupteur : l'admin seul. Coupe, rien ne se voit ni ne s'inscrit, et tout revient
+  for (const q of ['modo', 'bob']) await non('couper les défis', api(q, 'reglage', { cle: 'defis', valeur: false }), 403); await non('une valeur inconnue', api('admin', 'reglage', { cle: 'defis', valeur: 0 }), 400);
+  const nv = (await oui('garder', api('v5', 'garder', { visage: sien('Coupé') }))).id, prd = async () => (await api('v5', 'provenance', { id: nv, visage: sien('Coupé') })).j.defi; voir((await prd())?.id === H && (await api('admin', 'moi')).j.defis === true, 'les défis ne sont pas actifs au départ');
+  await oui('couper', api('admin', 'reglage', { cle: 'defis', valeur: false })); voir(JSON.stringify(await pub()) === '{"courant":null,"gagnant":null}' && !(await api(null, 'defi-visages')).j.length && await prd() === null && (await api('admin', 'moi')).j.defis === false, 'les défis coupés se voient encore'); await non('s\'inscrire à un défi coupé', api('v5', 'soumettre', { id: nv, regles: 3, remix: 'oui', ...E }), 400, /fini/);
+  await oui('remettre', api('admin', 'reglage', { cle: 'defis', valeur: true })); voir((await pub()).courant.visages === 4, 'couper les défis perd des inscriptions');
+
+  // les votes : ceux d'avant le debut et d'apres la fin ne comptent pas
+  const aime = (qui, id, o) => api(qui, 'aimer', { id, oui: o }); for (const [id, l] of [[f1, ['v5', 'v6', 'v7']], [f2, ['v5', 'v6', 'v7']], [f3, ['v5', 'v6']], [sans, ['v5', 'v6', 'v7', 'v8']], [cache, ['v5', 'v6', 'v7', 'v8']]]) for (const q of l) await oui('voter', aime(q, id));
+  sql(`UPDATE aimes SET cree=${n - 11 * J} WHERE visage=${f3}; INSERT INTO aimes SELECT ${f3}, id, ${n - 11 * J} FROM comptes WHERE pseudo IN ('v8','v9','v10','v11');`);
+  await oui('retirer de la galerie', api('v2', 'retirer', { id: cache })); voir((await pub()).gagnant === null, 'un gagnant avant la fin');
+  // la fin arrive : rien ne change plus, meme si la premiere visite est un vote ou un retrait
+  sql(`UPDATE defis SET fin=${n - 1} WHERE id=${H}; UPDATE aimes SET cree=${n - 5} WHERE cree>${n - J};`); await Promise.all([aime('v9', f2), aime('v5', f1, false), aime('v10', f2), api(null, 'defi')]);
+  let h = (await defis()).find(d => d.id === H); voir(h.clos && !h.gagnant && h.egalite.length === 2 && h.egalite.every(e => e.votes === 3) && (await pub()).gagnant === null, 'égalité : ' + JSON.stringify(h)); voir(!JSON.stringify(h).includes('@'), 'la liste des défis montre un e-mail');
+  const gele = sql(`SELECT visage, votes FROM participations WHERE defi=${H} ORDER BY visage`); voir(gele.find(g => g.visage === f3).votes === 0 && gele.find(g => g.visage === cache).votes === null, 'votes comptés : ' + JSON.stringify(gele));
+  await non('un modo tranche', api('modo', 'defi-gagnant', { id: H, visage: f1 }), 403); await non('choisir un visage qui n\'est pas premier', api('admin', 'defi-gagnant', { id: H, visage: f3 }), 400); await oui('trancher', api('admin', 'defi-gagnant', { id: H, visage: f1 })); await non('trancher deux fois', api('admin', 'defi-gagnant', { id: H, visage: f2 }), 409);
+  let g = (await pub()).gagnant; voir(g?.id === f1 && g.titre === 'Hiver' && g.visage.auteur === 'ana' && !JSON.stringify(g).includes('@'), 'gagnant : ' + JSON.stringify(g)?.slice(0, 80)); await oui('un défi fini se renomme, sans changer de dates', df('Hiver 1', n, n + 5 * J, { id: H })); voir((await defis()).find(d => d.id === H).fin === n - 1, 'un défi fini a rouvert');
+
+  // un seul premier : il gagne sans personne. Et sans aucun vote, personne ne gagne
+  sql(`UPDATE defis SET debut=${n - 1}, fin=${n + 5 * J} WHERE id=${P};`); const s1 = await neuf('v6', sien('Seul'), { defi: P }), s2 = await neuf('v7', sien('Second'), { defi: P }); await accepter(s1); await accepter(s2); for (const q of ['v8', 'v9']) await oui('voter', aime(q, s1)); await oui('voter', aime('v8', s2));
+  sql(`UPDATE defis SET fin=${n + 1} WHERE id=${P}; UPDATE aimes SET cree=${n} WHERE visage IN (${s1},${s2});`); await new Promise(r => setTimeout(r, 1100)); g = (await pub()).gagnant; voir(g?.id === s1 && g.titre === 'Printemps', 'le premier ne gagne pas tout seul : ' + g?.id);
+  await oui('retirer le gagnant', api('modo', 'moderer', { id: s1, faire: 'retire', motif: 'choquant' })); voir((await pub()).gagnant?.id === f1, 'un visage retiré reste en page d\'accueil'); await oui('effacer le gagnant', api('v6', 'effacer', {})); h = (await defis()).find(d => d.id === P); voir(h && !h.gagnant && h.egalite.length === 1 && h.egalite[0].visage === s2, 'gagnant effacé : l\'admin doit pouvoir nommer le suivant, ' + JSON.stringify(h));
+  await oui('créer', df('Vide', n + 60, n + J)); const V = (await defis()).find(d => d.titre === 'Vide').id; sql(`UPDATE defis SET debut=${n - 1}, fin=${n} WHERE id=${V};`); h = (await defis()).find(d => d.id === V); voir(h.clos && !h.gagnant && !h.egalite.length, 'un défi sans vote a un gagnant');
+  sql(`UPDATE defis SET fin=${n - 32 * J} WHERE id=${H};`); voir((await pub()).gagnant === null, 'un gagnant reste plus d\'un mois en page d\'accueil');
+  for (const q of ['modo', 'bob']) await non('supprimer un défi', api(q, 'defi-supprimer', { id: V }), 403); await oui('supprimer', api('admin', 'defi-supprimer', { id: H })); voir(sql(`SELECT (SELECT COUNT(*) FROM participations WHERE defi=${H}) n, (SELECT statut FROM visages WHERE id=${f1}) s`)[0].s === 'public', 'supprimer un défi retire ses visages');
   } else {
   for (const v of [sien('À bob'), { ...B('Potiron'), nom: 'Remix de bob', source: { nom: 'Mokto', auteur: 'Mokto' }, tags: undefined }]) await accepter(await neuf('bob', v));
   const miens = async qui => (await oui('mes badges', api(qui, 'mes-badges'))).gagnes.map(b => b.badge + (b.palier || '')), lot = b => sql(`SELECT COUNT(*) n FROM badges WHERE ${b}`)[0].n, compte = n => NOMS.indexOf(n) + 1;

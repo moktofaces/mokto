@@ -474,7 +474,7 @@ function liste(id, l, boutons, texte) {
 async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() => {});
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) { mesIds = null; return; }
-  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) { $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); }
+  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) { $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); majDefis().catch(() => {}); }
   tenter(majMesCoques);
   await tenter(async () => {
     const [m, mv, ma, sg, sv, hm, ph] = await Promise.all([api('mes'), api('mes-versions'), api('mes-aimes'), modo() ? api('signales') : [], modo() ? api('versions') : [], modo() ? api('h-merge') : [], modo() ? api('photos') : []]); listeMerge(hm); majPhotos(ph); mesAimes = new Set(ma); mesIds = new Set(m.map(x => x.id)); majAime(); if (courant && !vueH) { majModif(); majParler(); }
@@ -497,6 +497,36 @@ async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() 
     liste('g-mod', sl, d => d.info.statut === 'attente' ? [['Regarder et décider…', () => ouvrirMod(() => montrer(d, 1)), 'fort'], ...(d.info.version ? [['Voir celle en ligne', () => tenter(async () => { const v = recus([await api('visage?id=' + d.id)].filter(Boolean))[0]; if (v) montrer(v, 1); })]] : [])] : [['Garder en ligne', agir('moderer', { id: d.id, faire: 'public' }, () => 'Visage gardé en ligne.'), 'fort'], ['Retirer ou pseudo…', () => ouvrirMod(() => montrer(d, 1)), 'go']],
       d => 'par ' + d.auteur + '. ' + (d.info.version ? 'Nouvelle version' : STATUTS[d.info.statut]) + (d.info.motifs ? '. Signalé : ' + d.info.motifs : ''));
   });
+}
+// ---------- le defi du mois (serveur/defi.js) ----------
+let defi = null;
+const jourDe = t => new Date(t * 1000).toLocaleDateString(Langue.langue, { day: 'numeric', month: 'long' });
+const finDe = d => 'Jusqu\'au ' + jourDe(d.fin - 1) + ' inclus. Visages inscrits : ' + d.visages + '.';
+async function chargerDefi() {
+  if (heberge) return; defi = await api('defi'); const c = defi.courant, g = defi.gagnant && recus([defi.gagnant])[0];
+  $('a-defi').hidden = !c && !g; $('df-c').hidden = !c; $('df-g').hidden = !g;
+  if (c) { $('df-t').textContent = c.titre; $('df-f').textContent = 'jusqu\'au ' + jourDe(c.fin - 1); }
+  if (g) { oublier($('df-gi')); $('df-gi').replaceChildren(tete(g)); $('df-gn').textContent = 'Gagnant du défi : ' + g.nom + ', par ' + g.auteur; $('df-g').title = defi.gagnant.titre; $('df-g').onclick = () => montrer(g, 1); }
+}
+async function ouvrirDefi() {
+  await chargerDefi().catch(() => {}); const c = defi?.courant; $('de-non').hidden = !!c; $('de-oui').hidden = !c; if (!c) return;
+  $('de-t').textContent = c.titre; $('de-th').textContent = c.theme; $('de-f').textContent = finDe(c); let l = [], page = 0;
+  const suite = async () => { const s = await api('defi-visages?p=' + page++); l = [...l, ...recus(s)]; grilleG('g-defi', l); $('de-vide').hidden = l.length > 0; $('de-plus').hidden = s.length < 24; }; $('de-plus').onclick = () => tenter(suite); await tenter(suite);
+}
+// admin : creer, changer, supprimer un defi, et departager les premiers
+let defiId = null; const minuit = (v, plus = 0) => { const [a, m, j] = v.split('-').map(Number); return Math.floor(new Date(a, m - 1, j + plus) / 1000); };
+function remplirDefi(d) {
+  defiId = d?.id ?? null; $('d-quoi').textContent = d ? 'Changer le défi' : 'Nouveau défi'; $('d-annuler').hidden = !d; $('d-titre').value = d?.titre ?? ''; $('d-theme').value = d?.theme ?? ''; $('d-debut').value = d ? jourLocal(d.debut) : ''; $('d-fin').value = d ? jourLocal(d.fin - 1) : ''; $('d-debut').disabled = $('d-fin').disabled = !!d?.clos;
+}
+$('d-annuler').onclick = () => remplirDefi();
+const agirDefi = (a, c, t) => tenter(async () => { await api(a, c); dire(t); remplirDefi(); await majDefis(); chargerDefi().catch(() => {}); });
+$('f-defi').onsubmit = e => { e.preventDefault(); agirDefi('defi', { id: defiId, titre: $('d-titre').value, theme: $('d-theme').value, debut: minuit($('d-debut').value), fin: minuit($('d-fin').value, 1) }, 'Défi enregistré.'); };
+const etatDefis = () => { $('d-actif').checked = moi.defis; $('d-etat').textContent = moi.defis ? 'Le défi en cours et le dernier gagnant sont visibles.' : 'Coupé : personne ne voit les défis et personne ne s\'inscrit. Rien n\'est supprimé, et un défi commencé finit quand même à sa date.'; };
+$('d-actif').onchange = e => tenter(async () => { try { moi.defis = (await api('reglage', { cle: 'defis', valeur: e.target.checked })).defis; dire(moi.defis ? 'Défis activés.' : 'Défis coupés.'); chargerDefi().catch(() => {}); } finally { etatDefis(); } });
+async function majDefis() {
+  etatDefis();
+  const t = Date.now() / 1000; $('d-liste').replaceChildren(...(await api('defis')).map(d => el('li', {}, el('b', { textContent: d.titre, translate: false }), el('p', { textContent: 'Du ' + jourDe(d.debut) + ' au ' + jourDe(d.fin - 1) + '. Visages inscrits : ' + d.inscrits + '.' }), el('p', { textContent: !d.clos ? d.debut > t ? 'À venir' : 'En cours' : d.nom ? 'Gagnant : ' + d.nom : d.egalite.length > 1 ? 'Égalité : choisis le gagnant.' : d.egalite.length ? 'Le gagnant n\'est plus en ligne. Tu peux prendre le suivant.' : 'Fini, sans gagnant' }),
+    el('div', { className: 'l' }, ...d.egalite.map(p => el('button', { className: 'fort', textContent: p.nom + ', par ' + p.pseudo + ' (' + p.votes + ')', onclick: confirmer('Confirmer', () => agirDefi('defi-gagnant', { id: d.id, visage: p.visage }, 'Gagnant choisi.')) })), el('button', { textContent: 'Modifier', onclick: () => { remplirDefi(d); $('d-titre').focus(); } }), el('button', { textContent: 'Supprimer', onclick: confirmer('Confirmer', () => agirDefi('defi-supprimer', { id: d.id }, 'Défi supprimé. Ses visages restent.')) })))));
 }
 // ---------- badges et profil (public/badges.js, serveur/badges.js) ----------
 const locaux = () => { const l = lire('badges', {}); return Badges.LISTE.filter(b => b.local && l[b.id]); };
@@ -1363,10 +1393,11 @@ $('p-texte').append(...[...$('regles').children].map(x => x.cloneNode(true)));
 // prov (visage) : ce que l'auteur peut choisir, selon d'ou vient son visage (api « provenance »). ouvrir : il est deja en ligne, on n'ajoute que le droit de remixer.
 const accepter = (nom, genre, connu, prov, ouvrir) => new Promise(ok => {
   const f = $('publication'), v = genre === 'visage', c = [...f.querySelectorAll('[name=remix]')]; f.returnValue = ''; f.querySelector('form').reset(); f.querySelector('details').open = false; $('p-nom').textContent = (ouvrir ? 'Autoriser les remix de «\u00a0' : 'Proposer «\u00a0') + nom + '\u00a0»'; $('p-hum').hidden = genre !== 'humeur'; if (!v) $('p-source').hidden = true;
+  const df = v && !ouvrir ? prov?.defi : null; $('z-defi').hidden = !df; if (df) { $('e-defi').checked = df.inscrit; $('e-defi-t').textContent = 'Participer au défi « ' + df.titre + ' »'; }
   $('z-remix').hidden = !v; for (const x of c) { x.required = v; x.disabled = !v || (x.value === 'non' ? !!ouvrir || prov?.mini === 'oui' : !!connu) || (x.value === 'vente' && !prov?.vente); x.closest('label').hidden = x.disabled; }
   const l = c.filter(x => !x.disabled); if (l.length === 1) l[0].checked = true;      // un seul choix possible : il est dit, pas cache
   const maj = () => { $('z-parle').hidden = !v || !!connu || f.querySelector('[name=remix]:checked')?.value !== 'non'; }; for (const x of c) x.onchange = maj; maj();
-  f.onclose = () => ok(f.returnValue === 'oui' ? { regles: REGLES, ...(v ? { remix: f.querySelector('[name=remix]:checked')?.value, parle: !$('z-parle').hidden && $('e-parle').checked } : { accord: true }) } : null); f.showModal();
+  f.onclose = () => ok(f.returnValue === 'oui' ? { regles: REGLES, ...(v ? { remix: f.querySelector('[name=remix]:checked')?.value, parle: !$('z-parle').hidden && $('e-parle').checked, ...(df && $('e-defi').checked ? { defi: df.id } : {}) } : { accord: true }) } : null); f.showModal();
 });
 async function accepterVisage(d, id, ouvrir) { const p = await api('provenance', { id, visage: F.verifier(d) }); if (p.refus) throw new Error(p.refus); $('p-source').hidden = !p.remix || !d.source; $('p-source').textContent = d.source ? 'Remix ' + dapres(d) + '. Ce crédit reste affiché.' : ''; return accepter(d.nom, 'visage', connu(d), p, ouvrir); }
 const connu = d => (d.tags ?? []).includes('Pop culture');
@@ -1802,16 +1833,16 @@ $('v-code').onclick = () => { $('r-texte').value = JSON.stringify(Recette.ecrire
 $('r-texte').value = lire('recette', '');
 
 // ---------- pages ----------
-const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'profil', 'legal', 'montage'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer', montage: 'selection' };
+const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'selection', 'collection', 'compte', 'defi', 'profil', 'legal', 'montage'], ANCIENNES = { flasher: 'selection', mokto: 'selection' }, MENU = { editeur: 'creer', humeurs: 'creer', code: 'creer', montage: 'selection' };
 function page() {
   const [h, sous] = location.hash.slice(1).split('/'); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
   const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if ($('f-coque').open) $('f-coque').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
-  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage(); if (p === 'profil') ouvrirProfil(/^[a-z0-9]{8}$/.test(sous) ? sous : 'x'); if (p === 'editeur' && edEnRetard) tout();
+  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage(); if (p === 'defi') ouvrirDefi(); if (p === 'profil') ouvrirProfil(/^[a-z0-9]{8}$/.test(sous) ? sous : 'x'); if (p === 'editeur' && edEnRetard) tout();
   if (p === 'galerie') { filtreG = VUES[h]; $('z-visages').append(...(h === 'communaute' ? [$('z-com'), $('z-base')] : [$('z-base'), $('z-com')])); filtrer(); }
 }
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = $('z-parle').hidden = true; else $('publier').textContent = 'Proposer à la communauté';
 fetch('galerie/base.json').then(r => r.json()).then(l => {
-  base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); vuesMontage(); demarrerH(); lireRecette();
+  base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); vuesMontage(); demarrerH(); chargerDefi().catch(() => {}); lireRecette();
   if (!lire('carte3', null)) { carte = base.slice(0, 4); } majCarte(); { const m = lire('modifie', false); editer(F.verifier(lire('brouillon', null) || {}) || vierge(), lire('ident', null)); ecrire('modifie', m); }
 }).catch(() => dire("Les visages de départ n'ont pas pu être chargés. Recharge la page."));
 connecter().then(d => { depot = d; }).catch(() => recevoir(null));

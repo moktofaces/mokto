@@ -88,3 +88,8 @@ CREATE INDEX IF NOT EXISTS i_visages_c ON visages(compte);
 CREATE TABLE IF NOT EXISTS profils(compte INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE, adresse TEXT UNIQUE NOT NULL, public INTEGER NOT NULL, maj INTEGER);
 -- photos : la coque montee, pour « Il a un corps ». L'image est effacee des que la moderation a decide. AUTOINCREMENT : une nouvelle photo a un nouveau numero, on ne juge pas l'une en regardant l'autre.
 CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY AUTOINCREMENT, compte INTEGER UNIQUE NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, image TEXT, statut TEXT NOT NULL, motif TEXT, cree INTEGER NOT NULL);
+-- defis (serveur/defi.js). debut compris, fin non comprise. clos : quand les « J'aime » ont ete comptes. gagnant vide alors que clos est mis : egalite, ou personne.
+CREATE TABLE IF NOT EXISTS defis(id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT NOT NULL, theme TEXT NOT NULL, debut INTEGER NOT NULL, fin INTEGER NOT NULL, clos INTEGER, gagnant INTEGER REFERENCES visages(id) ON DELETE SET NULL);
+CREATE TABLE IF NOT EXISTS participations(defi INTEGER NOT NULL REFERENCES defis(id) ON DELETE CASCADE, visage INTEGER NOT NULL REFERENCES visages(id) ON DELETE CASCADE, cree INTEGER NOT NULL, votes INTEGER, PRIMARY KEY(defi, visage));
+CREATE INDEX IF NOT EXISTS i_participations_v ON participations(visage);
+CREATE INDEX IF NOT EXISTS i_defis_g ON defis(gagnant);
