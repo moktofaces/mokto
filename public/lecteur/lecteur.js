@@ -18,12 +18,23 @@
 
   // ---- l'oreille : du son vers { niveau, ouvert, large, dents, hauteur, attaque, voix }. Tout se calcule ici, rien n'est enregistre ni envoye.
   // niveau 0..1, regle tout seul entre le bruit de fond et la voix la plus forte. ouvert 0..1, large 0..1 (0 : « ou », 1 : « i »), dents 0..1 (« s », « ch »).
+  // les frequences se calculent ici, a partir du son brut (Fourier, fenetre de Blackman, comme AnalyserNode) : celles du navigateur ne sont pas fiables partout
+  const TF = 2048, REV = new Uint16Array(TF), COS = new Float64Array(TF / 2), SIN = new Float64Array(TF / 2), FEN = new Float64Array(TF), RE = new Float64Array(TF), IM = new Float64Array(TF);
+  for (let i = 0; i < TF; i++) { REV[i] = REV[i >> 1] >> 1 | (i & 1 ? TF >> 1 : 0); const a = 2 * Math.PI * i / TF; FEN[i] = (.42 - .5 * Math.cos(a) + .08 * Math.cos(2 * a)) / TF; if (i < TF / 2) { COS[i] = Math.cos(a); SIN[i] = -Math.sin(a); } }
+  function frequences(t, f) {
+    for (let i = 0; i < TF; i++) { RE[REV[i]] = t[i] * FEN[i]; IM[i] = 0; }
+    for (let l = 2; l <= TF; l *= 2) for (let h = l / 2, pas = TF / l, i = 0; i < TF; i += l) for (let k = 0; k < h; k++) {
+      const c = COS[k * pas], s = SIN[k * pas], p = i + k, q = p + h, x = RE[q] * c - IM[q] * s, y = RE[q] * s + IM[q] * c; RE[q] = RE[p] - x; IM[q] = IM[p] - y; RE[p] += x; IM[p] += y;
+    }
+    for (let i = 0; i < TF / 2; i++) f[i] = 10 * Math.log10(RE[i] * RE[i] + IM[i] * IM[i] + 1e-20);
+  }
+
   class Oreille {
-    constructor(ctx) { this.an = ctx.createAnalyser(); this.an.fftSize = 2048; this.an.smoothingTimeConstant = 0; this.pas = ctx.sampleRate / 2048; this.t = new Float32Array(2048); this.f = new Float32Array(1024); this.raz(); }
+    constructor(ctx) { this.an = ctx.createAnalyser(); this.an.fftSize = 2048; this.pas = ctx.sampleRate / 2048; this.t = new Float32Array(2048); this.f = new Float32Array(1024); this.raz(); }
     raz() { this.bas = -62; this.haut = -26; this.m = -100; this.f0 = 0; this.avant = 0; this.r = { niveau: 0, ouvert: 0, large: .5, dents: 0, hauteur: 0, attaque: 0, voix: false, db: -100 }; }
     force(a, b) { let s = 0; for (let i = Math.max(1, Math.round(a / this.pas)), z = Math.min(1023, Math.round(b / this.pas)); i <= z; i++) s += 10 ** (this.f[i] / 10); return s; }
     lire(dt) {
-      this.an.getFloatTimeDomainData(this.t); this.an.getFloatFrequencyData(this.f); return this.mesurer(dt);
+      this.an.getFloatTimeDomainData(this.t); frequences(this.t, this.f); return this.mesurer(dt);
     }
     mesurer(dt) {
       const t = this.t, r = this.r; let s = 0; for (let i = 1024; i < 2048; i++) s += t[i] * t[i]; const db = 10 * Math.log10(s / 1024 + 1e-10); r.db = db;
@@ -164,7 +175,7 @@
       if (r?.voix) { this.#dernier = t; if (!ecoute && this.#etat === 'repos') this.etat = 'parle'; }
       const silence = t - this.#dernier, parle = !ecoute && silence < 700, v = this.#voix; if (this.#etat === 'parle' && silence > 700 && !this.#texte) this.etat = 'repos';
       // la bouche s'ouvre vite et se ferme un peu moins vite, comme une vraie
-      const vers = (k, c, h, b) => { m[k] += (c - m[k]) * (1 - Math.exp(-dt * (c > m[k] ? h : b))); }; vers('o', ecoute ? 0 : v.ouvert, 38, 24); vers('l', v.voix ? v.large : .5, 20, 20); vers('d', v.dents, 30, 20); vers('haut', v.hauteur, 9, 9);
+      const vers = (k, c, h, b) => { m[k] = (m[k] + (c - m[k]) * (1 - Math.exp(-dt * (c > m[k] ? h : b)))) || 0; }; vers('o', ecoute ? 0 : v.ouvert, 38, 24); vers('l', v.voix ? v.large : .5, 20, 20); vers('d', v.dents, 30, 20); vers('haut', v.hauteur, 9, 9);
       const e = ETATS[this.#etat], fond = e === 'dodo' ? F.trouver('dodo') : e ?? this.#humeur, bouge = parle || ecoute || this.#but || m.o > .02;
       if (!bouge) a.humeur = fond; else {
         const f = this.#vif, b = fond.etapes?.length ? { ...fond, ...fond.etapes[0] } : fond; Object.assign(f, b, { etapes: [], souffle: 0 });
