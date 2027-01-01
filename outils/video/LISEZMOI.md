@@ -35,3 +35,7 @@ Si une durée change dans une scène, change-la aussi dans `verticale.cjs` ou `p
 - La police pixel se lit mal sur « 5 » (on lit « S ») : les tensions et les numéros sont en DM Sans.
 - Les coques sont des rendus 3D : à dire dans la légende tant qu'aucune n'est imprimée.
 - Les personnages et les coques qu'on y voit gardent leur licence, [CC BY-NC-SA 4.0](../../LICENSE-CREATIONS.txt).
+
+## La bande-son
+
+`python3 bande-son.py theme|sans-voix|court|boucle|jingle fichier.wav` (Python et NumPy). Tout est calculé, aucun son enregistré. La boucle se répète sans raccord.
