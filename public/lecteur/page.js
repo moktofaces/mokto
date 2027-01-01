@@ -31,7 +31,7 @@ $('son').onchange = async e => { const f = e.target.files[0]; e.target.value = '
 $('dire').onclick = async () => { erreur(''); arreter(); $('dire').disabled = true; await v.dire($('txt').value); $('dire').disabled = false; };
 document.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { vue = b.dataset.vue; montrer(); });
 groupe('etats', ETATS, 'repos', k => { v.etat = k; }); groupe('humeurs', HUMEURS, 'neutre', k => { v.humeur = k; marquer(); });
-const PHRASES = { repos: 'Il attend.', ecoute: 'Il t\'écoute.', reflechit: 'Il réfléchit…', parle: 'Il parle.', fini: 'C\'est fait !', erreur: 'Il y a un souci.', dort: 'Il dort.' };
+const PHRASES = { repos: 'Il attend.', ecoute: 'Il t\'écoute : seuls ses yeux bougent.', reflechit: 'Il réfléchit…', parle: 'Il parle.', fini: 'C\'est fait !', erreur: 'Il y a un souci.', dort: 'Il dort.' };
 v.addEventListener('etat', () => { marquer(); if (v.etat !== 'parle' || $('dit').textContent !== PHRASES.parle) $('dit').textContent = PHRASES[v.etat]; });
 const barre = $('niveau').firstChild; (function niveau() { barre.style.transform = 'scaleX(' + v.son.niveau.toFixed(2) + ')'; requestAnimationFrame(niveau); })();
 

@@ -18,10 +18,10 @@ pre{margin:0;background:#21123a;color:#fff1c9;border-radius:16px;padding:16px;ov
   <div><label for="qui">Son visage</label><select id="qui" style="margin-top:6px"></select></div>
   <div class="l" role="group" aria-label="Allure"><button data-vue="coque" aria-pressed="true">Avec sa coque</button><button data-vue="" aria-pressed="false">Visage seul</button><button data-vue="yeux" aria-pressed="false">Yeux seuls</button></div>
   <h3>Donne-lui du son</h3>
-  <div class="l"><button class="go" id="micro">Il imite ma voix</button><button id="oreille">Il m'écoute</button><button id="fichier">Un fichier audio</button><button id="stop" hidden>Arrêter</button><input type="file" id="son" accept="audio/*,video/*" hidden></div>
+  <div class="l"><button class="go" id="micro">Il imite ma voix</button><button id="oreille">Il m'écoute (yeux seuls)</button><button id="fichier">Un fichier audio</button><button id="stop" hidden>Arrêter</button><input type="file" id="son" accept="audio/*,video/*" hidden></div>
   <audio id="lect" controls hidden style="width:100%"></audio>
   <p id="err" role="alert" hidden></p>
-  <p class="note"><b>Il imite ma voix</b> : sa bouche suit ton micro, ta voix ou de la musique. <b>Il m'écoute</b> : seuls ses yeux réagissent, comme quelqu'un qui t'écoute.</p>
+  <p class="note"><b>Il imite ma voix</b> : sa bouche suit ton micro, ta voix ou de la musique. <b>Il m'écoute</b> : sa bouche reste fermée, seuls ses yeux réagissent.</p>
   <p class="note">Le son est analysé sur ton appareil. Il n'est ni enregistré, ni envoyé.</p>
   <div><label for="txt">Ou écris-lui une phrase</label><textarea id="txt" maxlength="600" style="margin-top:6px">Salut ! Moi, c'est Mokto. Je peux devenir le visage de ton assistant.</textarea></div>
   <div class="l"><button id="dire">Lui faire dire</button></div>
