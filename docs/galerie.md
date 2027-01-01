@@ -40,4 +40,4 @@ L'auteur choisit, pour chaque visage :
 
 ## L'historique
 
-Table `evenements` : `soumission`, `publication`, `refus`, `retrait`, `vote`, `vote retire`, `validation`, `humeur officielle`, avec la date. Un vote n'y est jamais relié à un compte. Un compte effacé n'y apparaît plus.
+Table `evenements` : `soumission`, `publication`, `refus`, `retrait`, `vote`, `vote retire`, `validation`, `humeur officielle`, `flash`, `badge`, `badge retire`, `badge rendu`, avec la date. Un vote ou un flash n'y est jamais relié à un compte. Un compte effacé n'y apparaît plus.

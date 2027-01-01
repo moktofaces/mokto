@@ -29,6 +29,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 - [Deux écrans, un œil sur chacun](docs/mode-eyes.md)
 - [Mettre un Mokto dans son assistant, son site ou son appli](docs/lecteur.md)
 - [La galerie : statuts, votes, versions, remix, historique](docs/galerie.md)
+- [Les badges et le profil](docs/badges.md)
 - [Les humeurs](docs/humeurs.md), [les yeux en calques](docs/yeux-calques.md), [l'atelier des coques](docs/atelier-coques.md)
 - [Ce qui change à chaque version](CHANGELOG.md)
 
@@ -78,7 +79,7 @@ Ensuite, une version se publie toute seule : mets le numéro dans `VERSION`, `pa
 
 La première fois, les outils s'installent dans le dossier `.mokto` de ton compte : environ 1,7 Go à télécharger et 7 Go sur le disque. L'IDE Arduino n'est pas touché. Pour les mettre ailleurs, définis la variable `MOKTO_OUTILS`.
 
-`npm run essais` essaie le serveur pour de vrai, sur une base jetable : votes, droits des modérateurs, versions, remix. Une vingtaine de secondes, et rien à installer de plus.
+`npm run essais` essaie le serveur pour de vrai, sur une base jetable : votes, droits des modérateurs, versions, remix, badges, profils. Une minute au plus, et rien à installer de plus.
 
 `npm run verifier` contrôle les versions, le découpage de la mémoire et la taille des programmes. Avec un compilateur C++ (`g++` ou `clang++`), il essaie aussi les règles d'accès de la carte (`sources-firmware/controles.h`).
 

@@ -7,6 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
+// deux parties sans lien entre elles, chacune avec sa base et son serveur : elles tournent ensemble. Une seule : npm run essais -- badges
+const PARTIES = ['galerie', 'badges'], PARTIE = process.argv[2];
+if (!PARTIE) {
+  const codes = await Promise.all(PARTIES.map(p => new Promise(ok => spawn(process.execPath, [fileURLToPath(import.meta.url), p], { stdio: 'inherit' }).on('exit', ok).on('error', () => ok(1)))));
+  process.exit(codes.every(c => c === 0) ? 0 : 1);
+}
+if (!PARTIES.includes(PARTIE)) { console.error('Partie inconnue : ' + PARTIE); process.exit(1); }
 const W = 'node_modules/wrangler/bin/wrangler.js', d = mkdtempSync(join(tmpdir(), 'mokto-essais-')), env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
 const sql = (texte, fichier = join(d, 'x.sql')) => {
   if (texte) writeFileSync(fichier, texte); const lire = texte && /^\s*SELECT/i.test(texte);
@@ -26,11 +33,13 @@ try {
     + `INSERT INTO roles VALUES(2,'moderateur',1); DELETE FROM reglages;
     INSERT INTO visages VALUES(1,3,'${A}','prive',1); INSERT INTO visages SELECT n, 3, json, s, n FROM visages, (SELECT 2 n, 'public' s UNION SELECT 3, 'public' UNION SELECT 4, 'refuse' UNION SELECT 5, 'retire') WHERE id=1;
     INSERT INTO votes SELECT 2, id, 1 FROM comptes WHERE id>4; INSERT INTO votes VALUES(3,4,1),(3,5,-1);`);
+  if (PARTIE === 'galerie') {
   sql(null, 'schema.sql'); sql('DELETE FROM aimes WHERE visage=3'); sql(null, 'schema.sql');
   const etat = sql('SELECT (SELECT COUNT(*) FROM visages) n, (SELECT GROUP_CONCAT(statut) FROM (SELECT statut FROM visages ORDER BY id)) s, (SELECT COUNT(*) FROM aimes WHERE visage=2) a2, (SELECT COUNT(*) FROM aimes WHERE visage=3) a3, (SELECT GROUP_CONCAT(visage) FROM valides) v, (SELECT COUNT(*) FROM votes) anciens')[0];
   voir(etat.n === 5 && etat.s === 'prive,public,public,refuse,retire', 'reprise : un visage ou son statut a changé, ' + JSON.stringify(etat));
   voir(etat.a2 === 12 && etat.v === '2' && etat.anciens === 14, 'reprise : 12 « pour » doivent donner 12 « J\'aime » et le label');
   voir(etat.a3 === 0, 'reprise : elle ne doit se faire qu\'une fois, sinon un « J\'aime » retiré revient');
+  }
 
   const port = await new Promise(ok => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); }), U = `http://127.0.0.1:${port}/`;
   let journal = ''; serveur = spawn(process.execPath, [W, 'dev', '--port', String(port), '--inspector-port', '0', '--ip', '127.0.0.1', '--persist-to', d, '--infer-origin-from-routes=false', '--show-interactive-dev-session=false', '--var', 'ESSAI:1', 'COQUES:1', 'ADMIN:admin@mokto.test'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -43,6 +52,7 @@ try {
   const accepter = async (id, plus) => oui('accepter', api('modo', 'moderer', { id, faire: 'public', maj: (await ligne(plus ? 'versions' : 'signales', 'modo', id))?.maj, ...plus }));
   const sien = (nom, teinte) => ({ ...B('Boulon'), nom, source: undefined, tags: undefined, ...teinte });
 
+  if (PARTIE === 'galerie') {
   // ---- cycle de vie ----
   const { id: x } = await oui('garder', api('ana', 'garder', { visage: sien('Essai') }));
   await non('soumettre sans accepter les règles', api('ana', 'soumettre', { id: x, remix: 'oui' }), 400, /règles/);
@@ -105,5 +115,60 @@ try {
   for (const t of ['soumission', 'publication', 'refus', 'vote', 'vote retire', 'validation']) voir(de_(t).n > 0, 'historique : rien pour « ' + t + ' »');
   voir(de_('vote').c === 0 && de_('vote').n === 12, 'historique : un vote ne doit pas dire qui a voté, et compte une fois, ' + JSON.stringify(de_('vote'))); voir(sql('SELECT COUNT(*) n FROM evenements WHERE compte=3')[0].n === 0, 'historique : un compte effacé y reste');
   voir((await api(null, 'humeurs')).code === 200 && (await api('bob', 'c-attente')).code === 200 && (await api('bob', 'h-attente')).code === 200, 'les humeurs ou les coques ne répondent plus');
+  // ---- badges, flashs et profil ----
+  } else {
+  for (const v of [sien('À bob'), { ...B('Potiron'), nom: 'Remix de bob', source: { nom: 'Mokto', auteur: 'Mokto' }, tags: undefined }]) await accepter(await neuf('bob', v));
+  const miens = async qui => (await oui('mes badges', api(qui, 'mes-badges'))).gagnes.map(b => b.badge + (b.palier || '')), lot = b => sql(`SELECT COUNT(*) n FROM badges WHERE ${b}`)[0].n, compte = n => NOMS.indexOf(n) + 1;
+  let mb = await miens('bob'); voir(['esquisse', 'facon', 'pionnier'].every(x => mb.includes(x)) && !mb.includes('souffle'), 'bob a publié un visage et un remix : ' + mb);
+  mb = await miens('v5'); voir(mb.join() === 'pionnier', 'un compte sans rien a un badge de trop : ' + mb); await non('badges sans compte', api(null, 'mes-badges'), 401);
+  await Promise.all([1, 2, 3, 4].map(() => api('v5', 'badges-locaux', { badges: ['souffle', 'regarde', 'souffle', 'corps', 'adopte', 'pionnier', 'nimporte'] })));      // ce que le navigateur avait garde, envoye plusieurs fois
+  mb = await miens('v5'); voir(mb.length === 3 && mb.includes('souffle') && mb.includes('regarde'), 'récupérer ses badges locaux : ' + mb); voir(lot(`compte=${compte('v5')}`) === 3 && sql(`SELECT COUNT(*) n FROM evenements WHERE type='badge' AND compte=${compte('v5')}`)[0].n === 3, 'un badge ou son historique est en double');
+  await non('récupérer sans compte', api(null, 'badges-locaux', { badges: ['souffle'] }), 401);
+
+  const cible = await neuf('bob', sien('Adopté')); await accepter(cible); const prive = (await oui('garder', api('bob', 'garder', { visage: sien('Pas publié') }))).id, flashs = id => sql(`SELECT COUNT(*) n FROM flashs WHERE visage=${id}`)[0].n;
+  await non('flash sans compte', api(null, 'flash', { visages: [cible] }), 401); await oui('flash de l\'auteur', api('bob', 'flash', { visages: [cible] })); voir(flashs(cible) === 0 && (await miens('bob')).includes('souffle'), 'le flash de l\'auteur est compté, ou ne donne pas Premier souffle');
+  await Promise.all([1, 2, 3].map(() => api('v0', 'flash', { visages: [cible, cible, prive, 999999, 'x', -1] }))); voir(flashs(cible) === 1 && flashs(prive) === 0, 'un flash doit compter une fois par compte, et pour un visage publié');
+  for (let i = 1; i < 9; i++) await oui('flash', api('v' + i, 'flash', { visages: [cible] })); mb = await oui('mes badges', api('bob', 'mes-badges')); voir(mb.avancee.adopte === 9 && !mb.gagnes.some(b => b.badge === 'adopte'), 'Adopté avant 10 comptes, ' + JSON.stringify(mb.avancee));
+  await oui('flash', api('v9', 'flash', { visages: [cible] })); voir(lot(`compte=${compte('bob')} AND badge='adopte' AND palier=1`) === 1, 'Adopté ne vient pas au dixième compte, sans que l\'auteur revienne'); await oui('flash', api('v10', 'flash', { visages: [cible] })); voir(lot(`compte=${compte('bob')} AND badge='adopte'`) === 1, 'Adopté en double');
+  sql(`INSERT INTO comptes(id,email,pseudo,cree) WITH RECURSIVE n(i) AS (SELECT 1000 UNION ALL SELECT i+1 FROM n WHERE i<1088) SELECT i, 'f'||i||'@mokto.test', 'f', 1 FROM n; INSERT INTO flashs SELECT ${cible}, id, 1 FROM comptes WHERE id>=1000;`);
+  mb = await miens('bob'); voir(mb.includes('adopte2') && !mb.includes('adopte3'), '100 comptes donnent l\'argent, pas l\'or : ' + mb);
+  const gens = sql("SELECT COUNT(*) n FROM evenements WHERE type='flash' AND compte IS NOT NULL")[0].n; voir(gens === 0, 'l\'historique dit qui a mis un visage sur sa carte');
+
+  const arc = (codes, base) => { const v = sien('Arc'), m = { tpl: 'Rond', reglages: {} }; if (base) v.yeux[0].modele = base; v.yeux[0].humeurs = Object.fromEntries(codes.map(c => [c, m])); return v; }, quatre = ['content', 'fache', 'surpris', 'dodo'];
+  const p3 = await neuf('v1', arc(quatre.slice(1))); await accepter(p3); voir((await oui('mes badges', api('v1', 'mes-badges'))).avancee.palette === 3 && !(await miens('v1')).includes('palette'), 'Palette complète avec 3 humeurs sur 4');
+  const pareil = await neuf('v2', arc(quatre, { tpl: 'Rond', reglages: {} })); await accepter(pareil); voir(!(await miens('v2')).includes('palette'), 'Palette complète avec les mêmes yeux partout');
+  const p4 = await neuf('v3', arc(quatre)); voir(!(await miens('v3')).includes('palette'), 'Palette complète avant la publication'); await accepter(p4); voir((await miens('v3')).includes('palette'), 'Palette complète ne vient pas');
+  const hu = await oui('garder une humeur', api('v4', 'h-garder', { humeur: { nom: 'Rêveur', haut: 20 } })); await oui('soumettre', api('v4', 'h-soumettre', { id: hu.id, regles: 3, accord: true })); voir(!(await miens('v4')).includes('canonise'), 'Canonisé trop tôt'); await oui('rendre officielle', api('admin', 'h-fusionner', { id: hu.id, code: 'reveur' })); voir(lot(`compte=${compte('v4')} AND badge='canonise'`) === 1, 'Canonisé ne vient pas');
+  voir((await miens('v3')).includes('palette'), 'une nouvelle humeur officielle fait perdre Palette complète');
+
+  // la photo : un JPEG sans bloc EXIF, vue par la moderation seulement, effacee une fois jugee
+  const jpeg = (...blocs) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 1, 1]), ...blocs.map(x => Buffer.from(x)), Buffer.from([0xFF, 0xDA, 0, 2, 9, 9, 9, 0xFF, 0xD9])]).toString('base64');
+  for (const [m, image] of [['avec EXIF', jpeg([0xFF, 0xE1, 0, 4, 69, 120])], ['avec un commentaire', jpeg([0xFF, 0xFE, 0, 4, 1, 1])], ['qui n\'en est pas une', Buffer.from('<script>').toString('base64')], ['vide', ''], ['trop lourde', 'A'.repeat(400004)]]) await non('photo ' + m, api('v6', 'photo', { image }), 400);
+  await oui('photo', api('v6', 'photo', { image: jpeg() })); await non('un membre voit les photos', api('bob', 'photos'), 404); let ph = (await oui('photos', api('modo', 'photos')))[0]; voir(ph.pseudo === 'v6' && !('compte' in ph) && !JSON.stringify(ph).includes('@'), 'photo : ' + Object.keys(ph));
+  await non('un membre accepte une photo', api('bob', 'photo-moderer', { id: ph.id, oui: true }), 403); await non('refuser sans motif', api('modo', 'photo-moderer', { id: ph.id }), 400, /motif/); await oui('refuser', api('modo', 'photo-moderer', { id: ph.id, motif: 'floue' }));
+  voir((await oui('mes badges', api('v6', 'mes-badges'))).photo.motif === 'floue' && !(await miens('v6')).includes('corps'), 'le motif du refus de la photo ne se voit pas'); await oui('nouvelle photo', api('v6', 'photo', { image: jpeg() })); await non('accepter une photo remplacée', api('modo', 'photo-moderer', { id: ph.id, oui: true }), 409);
+  ph = (await api('modo', 'photos')).j[0]; await oui('accepter', api('modo', 'photo-moderer', { id: ph.id, oui: true })); voir((await miens('v6')).includes('corps') && sql('SELECT COUNT(image) n FROM photos')[0].n === 0, 'Il a un corps ne vient pas, ou l\'image reste');
+  await oui('photo du modo', api('modo', 'photo', { image: jpeg() })); const pm = (await api('admin', 'photos')).j[0]; await non('un modo juge sa propre photo', api('modo', 'photo-moderer', { id: pm.id, oui: true }), 409); await oui('retirer sa photo', api('modo', 'photo-retirer', {})); voir(sql("SELECT COUNT(*) n FROM photos WHERE statut='attente'")[0].n === 0, 'une photo retirée reste');
+
+  // enlever un badge : l'admin seul, et il ne revient pas
+  for (const q of ['bob', 'modo']) await non('enlever un badge', api(q, 'badge-enlever', { id: compte('bob'), badge: 'adopte', palier: 1 }), 403); await non('chercher les badges', api('modo', 'badges-de?pseudo=bob'), 404);
+  const bd = (await oui('chercher', api('admin', 'badges-de?pseudo=BOB')))[0]; voir(bd.compte === compte('bob') && !JSON.stringify(bd).includes('@'), 'badges-de'); await oui('enlever', api('admin', 'badge-enlever', { id: bd.compte, badge: 'adopte', palier: 1 })); voir(!(await miens('bob')).includes('adopte1') && !(await miens('bob')).includes('adopte1'), 'un badge enlevé revient tout seul');
+  await oui('rendre', api('admin', 'badge-enlever', { id: bd.compte, badge: 'adopte', palier: 1, rendre: true })); voir((await miens('bob')).includes('adopte1'), 'un badge rendu ne revient pas');
+
+  // Pionnier : la date de fin de la beta
+  const entrer = async m => { const c = (await oui('code', api(null, 'code', { email: m }))).essai; await oui('entrer', api(null, 'entrer', { email: m, code: c })); return sql(`SELECT (SELECT COUNT(*) FROM badges WHERE compte=c.id AND badge='pionnier') n FROM comptes c WHERE email='${m}'`)[0].n; };
+  voir(await entrer('tot@mokto.test') === 1, 'un compte créé pendant la bêta n\'est pas Pionnier'); await non('un modo règle la bêta', api('modo', 'reglage', { cle: 'fin_beta', valeur: null }), 403); await non('date invalide', api('admin', 'reglage', { cle: 'fin_beta', valeur: 12 }), 400);
+  const hier = Math.floor(Date.now() / 1000) - 86400; await oui('finir la bêta', api('admin', 'reglage', { cle: 'fin_beta', valeur: hier })); voir(await entrer('tard@mokto.test') === 0, 'un compte créé après la bêta est Pionnier'); voir(lot("badge='pionnier'") === sql('SELECT COUNT(*) n FROM comptes')[0].n - 1, 'avancer la date enlève des Pionniers, ou en oublie');
+  await oui('repousser la date', api('admin', 'reglage', { cle: 'fin_beta', valeur: hier + 2 * 86400 })); voir(await entrer('tard@mokto.test') === 1, 'repousser la date ne donne pas Pionnier'); voir((await api('bob', 'moi')).j.finBeta === undefined, 'la date de fin se voit sans être admin');
+
+  // le profil : cache tant que le compte n'a pas repondu, et quand il le demande
+  voir((await api('bob', 'moi')).j.profil === null && !(await api(null, 'visage?id=' + cible)).j.profil, 'un profil est visible sans accord'); await non('profil sans réponse claire', api('bob', 'profil', { public: 1 }), 400);
+  const ad = (await oui('montrer son profil', api('bob', 'profil', { public: true }))).adresse, pf = await oui('profil', api(null, 'profil?a=' + ad)), pv = (await oui('visages du profil', api(null, 'profil-visages?a=' + ad)));
+  voir(pf.pseudo === 'bob' && pf.visages === pv.length && pv.every(v => v.statut === 'public') && pf.flashs === 100 && pf.badges.some(b => b.badge === 'adopte' && b.palier === 2), 'profil : ' + JSON.stringify(pf) + pv.length); voir(!/@|"id"|"compte"|email/.test(JSON.stringify(pf)) && !JSON.stringify(pv).includes('@'), 'le profil montre trop de choses');
+  voir((await api(null, 'visage?id=' + cible)).j.profil === ad, 'la fiche ne mène pas au profil'); voir((await oui('cacher', api('bob', 'profil', { public: false }))).adresse === ad, 'l\'adresse du profil change');
+  const cache = await api(null, 'profil?a=' + ad), rien = await api(null, 'profil?a=zzzzzzzz'); voir(cache.code === 404 && JSON.stringify(cache) === JSON.stringify(rien), 'un profil caché se distingue d\'un profil inconnu'); for (const q of ['modo', 'v0', null]) { await non('profil caché', api(q, 'profil?a=' + ad), 404); await non('visages d\'un profil caché', api(q, 'profil-visages?a=' + ad), 404); }
+  const cv = (await api(null, 'visage?id=' + cible)).j; voir(cv.visage.auteur === 'bob' && !cv.profil, 'un profil caché : ses visages restent, avec son pseudo, sans lien'); sql(null, 'schema.sql'); voir((await api(null, 'profil?a=' + ad)).code === 404, 'une mise en ligne rouvre un profil');
+  await oui('effacer son compte', api('v0', 'effacer', {})); voir(flashs(cible) === 99 && sql(`SELECT (SELECT COUNT(*) FROM badges WHERE compte=${compte('v0')}) + (SELECT COUNT(*) FROM evenements WHERE compte=${compte('v0')}) n`)[0].n === 0, 'un compte effacé laisse des flashs, des badges ou un historique');
+  }
 } catch (e) { soucis.push(e.stack); } finally { if (serveur) { const f = new Promise(ok => serveur.on('exit', ok)); serveur.kill(); await Promise.race([f, new Promise(r => setTimeout(r, 5000))]); } try { rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* Windows garde parfois un fichier ouvert */ } }
-if (soucis.length) { console.error('Ratés :\n- ' + soucis.join('\n- ')); process.exit(1); } console.log(`Essais du serveur : ${nb} contrôles, tout passe.`); process.exit(0);
+if (soucis.length) { console.error('Ratés, ' + PARTIE + ' :\n- ' + soucis.join('\n- ')); process.exit(1); } console.log(`Essais du serveur, ${PARTIE} : ${nb} contrôles, tout passe.`); process.exit(0);

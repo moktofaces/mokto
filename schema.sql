@@ -78,3 +78,13 @@ CREATE INDEX IF NOT EXISTS i_evenements_c ON evenements(compte);
 INSERT OR IGNORE INTO aimes SELECT visage, compte, CAST(strftime('%s','now') AS INTEGER) FROM votes WHERE v=1 AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle='votes_repris');
 INSERT OR IGNORE INTO valides SELECT id, CAST(strftime('%s','now') AS INTEGER) FROM visages WHERE statut='public' AND (SELECT COUNT(*) FROM aimes WHERE visage=visages.id)>=10 AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle='votes_repris');
 INSERT OR IGNORE INTO reglages VALUES('votes_repris', 1, CAST(strftime('%s','now') AS INTEGER));
+-- Badges (public/badges.js dit lesquels, serveur/badges.js dit quand). Une ligne par badge et par palier : pas de doublon possible. retire : enleve par l'admin pour abus, la ligne reste pour qu'il ne revienne pas tout seul. vu : annonce sur le site. fete : annonce sur la carte.
+CREATE TABLE IF NOT EXISTS badges(compte INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, badge TEXT NOT NULL, palier INTEGER NOT NULL DEFAULT 0, cree INTEGER NOT NULL, retire INTEGER NOT NULL DEFAULT 0, vu INTEGER NOT NULL DEFAULT 0, fete INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(compte, badge, palier));
+-- flashs : un compte a mis ce visage sur sa carte. Une fois par compte, jamais l'auteur, jamais un envoi sans compte.
+CREATE TABLE IF NOT EXISTS flashs(visage INTEGER NOT NULL REFERENCES visages(id) ON DELETE CASCADE, compte INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, cree INTEGER NOT NULL, PRIMARY KEY(visage, compte));
+CREATE INDEX IF NOT EXISTS i_flashs_c ON flashs(compte);
+CREATE INDEX IF NOT EXISTS i_visages_c ON visages(compte);
+-- profils : sans ligne, le compte n'a pas encore repondu, et son profil est cache. adresse : au hasard, car deux comptes peuvent avoir le meme pseudo.
+CREATE TABLE IF NOT EXISTS profils(compte INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE, adresse TEXT UNIQUE NOT NULL, public INTEGER NOT NULL, maj INTEGER);
+-- photos : la coque montee, pour « Il a un corps ». L'image est effacee des que la moderation a decide. AUTOINCREMENT : une nouvelle photo a un nouveau numero, on ne juge pas l'une en regardant l'autre.
+CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY AUTOINCREMENT, compte INTEGER UNIQUE NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, image TEXT, statut TEXT NOT NULL, motif TEXT, cree INTEGER NOT NULL);
