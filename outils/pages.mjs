@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { VISAGES, YEUX, simple } from './textes.mjs';
+import { corps as integrer, SOUCIS } from './integrer.mjs';
 const SITE = 'https://moktofaces.com', DEPOT = 'https://github.com/moktofaces/mokto', LIC = 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr', lire = f => readFileSync(f, 'utf8');
 const e = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt() + ';'), ld = o => '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', ...o }).replace(/</g, '\\u003c') + '</script>';
 const court = s => s.length <= 158 ? s : s.slice(0, 155).replace(/\s+\S*$/, '') + '…';
@@ -92,6 +93,11 @@ ${avec.length ? `<h2>Les personnages qui les portent</h2><div class="grille">${a
     donnees: [fil(['Guide', '/guide/']), { '@type': 'TechArticle', headline: 'Brancher un écran rond GC9A01 sur ESP32-C3 et y afficher un visage animé', description: t, inLanguage: 'fr', image: og, author: { '@type': 'Organization', name: 'Mokto', url: SITE + '/' } }, { '@type': 'FAQPage', mainEntity: faq.map(([q, r]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: r } })) }],
     corps: `${miettes(['Guide'])}<div class="guide"><h1>Écran rond GC9A01 et ESP32-C3 : le guide</h1>${s}</div>` }); }
 
+// ---- le tuto d'integration ----
+{ const titre = 'Ajouter un visage animé à un site ou un assistant IA : le tuto', t = 'Ajoute un visage animé qui parle à ton site, ton appli ou ton assistant IA : deux fichiers, trois lignes, des exemples à copier. Gratuit et open source.';
+  page('/integrer/', { titre, texte: court(t), prio: .8, visage: true, donnees: [fil(['Mokto parle', '/lecteur/'], ['Tuto d\'intégration', '/integrer/']), { '@type': 'TechArticle', headline: titre, description: t, inLanguage: 'fr', image: og, author: { '@type': 'Organization', name: 'Mokto', url: SITE + '/' } }, { '@type': 'FAQPage', mainEntity: SOUCIS.map(([q, r]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: r } })) }],
+    corps: miettes(['Mokto parle', '/lecteur/'], ['Tuto d\'intégration']) + integrer(DEPOT, persos.length) }); }
+
 // ---- en anglais ----
 const alt = `<link rel="alternate" hreflang="fr" href="${SITE}/"><link rel="alternate" hreflang="en" href="${SITE}/en/"><link rel="alternate" hreflang="x-default" href="${SITE}/en/">`;
 { const t = `Free animated faces and robot eyes for ESP32 and round GC9A01 displays. ${persos.length} characters, ${modeles.length} eye styles, a web editor and flasher, 3D printable shells. No coding.`;
@@ -123,6 +129,7 @@ writeFileSync('public/llms.txt', `# Mokto
 - [Yeux](${SITE}/yeux/) : tous les modèles d'yeux
 - [Guide de montage](${SITE}/guide/) : pièces, câblage GC9A01 vers ESP32-C3, dépannage
 - [Mokto parle](${SITE}/lecteur/) : le visage qui suit la voix
+- [Tuto d'intégration](${SITE}/integrer/) : mettre un visage animé dans un site, une appli ou un assistant IA, avec du code à copier
 - [Coques 3D](${SITE}/coques/) : l'atelier des coques à imprimer
 - [English](${SITE}/en/) : overview and wiring in English
 

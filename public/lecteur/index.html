@@ -17,19 +17,20 @@ pre{margin:0;background:#21123a;color:#fff1c9;border-radius:16px;padding:16px;ov
  <div class="bloc">
   <div><label for="qui">Son visage</label><select id="qui" style="margin-top:6px"></select></div>
   <div class="l" role="group" aria-label="Allure"><button data-vue="coque" aria-pressed="true">Avec sa coque</button><button data-vue="" aria-pressed="false">Visage seul</button><button data-vue="yeux" aria-pressed="false">Yeux seuls</button></div>
-  <h3>Donne-lui du son</h3>
-  <div class="l"><button class="go" id="micro">Il imite ma voix</button><button id="oreille">Il m'écoute (yeux seuls)</button><button id="fichier">Un fichier audio</button><button id="stop" hidden>Arrêter</button><input type="file" id="son" accept="audio/*,video/*" hidden></div>
+  <h3>Avec ta voix ou un son</h3>
+  <div class="l"><button class="go" id="micro">Parler au micro</button><button id="fichier">Un fichier audio</button><button id="stop" hidden>Arrêter</button><input type="file" id="son" accept="audio/*,video/*" hidden></div>
   <audio id="lect" controls hidden style="width:100%"></audio>
   <p id="err" role="alert" hidden></p>
-  <p class="note"><b>Il imite ma voix</b> : sa bouche suit ton micro, ta voix ou de la musique. <b>Il m'écoute</b> : sa bouche reste fermée, seuls ses yeux réagissent.</p>
+  <p class="note" id="diag" hidden style="overflow-wrap:anywhere"></p>
   <p class="note">Le son est analysé sur ton appareil. Il n'est ni enregistré, ni envoyé.</p>
-  <div><label for="txt">Ou écris-lui une phrase</label><textarea id="txt" maxlength="600" style="margin-top:6px">Salut ! Moi, c'est Mokto. Je peux devenir le visage de ton assistant.</textarea></div>
-  <div class="l"><button id="dire">Lui faire dire</button></div>
+  <h3>Avec un texte</h3>
+  <div><label for="txt" style="font-weight:400">Écris une phrase, il la dit. Pas besoin du micro.</label><textarea id="txt" maxlength="600" style="margin-top:6px">Salut ! Moi, c'est Mokto. Je peux devenir le visage de ton assistant.</textarea></div>
+  <div class="l"><button class="go" id="dire">Lui faire dire</button></div>
   <h3>Son état</h3><div class="l" id="etats" role="group" aria-label="État"></div>
   <h3>Son humeur</h3><div class="l" id="humeurs" role="group" aria-label="Humeur"></div>
  </div>
 </div>
-<div class="bloc"><h2>Le mettre ailleurs</h2><p>Télécharge le dossier : le lecteur, ce visage et une page d'exemple qui marche tout de suite, même sans internet.</p><div class="l"><button class="go" id="prendre">Télécharger le dossier</button><a class="bt" href="https://github.com/moktofaces/mokto/blob/main/docs/lecteur.md" target="_blank" rel="noopener">Le mode d'emploi</a></div><pre id="code" tabindex="0" aria-label="Exemple de code"></pre><p class="note" id="lic"></p><p class="note">Le lecteur est open source, sous licence MPL 2.0 : tu peux l'intégrer partout, même dans un produit vendu.</p></div>
+<div class="bloc"><h2>Le mettre ailleurs</h2><p>Télécharge le dossier : le lecteur, ce visage et une page d'exemple qui marche tout de suite, même sans internet.</p><div class="l"><button class="go" id="prendre">Télécharger le dossier</button><a class="bt" href="../integrer/">Le tuto, pas à pas</a></div><pre id="code" tabindex="0" aria-label="Exemple de code"></pre><p class="note" id="lic"></p><p class="note">Le lecteur est open source, sous licence MPL 2.0 : tu peux l'intégrer partout, même dans un produit vendu.</p></div>
 <div class="bloc"><h2>Un Mokto pour ta marque ?</h2><p>Un personnage à ton image, avec son visage, ses humeurs et sa coque. Ou Igloo, Vladou et les autres dans ton produit. Raconte-nous ton projet.</p><div class="l"><a class="bt" href="mailto:contact@moktofaces.com?subject=Un%20Mokto%20pour%20ma%20marque">Écrire à contact@moktofaces.com</a></div></div>
 </main>
 <script src="mokto-lecteur.js"></script><script src="../coques/commun.js"></script><script src="page.js"></script></body></html>

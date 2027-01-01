@@ -31,7 +31,7 @@
 
   class Oreille {
     constructor(ctx) { this.an = ctx.createAnalyser(); this.an.fftSize = 2048; this.pas = ctx.sampleRate / 2048; this.t = new Float32Array(2048); this.f = new Float32Array(1024); this.raz(); }
-    raz() { this.bas = -62; this.haut = -26; this.m = -100; this.f0 = 0; this.avant = 0; this.r = { niveau: 0, ouvert: 0, large: .5, dents: 0, hauteur: 0, attaque: 0, voix: false, db: -100 }; }
+    raz() { this.bas = -62; this.haut = -26; this.sif = .25; this.m = -100; this.f0 = 0; this.avant = 0; this.r = { niveau: 0, ouvert: 0, large: .5, dents: 0, hauteur: 0, attaque: 0, voix: false, db: -100 }; }
     force(a, b) { let s = 0; for (let i = Math.max(1, Math.round(a / this.pas)), z = Math.min(1023, Math.round(b / this.pas)); i <= z; i++) s += 10 ** (this.f[i] / 10); return s; }
     lire(dt) {
       this.an.getFloatTimeDomainData(this.t); frequences(this.t, this.f); return this.mesurer(dt);
@@ -47,6 +47,8 @@
       const grave = this.force(180, 520), a = this.force(560, 1250), i = this.force(1750, 3600), sif = this.force(4200, 9500), db2 = (x, y) => 10 * Math.log10((x + 1e-14) / (y + 1e-14));
       r.dents = Math.max(borne((db2(sif, grave + a + i) + 7) / 7), borne((db2(i, grave + a) - 6) / 8)); const pa = borne((db2(a, grave) + 12) / 20), pi = borne((db2(i, grave + a) + 21) / 14);
       r.ouvert = borne((n * .55 + .45) * (.3 + .7 * pa) * (1 - .8 * r.dents) * (n < .2 ? n * 5 : 1)); r.large = borne(.12 + .85 * pi + .25 * pa * (1 - pi));
+      // une vraie voix n'est pas faite que de « s » : si tout y ressemble, le micro deforme le son, et la bouche suit alors le volume
+      this.sif += (r.dents - this.sif) * borne(dt * .8); if (this.sif > .65) { r.ouvert = Math.max(r.ouvert, n * .85); r.dents = 0; }
       const h = r.dents < .4 ? this.note() : 0; if (h) { const l = Math.log2(h); this.f0 = this.f0 ? this.f0 + (l - this.f0) * borne(dt * .7) : l; r.hauteur += (borne((l - this.f0) * 3, -1, 1) - r.hauteur) * borne(dt * 8); }
       return r;
     }
@@ -127,19 +129,21 @@
     async ecouter(source = 'micro', { role = 'parle', contexte } = {}) {
       this.couper(); const n = this.#src = { n: Symbol() }; let flux = source, aMoi = false;
       if (source === 'micro') { if (!navigator.mediaDevices?.getUserMedia) throw Error('Le micro demande une page en https.');
-        // l'anti-echo efface ce que jouent les enceintes de l'appareil : utile pour ecouter quelqu'un pendant que l'assistant parle, pas pour imiter ce qu'on entend
-        flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: role === 'ecoute', noiseSuppression: true, autoGainControl: false } }); aMoi = true; }
+        // les memes reglages pour les deux roles : ceux qui marchent aussi sur iPhone
+        flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }); aMoi = true; }
       if (this.#src !== n) { if (aMoi) flux.getTracks().forEach(t => t.stop()); return; }
-      const media = typeof HTMLMediaElement !== 'undefined' && flux instanceof HTMLMediaElement, noeud = !media && !(flux instanceof MediaStream), ctx = noeud ? flux.context : contexte ?? (MoktoVisage.contexte ??= new AudioContext()); if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(f => setTimeout(f, 2000))]);      // sans clic, certains navigateurs ne repondent jamais
+      const media = typeof HTMLMediaElement !== 'undefined' && flux instanceof HTMLMediaElement, noeud = !media && !(flux instanceof MediaStream), ctx = noeud ? flux.context : contexte ?? (aMoi ? n.ctx = new AudioContext() : MoktoVisage.contexte ??= new AudioContext());      // un contexte neuf par prise de micro : sur iPhone, la frequence du son change avec le micro, et un ancien contexte n'entend plus rien
+      if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(f => setTimeout(f, 2000))]);      // sans clic, certains navigateurs ne repondent jamais
       if (this.#src !== n) { if (aMoi) flux.getTracks().forEach(t => t.stop()); return; }
-      if (aMoi && ctx.state !== 'running') { flux.getTracks().forEach(t => t.stop()); this.#src = null; throw Error('le navigateur bloque le son, touche encore le bouton.'); }
+      if (aMoi && ctx.state !== 'running') { flux.getTracks().forEach(t => t.stop()); this.#src = null; n.ctx?.close().catch(() => {}); throw Error('le navigateur bloque le son, touche encore le bouton.'); }
       const s = noeud ? flux : media ? (flux.moktoSource ??= ctx.createMediaElementSource(flux)) : ctx.createMediaStreamSource(flux); this.#oreille = new Oreille(ctx); s.connect(this.#oreille.an);
       const muet = ctx.createGain(); muet.gain.value = 0; this.#oreille.an.connect(muet).connect(ctx.destination);      // une analyse reliee a rien peut rester arretee selon le navigateur ; volume zero : on n'entend rien
       if (media && !flux.moktoSorti) { s.connect(ctx.destination); flux.moktoSorti = true; }
-      Object.assign(n, { s, muet, flux: aMoi ? flux : null }); this.#role = role; this.etat = role === 'ecoute' ? 'ecoute' : 'repos'; this.#lancer();
+      Object.assign(n, { s, muet, flux: aMoi ? flux : null }); if (n.ctx) ctx.onstatechange = () => { if (this.#src === n && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };      // un appel ou une autre appli l'a coupe
+      this.#role = role; this.etat = role === 'ecoute' ? 'ecoute' : 'repos'; this.#lancer();
     }
     /** debranche le son, et rend le micro */
-    couper() { const s = this.#src; this.#src = null; if (s?.s) try { s.s.disconnect(this.#oreille.an); s.muet.disconnect(); } catch { /* deja debranche */ } s?.flux?.getTracks().forEach(t => t.stop()); this.#oreille = null; if (s && ['ecoute', 'parle'].includes(this.#etat)) this.etat = 'repos'; }
+    couper() { const s = this.#src; this.#src = null; if (s?.s) try { s.s.disconnect(this.#oreille.an); s.muet.disconnect(); } catch { /* deja debranche */ } s?.flux?.getTracks().forEach(t => t.stop()); if (s?.ctx) { s.ctx.onstatechange = null; if (s.ctx.state !== 'closed') s.ctx.close().catch(() => {}); } this.#oreille = null; if (s && ['ecoute', 'parle'].includes(this.#etat)) this.etat = 'repos'; }
     /** dit un texte avec la voix du navigateur ; voix: false ne fait que bouger la bouche. Rend une promesse, tenue a la fin. */
     dire(texte, { voix = true, langue = 'fr-FR', vitesse = 1, ton = 1 } = {}) {
       this.#texte?.fin(); const mots = [...(texte = String(texte)).matchAll(/\S+\s*/g)].map(m => ({ i: m.index, l: formes(m[0]) })), l = mots.flatMap(m => m.l); if (!l.length) return Promise.resolve();
@@ -159,6 +163,11 @@
     get son() { return { ...this.#voix }; }
     /** le nom du micro utilise, ou null */
     get micro() { return this.#src?.flux?.getAudioTracks()[0]?.label ?? null; }
+    /** pour comprendre un micro qui ne marche pas : l'etat du son, en une ligne */
+    get diagnostic() {
+      const s = this.#src, p = s?.flux?.getAudioTracks()[0], c = s?.s?.context, v = this.#voix, x = n => Number(n ?? NaN).toFixed(2);
+      return `role ${this.#role} | etat ${this.#etat} | son ${c ? c.state + ' ' + c.sampleRate : 'aucun'} | piste ${p ? p.readyState + (p.muted ? ' muette ' : ' ') + (p.getSettings?.().sampleRate ?? '?') : 'aucune'} | db ${x(v.db)} niveau ${x(v.niveau)} ouvert ${x(v.ouvert)} dents ${x(v.dents)} large ${x(v.large)} | bouche ${x(this.#m.o)} | texte ${this.#texte ? 'oui' : 'non'}`;
+    }
 
     #lancer() { if (!this.#raf && this.isConnected && this.#data && this.#vu) this.#raf = requestAnimationFrame(t => { this.#t = t; this.#image(t); }); }
     #entendre(t, dt) {                               // la voix du moment, d'ou qu'elle vienne : le son, un volume donne par l'appli, ou un texte
@@ -172,7 +181,7 @@
     #image(t) {
       const a = this.#a, m = this.#m, dt = Math.min(.1, (t - this.#t) / 1000) || .016; this.#t = t;
       const r = this.#entendre(t, dt), ecoute = !!this.#oreille && this.#role === 'ecoute' && !this.#texte && !this.#main; this.#voix = r ?? { niveau: 0, ouvert: 0, large: .5, dents: 0, hauteur: 0, attaque: 0, voix: false };
-      if (r?.voix) { this.#dernier = t; if (!ecoute && this.#etat === 'repos') this.etat = 'parle'; }
+      if (r?.voix) { this.#dernier = t; if (!ecoute && ['repos', 'reflechit'].includes(this.#etat)) this.etat = 'parle'; }
       const silence = t - this.#dernier, parle = !ecoute && silence < 700, v = this.#voix; if (this.#etat === 'parle' && silence > 700 && !this.#texte) this.etat = 'repos';
       // la bouche s'ouvre vite et se ferme un peu moins vite, comme une vraie
       const vers = (k, c, h, b) => { m[k] = (m[k] + (c - m[k]) * (1 - Math.exp(-dt * (c > m[k] ? h : b)))) || 0; }; vers('o', ecoute ? 0 : v.ouvert, 38, 24); vers('l', v.voix ? v.large : .5, 20, 20); vers('d', v.dents, 30, 20); vers('haut', v.hauteur, 9, 9);

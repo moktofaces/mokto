@@ -86,7 +86,7 @@ for (const t of MODELES) {
 try {
   const { VISAGES, YEUX, simple } = await import('./textes.mjs'), noms = JSON.parse(texte('public/galerie/base.json')).filter(d => !(d.tags ?? []).includes('Pop culture')).map(d => d.nom), titres = new Set();
   for (const n of noms) voir(VISAGES[n], `textes.mjs : ${n} n'a pas de description`); for (const n of ['Classique', ...MODELES.map(t => t.nom)]) voir(YEUX[n], `textes.mjs : les yeux ${n} n'ont pas de description`);
-  const { existsSync } = await import('node:fs'), pages = ['/', '/lecteur/', '/coques/', '/visages/', '/yeux/', '/guide/', '/en/', ...noms.map(n => `/visages/${simple(n)}/`), ...Object.keys(YEUX).map(n => `/yeux/${simple(n)}/`)], plan = texte('public/sitemap.xml');
+  const { existsSync } = await import('node:fs'), pages = ['/', '/lecteur/', '/coques/', '/visages/', '/yeux/', '/guide/', '/integrer/', '/en/', ...noms.map(n => `/visages/${simple(n)}/`), ...Object.keys(YEUX).map(n => `/yeux/${simple(n)}/`)], plan = texte('public/sitemap.xml');
   for (const p of pages) {
     const h = texte(`public${p}index.html`), t = h.match(/<title>(.*?)<\/title>/)?.[1] ?? '', d = h.match(/<meta name="description" content="([^"]*)"/)?.[1].replace(/&#\d+;/g, "'") ?? '';
     voir(t.length > 15 && t.length < 90 && !titres.has(t), `${p} : titre absent, trop long ou en double`); titres.add(t); voir(d.length > 40 && d.length < 175, `${p} : description de ${d.length} caractères`); voir(h.includes(`rel="canonical" href="https://moktofaces.com${p}"`), `${p} : adresse canonique`); voir(plan.includes(`<loc>https://moktofaces.com${p}</loc>`), `${p} : absente de sitemap.xml`);
