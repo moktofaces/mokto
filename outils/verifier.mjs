@@ -66,6 +66,9 @@ for (const l of Object.keys(new Function('return ' + texte('public/langue.js').m
   const lis = (f, r) => { const m = texte(f).match(r)?.[1]; return m ? new Function('return ' + m)() : []; }, K = lis('public/moteur.js', /const COQUES = (\[.*?\]);/), A = lis('public/coques/editeur.js', /const FORMES = (\[.*?\]),/);
   voir(K.length > 0 && JSON.stringify(K) === JSON.stringify(lis('public/recette.js', /F\.COQUES \?\? (\[.*?\]);/)), 'COQUES (moteur.js) et la liste de recette.js doivent nommer les mêmes coques, dans le même ordre');
   voir(nb('serveur/index.js', /coque: \{ type: n\(k\.type \?\? 0, 0, (\d+)\)/) === K.length - 1, 'serveur/index.js n\'accepte pas les mêmes coques que moteur.js');
+  const E = lis('public/coques/editeur.js', /const ECRANS = (\{[\s\S]*?\});/), B = lis('public/coques/editeur.js', /const MESURES = (\{.*?\});\n/), R = lis('serveur/coques.js', /const MATERIEL = (\{.*?\});\n/);
+  voir(Object.keys(E).length > 0 && JSON.stringify(Object.keys(E)) === JSON.stringify(R.ecran?.[0]), 'ECRANS (editeur.js) et MATERIEL (serveur/coques.js) ne connaissent pas les mêmes écrans');
+  voir(Object.entries(B.ecran ?? {}).length > 0 && Object.entries(B.ecran).every(([k, [, a, b]]) => JSON.stringify(R.ecran?.[1]?.[k]) === JSON.stringify([a, b])) && Object.values(E).every(([, m]) => Object.entries(m).every(([k, v]) => v >= B.ecran?.[k]?.[1] && v <= B.ecran[k][2])), 'les bornes des mesures d\'écran diffèrent entre l\'atelier et le serveur');
   voir(A.length === K.length && A.every(f => texte('public/coques/personnages.js').includes(`\n  ${f}: () =>`)), 'FORMES (editeur.js) : il faut une forme de personnages.js par coque, dans l\'ordre de moteur.js');
 }
 

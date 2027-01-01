@@ -6,7 +6,7 @@ const OBJETS = {
   esp: { nom: 'ESP32', nombres: { ...COMMUN, pied: [0, 60] }, choix: { entree: ['usb', 'carte'] }, oui: ['fils', 'raser', 'suit'] },
   trou: { nom: 'Trou', nombres: { ...COMMUN, l: [1, 150], h: [1, 150], p: [1, 200] }, choix: { mode: ['enlever', 'ajouter'], forme: ['cylindre', 'pave', 'sphere'] }, oui: [] },
   coupe: { nom: 'Coupe', nombres: {}, choix: {}, oui: ['tetons', 'suit'] } };
-const MATERIEL = { ecran: [['courant', 'waveshare', 'tactile', 'adafruit'], { l: [20, 90], h: [20, 110], image: [10, 80], verre: [10, 85], verreEp: [.5, 5], ep: [.6, 5], prof: [18, 60] }], esp: [['c3', 's3', 'xiao', 'devkit', 's3devkit'], { l: [10, 60], long: [12, 100], ep: [.6, 3] }] };
+const MATERIEL = { ecran: [['courant', 'carre', 'waveshare', 'tactile', 'adafruit'], { l: [20, 90], h: [20, 110], image: [10, 80], verre: [10, 85], verreEp: [.5, 5], ep: [.6, 5], prof: [18, 60], dessus: [-5, 60] }], esp: [['c3', 's3', 'xiao', 'devkit', 's3devkit'], { l: [10, 60], long: [12, 100], ep: [.6, 3] }] };
 
 // des coques de l'atelier qui n'ont pas de visage a elles dans la galerie
 const SANS_VISAGE = [{ nom: 'Mokto Yeux', coque: { type: 1 }, image: 'Mokto' }];
@@ -17,7 +17,7 @@ export function verifierCoque(d, base, propre, refus) {
   const c = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : refus('couleur invalide'), liste = (v, k) => Array.isArray(v) && v.length === k ? v : refus('format inconnu');
   if (!d || typeof d !== 'object' || !Array.isArray(d.objets) || !d.objets.length || d.objets.length > 40) refus('format inconnu');
   const perso = [...base, ...SANS_VISAGE].find(x => x.nom === d.visage) ?? refus('seules les coques parties d\'un personnage de Mokto peuvent être enregistrées'), M = d.mat ?? {}, V = d.vider ?? {}, S = d.montre, compte = {};
-  const mat = {}; for (const [k, [connus, mesures]] of Object.entries(MATERIEL)) { mat[k] = un(M[k], [...connus, 'perso']); if (mat[k] === 'perso') (mat.perso ??= {})[k] = Object.fromEntries(Object.entries(mesures).map(([m, b]) => [m, n(M.perso?.[k]?.[m], b)])); }
+  const mat = {}; for (const [k, [connus, mesures]] of Object.entries(MATERIEL)) { mat[k] = un(M[k], [...connus, 'perso']); if (mat[k] === 'perso') (mat.perso ??= {})[k] = Object.fromEntries(Object.entries(mesures).filter(([m]) => m !== 'dessus' || M.perso?.[k]?.[m] !== undefined).map(([m, b]) => [m, n(M.perso?.[k]?.[m], b)])); }
   return {
     nom: propre(d.nom, 24) || perso.nom, visage: perso.nom, type: perso.coque.type, couleur: c(d.couleur), accent: c(d.accent),
     rot: typeof d.rot === 'string' && /^[xz]{0,60}$/.test(d.rot) ? d.rot : refus('format inconnu'), taille: n(d.taille, [10, 2000]), k: n(d.k, [.2, 6]), marge: n(d.marge, [0, 15]), dim: liste(d.dim, 3).map(v => Math.round(n(v, [1, 3000]))),

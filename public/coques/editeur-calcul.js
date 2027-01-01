@@ -18,10 +18,10 @@ function faireVide(F, v) {
 }
 
 // ---------- ce que chaque module enlève et ajoute, dans son propre repère
-// Écran E : image (diamètre visible), verre (diamètre), verreEp, l et h (circuit), ep, prof (place derrière). Le rond est en haut du circuit, la languette descend.
+// Écran E : image (diamètre visible), verre (diamètre), verreEp, l et h (circuit), ep, prof (place derrière). Le rond est en haut du circuit, la languette descend. dessus, facultatif : du haut du circuit au haut du verre, quand le rond est plus bas.
 // L'écran se glisse par derrière dans une poche du devant. Un bloc troué s'emboîte derrière lui, et dépasse de la coupe pour s'emboîter aussi dans l'arrière.
 const LEVRE = 2, PAROI = 1.8, FICHES = 14;                      // devant du verre, tour de la poche, hauteur laissée aux fiches Dupont en bas du circuit
-const cadre = E => { const l = E.l + .6, haut = E.l / 2 + .3, bas = Math.max(E.l / 2, E.h - E.l / 2) + .3, av = LEVRE + E.verreEp, dos = av + E.ep; return { l, h: haut + bas, z: (haut - bas) / 2, haut, bas, av, dos, coupe: dos + 5, fin: dos + 9.5 }; };
+const cadre = E => { const l = E.l + .6, c = E.dessus == null ? E.l / 2 : E.dessus + E.verre / 2, haut = c + .3, bas = Math.max(E.dessus == null ? E.l / 2 : E.verre / 2, E.h - c) + .3, av = LEVRE + E.verreEp, dos = av + E.ep; return { l, h: haut + bas, z: (haut - bas) / 2, haut, bas, av, dos, coupe: dos + 5, fin: dos + 9.5 }; };
 const bloc = (K, marge, r, y0, y1) => prisme(K.l + 2 * marge, K.h + 2 * marge, r, y0, y1).translate([0, 0, K.z]);
 const aretes = (K, h) => unir([K.coupe - 2.2, K.coupe + 2.2].flatMap(y => { const p = [[K.l / 2 - .6, y - 1], [K.l / 2 + h, y - .15], [K.l / 2 + h, y + .15], [K.l / 2 - .6, y + 1]]; return [p, p.map(([a, b]) => [-a, b]).reverse()].map(q => plat([q]).extrude(20).translate([0, 0, -10])); }));
 const poche = (K, y1) => bloc(K, 0, .8, 0, y1).add(aretes(K, .5));
@@ -29,12 +29,19 @@ function socle(E) {
   const K = cadre(E), rond = (d, y, h, d2 = d) => cyl(d, h, d2).rotate([-90, 0, 0]).translate([0, y, 0]);
   return rond(E.verre + 4, 0, K.av).add(bloc(K, .5, 2, K.av - 1.2, K.av)).subtract(unir([rond(E.image + .8, -1, K.av + 2), rond(E.image + 3.4, -.01, 1.3, E.image + .8), rond(E.verre + .6, LEVRE, E.verreEp + 5)]));      // rond devant, rectangulaire seulement contre le circuit
 }
-function tenon(E) {                                             // le bloc : un cadre, ouvert en bas pour les fiches ; il n'appuie sur le circuit qu'au milieu des côtés
-  const K = cadre(E), o = Math.min(24, E.l - 8), c = bloc(K, -.15, 1.4, K.dos, K.fin).subtract(unir([bloc(K, -2.4, 1, K.dos - 1, K.fin + 1), pave(-o / 2, K.dos - 1, -K.bas - 1, o, 12, FICHES), pave(-99, K.dos - 1, 13, 198, 2.2, 99), pave(-99, K.dos - 1, -112, 198, 2.2, 99)]));
+function tenon(E, jeu = .15) {                                             // le bloc : un cadre, ouvert en bas pour les fiches ; il n'appuie sur le circuit qu'au milieu des côtés
+  const K = cadre(E), o = Math.min(24, E.l - 8), c = bloc(K, -jeu, 1.4, K.dos, K.fin).subtract(unir([bloc(K, -2.4, 1, K.dos - 1, K.fin + 1), pave(-o / 2, K.dos - 1, -K.bas - 1, o, 12, FICHES), pave(-99, K.dos - 1, 13, 198, 2.2, 99), pave(-99, K.dos - 1, -112, 198, 2.2, 99)]));
   return unir([c, pave(-K.l / 2 + 1, K.dos + 3.5, FICHES - K.bas, K.l - 2, K.fin - K.dos - 3.5, 2.2), aretes(K, .35)]);
 }
-const tenonPlat = E => tenon(E).rotate([90, 0, 0]);
-const essai = E => { const K = cadre(E); return bloc(K, PAROI, 3, 0, K.coupe).subtract(poche(K, K.fin)).add(socle(E)); };
+const tenonPlat = m => m.rotate([-90, 0, 0]);                   // la barre contre le plateau : rien ne s'imprime dans le vide
+// Le kit d'essai d'un écran : l'avant et l'arrière du logement, et trois blocs plus ou moins serrés, marqués de 1 à 3 trous. Tout s'imprime à plat, sans support.
+function kit(E) {
+  const K = cadre(E), o = Math.min(14, E.l / 2 - 4), rond = (d, y, h, d2 = d) => cyl(d, h, d2).rotate([-90, 0, 0]).translate([0, y, 0]), trous = unir([rond(E.image + .8, -1, K.av + 2), rond(E.image + 3.4, -.01, 1.3, E.image + .8), rond(E.verre + .6, LEVRE, E.verreEp + 5)]);
+  const avant = bloc(K, PAROI, 3, 0, K.coupe).subtract(poche(K, K.fin)).add(bloc(K, PAROI, 3, 0, K.av).subtract(trous)).add(socle(E));
+  const arriere = bloc(K, PAROI, 3, K.coupe, K.fin + 2.1).subtract(unir([poche(K, K.fin + .3), bloc(K, -4, 2, K.coupe - 1, K.fin + 9), pave(-o, K.coupe - 1, -K.bas - 5, 2 * o, K.fin, FICHES + 5)]));
+  const b = [.1, .15, .22].map((jeu, i) => tenon(E, jeu).subtract(unir(Array.from({ length: i + 1 }, (_, n) => cyl(1.8, 12, 1.8, 24).translate([(n - i / 2) * 4, K.dos + 6.5, FICHES - K.bas - 5])))));
+  return [['1-avant', avant.rotate([90, 0, 0])], ['2-arriere', tenonPlat(arriere)], ['3-bloc-serre-1-trou', tenonPlat(b[0])], ['4-bloc-normal-2-trous', tenonPlat(b[1])], ['5-bloc-souple-3-trous', tenonPlat(b[2])]].map(([nom, m]) => ({ nom, stl: maillage(m.translate([0, 0, -m.boundingBox().min[2]])) }));
+}
 
 // À quelle profondeur, dans le repère de l'objet, la coupe la plus proche traverse son contour : la première et la dernière fois. Le module entre par là.
 function versCoupe(m, coins, coupes, y0) {
@@ -158,7 +165,7 @@ function calculer(p) {
   for (const a of couleurs) if (!a.m.isEmpty()) { poser(a.nom, 'accent', a.m); Object.assign(pieces[pieces.length - 1], { coul: a.coul, libre: !!a.libre, devant: !!a.devant }); }
   const LE = L.filter(x => x.o.type === 'ecran');
   for (const { o, e } of LE) if (e.couvercle) { let c = F.intersect(e.couvercle[0]).add(e.couvercle[1].intersect(F)); if (enleve.length) c = M.Manifold.difference([c, ...enleve]); const g = c.decompose().filter(m => vol(m) > 40); if (g.length) { c = unir(g); poser('Trappe' + (LE.length > 1 ? ' ' + o.nom : ''), 'trappe', c, c.transform(inverse(o.m)).rotate([90, 0, 0])); } }
-  for (const { o } of LE) poser('Bloc' + (LE.length > 1 ? ' ' + o.nom : ''), 'clips', tenon(p.mat.ecran).transform(o.m), tenonPlat(p.mat.ecran));
+  for (const { o } of LE) poser('Bloc' + (LE.length > 1 ? ' ' + o.nom : ''), 'clips', tenon(p.mat.ecran).transform(o.m), tenonPlat(tenon(p.mat.ecran)));
   chevilles.forEach((c, i) => poser('Tétons' + (chevilles.length > 1 ? ' ' + (i + 1) : ''), 'tetons', c.vue, unir(Array.from({ length: c.n }, (_, k) => c.t.translate([k * 8, 0, 0])))));
   return { pieces, alertes, dehors, petit, acces };
 }
@@ -257,7 +264,7 @@ onmessage = ({ data: d }) => { file = file.then(async () => {
       if (d.quoi === 'personnage') { const q = personnage(d.nom), b = q.corps.boundingBox(); q.corps.numTri(); oublier(); brut = garder(q.corps); unite = Math.max(...b.max.map((x, i) => x - b.min[i])); extras = q.accents.map(a => { a.m.numTri(); return { ...a, m: garder(a.m) }; }); r = { taille: unite, z: q.z, yeux: q.yeux }; }
       if (d.quoi === 'equiper') r = d.p.yeux ? equiperDeux(d.p) : equiper(d.p);
       if (d.quoi === 'juste') r = justeTaille(d.p);
-      if (d.quoi === 'essai') r = maillage(essai(d.mat.ecran).rotate([90, 0, 0]).rotate([180, 0, 0]));
+      if (d.quoi === 'kit') r = kit(d.mat.ecran);
       if (d.quoi === 'forme') { const F = faireForme(d.p), b = F.boundingBox(); r = { modele: maillage(F), dim: b.max.map((x, i) => x - b.min[i]) }; }
       if (d.quoi === 'sens') r = sens(d.p);
       if (d.quoi === 'ranger') r = ranger(d.p);
