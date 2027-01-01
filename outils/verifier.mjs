@@ -43,6 +43,14 @@ for (const [l] of ino.matchAll(/web\.on\([^\n]*/g)) for (const m of l.split('web
 voir(!/web\.(onFileUpload|addHandler|serveStatic|removeMiddleware)\b/.test(ino), 'mokto.ino : une route contourne la porte');
 const sansCarte = essais(); soucis.push(...sansCarte.soucis);
 
+// Les langues : chaque traduction garde les valeurs {} et les balises <1> du francais, et chaque langue proposee a son fichier et son e-mail.
+for (const l of Object.keys(new Function('return ' + texte('public/langue.js').match(/LANGUES = (\{.*?\})/)[1])())) {
+  voir(new RegExp('^  ' + l + ': c => ', 'm').test(texte('serveur/index.js')), `serveur/index.js : pas d'e-mail de connexion en « ${l} »`); if (l === 'fr') continue;
+  let m = {}; new Function('Langue', texte(`public/langues/${l}.js`))({ charger: x => { m = x; } }); const trous = s => (s.match(/<\/?\d+\/?>|\{\}/g) ?? []).sort().join();
+  for (const [k, v] of Object.entries(m)) voir(v && trous(k) === trous(v), `langues/${l}.js : « ${k.slice(0, 60)} » n'a pas les mêmes {} ou <1> que sa traduction`);
+  voir(Object.keys(m).length > 1000, `langues/${l}.js est presque vide`); voir(texte('public/sw.js').includes(`'langues/${l}.js'`), `sw.js ne garde pas langues/${l}.js`);
+}
+
 // Les styles de bouche : autant de noms que de formes, et la même borne partout. Une borne oubliée ferait refuser un visage par le serveur.
 {
   const nbS = nb('public/moteur.js', /STYLES = (\d+)/), noms = f => texte(f).match(/const (?:STYLES_B|BOUCHES) = (\[[\s\S]*?\]);/)?.[1], app = new Function('return ' + noms('public/app.js'))(), rec = new Function('return ' + noms('public/recette.js'))();

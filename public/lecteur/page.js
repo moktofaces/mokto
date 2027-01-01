@@ -29,7 +29,8 @@ if (new URLSearchParams(location.search).has('test')) { $('diag').hidden = false
 $('micro').onclick = () => brancher('micro', 'micro', 'parle'); $('stop').onclick = arreter;
 $('fichier').onclick = () => $('son').click();
 $('son').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const a = $('lect'); await brancher('fichier', a, 'parle'); URL.revokeObjectURL(a.src); a.src = URL.createObjectURL(f); a.hidden = false; a.play().catch(() => erreur('Ce fichier ne se lit pas ici. Essaie un MP3 ou un WAV.')); };
-$('dire').onclick = async () => { erreur(''); arreter(); $('dire').disabled = true; await v.dire($('txt').value); $('dire').disabled = false; };
+$('txt').value = Langue.T($('txt').value);
+$('dire').onclick = async () => { erreur(''); arreter(); $('dire').disabled = true; await v.dire($('txt').value, { langue: { fr: 'fr-FR', en: 'en-US', es: 'es-ES' }[Langue.langue] }); $('dire').disabled = false; };
 document.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { vue = b.dataset.vue; montrer(); });
 groupe('etats', ETATS, 'repos', k => { v.etat = k; }); groupe('humeurs', HUMEURS, 'neutre', k => { v.humeur = k; marquer(); });
 const PHRASES = { repos: 'Il attend.', ecoute: 'Il t\'écoute.', reflechit: 'Il réfléchit…', parle: 'Il parle.', fini: 'C\'est fait !', erreur: 'Il y a un souci.', dort: 'Il dort.' };
@@ -40,7 +41,7 @@ const exemple = () => `<!doctype html>\n<html lang="fr"><meta charset="utf-8"><m
 const lisez = () => `${ici.nom}, un visage Mokto (https://moktofaces.com)\n\nOuvre index.html pour l'essayer. Copie mokto-lecteur.js et ${code(ici.nom)}.js dans ton projet pour l'utiliser.\nLe tuto, avec des exemples à copier : https://moktofaces.com/integrer/\nToutes les fonctions : https://github.com/moktofaces/mokto/blob/main/docs/lecteur.md\n\nLicences\n- Le lecteur (mokto-lecteur.js) : MPL 2.0, https://mozilla.org/MPL/2.0/, code source sur https://github.com/moktofaces/mokto. Tu peux l'intégrer partout, même dans un produit vendu. Si tu modifies ce fichier et que tu le distribues, publie ta version.\n- Le visage : ${ici.auteur === 'Mokto' ? 'création de Mokto, CC BY-NC-SA 4.0. Gratuit en citant Mokto, sans vente ni usage commercial. Pour un usage commercial : contact@moktofaces.com' : 'création de ' + ici.auteur + ', qui en garde les droits.' + (ici.source ? ' Il part de ' + ici.source.nom + ', de ' + ici.source.auteur + ' : cite son nom, et pas d\'usage commercial sans son accord.' : '') + ' La coque dessinée autour (attribut coque) est de Mokto, CC BY-NC-SA 4.0 : pas d\'usage commercial.'}\n`;
 $('prendre').onclick = async () => {
   try { const r = await fetch('mokto-lecteur.js'); if (!r.ok) throw Error(r.status); const o = s => new TextEncoder().encode(s).buffer, n = code(ici.nom), { id, statut, ref, mien, source, ...d } = ici;
-    Coques.donner(Coques.zip([['index.html', o(exemple())], ['mokto-lecteur.js', await r.arrayBuffer()], [n + '.js', o('MoktoLecteur.definir(' + JSON.stringify(n) + ', ' + JSON.stringify(d).replace(/</g, '\\u003c') + ');\n')], ['LISEZMOI.txt', o(lisez())]]), n + '-mokto-lecteur.zip');
+    Coques.donner(Coques.zip([['index.html', o(exemple())], ['mokto-lecteur.js', await r.arrayBuffer()], [n + '.js', o('MoktoLecteur.definir(' + JSON.stringify(n) + ', ' + JSON.stringify(d).replace(/</g, '\\u003c') + ');\n')], ['LISEZMOI.txt', o(lisez().split('\n').map(Langue.T).join('\n'))]]), n + '-mokto-lecteur.zip');
   } catch { erreur('Le téléchargement a échoué. Vérifie ta connexion et réessaie.'); }
 };
 (async () => {

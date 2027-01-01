@@ -120,6 +120,13 @@ const sortir = l => l.map(({ id, statut, json, pseudo, ...r }) => ({ id, statut,
 // la meme chose, sans relire ni reecrire le JSON des visages (environ 20 Ko chacun) : presque pas de calcul, meme pour une page entiere
 const liste = l => new Response('[' + l.map(({ id, statut, json, pseudo, ...r }) => { const x = JSON.stringify(r).slice(1, -1); return '{"id":' + JSON.stringify(id) + ',"statut":' + JSON.stringify(statut) + ',"visage":' + json.slice(0, -1) + ',"auteur":' + JSON.stringify(pseudo) + '}' + (x ? ',' + x : '') + '}'; }).join(',') + ']', { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
+// l'e-mail de connexion, dans la langue du site (public/langue.js)
+const LETTRES = {
+  fr: c => ['Ton code Mokto : ' + c, `Voici ton code pour te connecter à Mokto : ${c}\n\nIl est valable 10 minutes. Si tu n'as rien demandé, ignore ce message.`],
+  en: c => ['Your Mokto code: ' + c, `Here is your code to sign in to Mokto: ${c}\n\nIt is valid for 10 minutes. If you did not ask for it, ignore this message.`],
+  es: c => ['Tu código Mokto: ' + c, `Este es tu código para iniciar sesión en Mokto: ${c}\n\nEs válido durante 10 minutos. Si no lo has pedido, ignora este mensaje.`]
+};
+const lettre = (l, c) => { const [subject, text] = (typeof l === 'string' && Object.hasOwn(LETTRES, l) ? LETTRES[l] : LETTRES.fr)(c); return { subject, text }; };
 async function api(rq, env, a) {
   const url = new URL(rq.url), poste = rq.method === 'POST', t = maintenant();
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
@@ -157,7 +164,7 @@ async function api(rq, env, a) {
     await env.DB.batch([q('INSERT INTO envois VALUES(?,?),(?,?)', m, t, ip, t), q('REPLACE INTO codes VALUES(?,?,?,0,?)', email, sel, await sha(sel + code), t + 600)]);
     if (env.ESSAI === '1' && ['localhost', '127.0.0.1'].includes(url.hostname)) return rendre({ ok: true, essai: code });
     if (!env.RESEND_KEY) refus("l'envoi d'e-mails n'est pas configuré", 503);
-    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: env.EXPEDITEUR, to: [email], subject: 'Ton code Mokto : ' + code, text: `Voici ton code pour te connecter à Mokto : ${code}\n\nIl est valable 10 minutes. Si tu n'as rien demandé, ignore ce message.` }) });
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: env.EXPEDITEUR, to: [email], ...lettre(d.langue, code) }) });
     return r.ok ? rendre({ ok: true }) : refus("le code n'a pas pu être envoyé", 502);
   }
   if (a === 'entrer' && poste) {

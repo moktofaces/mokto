@@ -1,6 +1,6 @@
 {
   "name": "mokto",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "private": true,
   "license": "AGPL-3.0-only AND MPL-2.0 AND CC-BY-NC-SA-4.0",
   "type": "module",
@@ -10,6 +10,8 @@
     "base": "wrangler d1 execute mokto --remote --file=schema.sql",
     "verifier": "node outils/apercu.mjs && node outils/verifier.mjs",
     "video": "node outils/video/faire.mjs",
+    "langues": "node outils/langues.cjs",
+    "marque": "node outils/marque/faire.cjs",
     "publier": "wrangler deploy"
   },
   "devDependencies": {

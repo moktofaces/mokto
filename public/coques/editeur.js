@@ -32,7 +32,7 @@ const mat0 = { ecran: 'courant', esp: 'c3', perso: { ecran: { ...ECRANS.courant[
 const mat3 = () => ({ ecran: choix.ecran === 'perso' ? choix.perso.ecran : ECRANS[choix.ecran][1], esp: choix.esp === 'perso' ? choix.perso.esp : CARTES[choix.esp][1] });
 let couleurs = ['#8a5bd6', '#ee4438'], perso = null, fleches = false;
 let nom = 'mokto', dim = [100, 100, 100], pret = false, choisi = null, pose = null, mode = 'fini', resultat = null, suite = 1, passe = [], futur = [], geste = false;
-const mille = n => (Math.round(n / 1000) * 1000).toLocaleString('fr');
+const mille = n => (Math.round(n / 1000) * 1000).toLocaleString(Langue.langue);
 const objet = id => p.objets.find(o => o.id === id);
 const dire = (t, e) => { $('etat').textContent = t; $('etat').style.color = e ? 'var(--rouge)' : ''; }, aide = t => { $('aide').textContent = t; $('aide').hidden = !t; $('aide').classList.remove('tourne'); }, attendre = t => { aide(t); $('aide').classList.add('tourne'); };
 
@@ -298,7 +298,7 @@ async function depart() {                                      // ?c= une coque 
 const FORMES = ['ronde', 'monstre', 'chat', 'robot', 'citrouille', 'bonnet', 'rocher', 'noel', 'ourson', 'chien', 'grenouille', 'hibou', 'fantome', 'fraise', 'planete', 'arcade', 'vampire', 'momie', 'chevalier', 'pirate', 'sorciere', 'dragon', 'lapin', 'renard', 'lion', 'pingouin', 'requin', 'abeille', 'araignee', 'licorne', 'dinosaure', 'extraterrestre', 'astronaute', 'champignon', 'cactus', 'ananas', 'couronne', 'cupcake', 'poulpe', 'creature'], FORMES_NOM = { Ferraille: 'ferraille' };
 async function galerie() {
   const l = await (await fetch('../galerie/base.json')).json(); visages = l.map(v => ({ nom: v.nom, coque: v.coque, forme: FORMES_NOM[v.nom] ?? FORMES[v.coque.type] ?? 'ronde', d: Mokto.ouvrir(v) })); listerYeux();
-  $('persos').replaceChildren(...visages.map(v => { const c = document.createElement('canvas'), b = el('button', { title: v.nom, onclick: () => prendrePerso(v) }); b.dataset.nom = v.nom; b.dataset.mots = v.nom + ' ' + Mokto.COQUES[v.coque.type] + ' ' + v.forme; const s = el('span', { className: 'tete' }); s.innerHTML = '<svg viewBox="0 0 200 210" aria-hidden="true">' + Mokto.coque(v.coque) + '</svg>'; if (v.d) { const a = new Mokto.Acteur(c); a.charger(v.d); a.figer(1); s.append(c); } b.append(s, el('span', { textContent: v.nom })); return b; })); trier('persos');
+  $('persos').replaceChildren(...visages.map(v => { const c = document.createElement('canvas'), b = el('button', { title: v.nom, onclick: () => prendrePerso(v) }); b.dataset.nom = v.nom; b.dataset.mots = [v.nom, Mokto.COQUES[v.coque.type], v.forme].flatMap(s => [s, Langue.T(s)]).join(' '); const s = el('span', { className: 'tete' }); s.innerHTML = '<svg viewBox="0 0 200 210" aria-hidden="true">' + Mokto.coque(v.coque) + '</svg>'; if (v.d) { const a = new Mokto.Acteur(c); a.charger(v.d); a.figer(1); s.append(c); } b.append(s, el('span', { textContent: v.nom })); return b; })); trier('persos');
 }
 let adapte = false, readapte = false;
 async function majMateriel() {                                  // un seul à la fois : si une mesure change pendant le calcul, on recommence avec la dernière
@@ -343,7 +343,7 @@ $('ouvrir').onclick = () => $('fichier').click(); $('fichier').onchange = async 
 addEventListener('dragover', e => { e.preventDefault(); $('depot').hidden = false; }); addEventListener('dragleave', e => { if (!e.relatedTarget) $('depot').hidden = true; });
 addEventListener('drop', async e => { e.preventDefault(); $('depot').hidden = true; const f = e.dataTransfer.files[0]; if (f) charger(await f.arrayBuffer(), f.name); });
 const LICENCE = `Coque et personnage : création de Mokto, https://moktofaces.com\nLicence CC BY-NC-SA 4.0 : https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr\n\nTu peux imprimer, offrir et modifier ces pièces en citant Mokto.\nTu ne peux pas les vendre, ni les fichiers, ni les objets imprimés.\nLes personnages connus appartiennent à leurs titulaires : aucune licence n'est donnée dessus.\n\nPour un usage commercial, demande d'abord : contact@moktofaces.com\n`;
-$('zip').onclick = () => { if (resultat) donner(zip([...resultat.pieces.map(q => [fichier(q), stl(q.stl)]), ...(perso ? [['LICENCE.txt', new TextEncoder().encode(LICENCE).buffer]] : [])]), nom + '-mokto.zip'); };      // un modele depose reste a son auteur : pas de licence jointe
+$('zip').onclick = () => { if (resultat) donner(zip([...resultat.pieces.map(q => [fichier(q), stl(q.stl)]), ...(perso ? [['LICENCE.txt', new TextEncoder().encode(LICENCE.split('\n').map(Langue.T).join('\n')).buffer]] : [])]), nom + '-mokto.zip'); };      // un modele depose reste a son auteur : pas de licence jointe
 $('prets').innerHTML = PRETS.map(([t, d, l]) => `<div class="bloc"><h3>${t}</h3><p>${d}</p><div class="l">${l.map(([n, f]) => `<a class="bt" href="stl/mokto-${f}.stl" download>${n}</a>`).join('')}</div></div>`).join('');
 try { scene3d(); peindre('#8a5bd6', '#ee4438'); champs(); tout(); galerie().then(depart).catch(x => { console.error(x); dire('Ouvre ton STL ou ton OBJ pour commencer.'); }); } catch (x) { console.error(x); dire('La 3D ne marche pas sur ce navigateur. Tu peux quand même télécharger les coques prêtes.', true); $('ouvrir').disabled = true; }
 }

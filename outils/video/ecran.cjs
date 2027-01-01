@@ -1,7 +1,7 @@
 // filme le vrai site. node ecran.cjs <prise> <ips> ; images dans ui-<prise>/, legendes dans ui-<prise>.json
 const {chromium}=require('playwright'),fs=require('fs');const TRAVAIL=__dirname+'/travail';const prise=process.argv[2],IPS=+process.argv[3]||30,U='http://localhost:8787/';
 (async()=>{const out=`${TRAVAIL}/ui-${prise}`;fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out);
-const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const c=await b.newContext({viewport:{width:1280,height:620},deviceScaleFactor:1.5,serviceWorkers:'block'});
+const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const c=await b.newContext({locale:'fr-FR',viewport:{width:1280,height:620},deviceScaleFactor:1.5,serviceWorkers:'block'});
 // personnages connus : jamais dans la comm
 await c.route('**/galerie/base.json*',async r=>{const l=JSON.parse(fs.readFileSync(__dirname+'/../../public/galerie/base.json','utf8'));r.fulfill({json:l.filter(x=>!x.tags.includes('Pop culture'))})});
 await c.addInitScript(()=>{let H=0,l=[],n=0;performance.now=()=>H;window.requestAnimationFrame=f=>{l.push([++n,f]);return n};window.cancelAnimationFrame=i=>{l=l.filter(x=>x[0]!==i)};

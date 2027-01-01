@@ -14,7 +14,7 @@ function menuRecherche({ titre, quoi, l, plus = [], large }) {
   const cats = ['Tous', ...new Set(l.map(x => x.cat).filter(Boolean))], b = el('div', { className: 'tuiles2' + (large ? '' : ' serre'), role: 'group', ariaLabel: titre }), vide = el('p', { className: 'note', textContent: 'Rien ne correspond à ta recherche.' });
   const ch = el('input', { type: 'search', placeholder: 'Chercher ' + quoi, ariaLabel: 'Chercher ' + quoi, autocomplete: 'off' }), tg = el('div', { className: 'l tags', role: 'group', ariaLabel: 'Genre' }), n = el('span', { className: 'note', role: 'status' }); let cat = cats.includes(catsM[titre]) ? catsM[titre] : 'Tous';
   const vu = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; vu.unobserve(e.target); const v = e.target.vig?.(); if (v) e.target.firstChild.replaceChildren(v); }), { root: d, rootMargin: '200px' });
-  const tuiles = l.map(x => { const t = el('button', { onclick: () => { d.close(); x.f(); } }, el('i', { className: 'mv' }), el('span', { textContent: x.nom }), ...(x.sous ? [el('small', { textContent: x.sous })] : [])); t.setAttribute('aria-pressed', !!x.ici); t.vig = x.vig; t.cle = plat([x.nom, x.cat, x.mots, x.sous].filter(Boolean).join(' ')); t.cat = x.cat; return t; });
+  const tuiles = l.map(x => { const t = el('button', { onclick: () => { d.close(); x.f(); } }, el('i', { className: 'mv' }), el('span', { textContent: x.nom }), ...(x.sous ? [el('small', { textContent: x.sous })] : [])); t.setAttribute('aria-pressed', !!x.ici); t.vig = x.vig; t.cle = plat([x.nom, x.cat, x.mots, x.sous].filter(Boolean).flatMap(s => [s, Langue.T(s)]).join(' ')); t.cat = x.cat; return t; });
   const voir = () => {
     const m = plat(ch.value).split(/\s+/).filter(Boolean), r = tuiles.filter(t => (m.length || cat === 'Tous' || t.cat === cat) && m.every(w => t.cle.includes(w)));      // une recherche regarde dans tous les genres
     b.replaceChildren(...r); r.forEach(t => { if (!t.firstChild.firstChild) vu.observe(t); }); vide.hidden = r.length > 0; n.textContent = r.length + ' sur ' + l.length;
@@ -114,7 +114,7 @@ const adresseDe = d => heberge ? null : d.id ? d.info?.statut === 'public' && d.
 const partager = d => tenter(async () => {
   const url = adresseDe(d); if (!url) return;
   if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: d.nom + ', par ' + d.auteur, url }); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }      // telephone : la fenetre de partage habituelle
-  try { await navigator.clipboard.writeText(url); } catch { prompt('Copie ce lien :', url); return; }      // presse-papier refuse par le navigateur
+  try { await navigator.clipboard.writeText(url); } catch { prompt(Langue.T('Copie ce lien :'), url); return; }      // presse-papier refuse par le navigateur
   const b = $('partage'); b.classList.add('ok'); b.querySelector('span').textContent = 'Lien copié'; clearTimeout(tpart); tpart = setTimeout(finPartage, 2500); dire('Lien copié. Colle-le où tu veux.');
 });
 let tpart; const finPartage = () => { $('partage').classList.remove('ok'); $('partage').querySelector('span').textContent = 'Partager'; };
@@ -141,7 +141,7 @@ const ouvrirLien = () => tenter(async () => {
 });
 function montrer(d, ouvrir) {
   vueH = null; $('z-hum').hidden = false; $('modif').textContent = 'Partir de ce visage'; $('aut').hidden = false;
-  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur; $('aut').append(...votes(d.info));
+  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').translate = !d.id; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur; $('aut').append(...votes(d.info));
   const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
   $('partage').hidden = !adresseDe(d); majParler(); finPartage(); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
 }
@@ -156,7 +156,7 @@ function grilleYeux(m) {
     const a = animer(cv, d); a.humeur = 0; return k;
   }));
 }
-const yeuxTrouves = m => [...yeuxBase(), ...yeuxMiens()].filter(t => !m || t.nom.toLowerCase().includes(m));
+const yeuxTrouves = m => [...yeuxBase(), ...yeuxMiens()].filter(t => !m || (t.nom + ' ' + Langue.T(t.nom)).toLowerCase().includes(m));
 function ouvrirOeil(t, d, nom, n) {                   // la fiche d'une paire d'yeux
   $('o-nom').textContent = t.nom; $('o-sous').textContent = t.sous[0].toUpperCase() + t.sous.slice(1) + (n ? ', sur ' + n + ' visage' + (n > 1 ? 's' : '') : ''); $('o-voir').hidden = !n;
   $('o-voir').onclick = () => { yeuxF = nom; $('oeil').close(); location.hash = 'visages'; }; $('o-poser').onclick = () => poserYeuxEd(t);
@@ -218,7 +218,7 @@ async function chargerRetouches() {
 }
 function montrerH(x) {
   const d = base[0]; if (!d) return; vueH = x; $('z-hum').hidden = true; $('modele').hidden = true; $('signaler').hidden = true; $('rap').hidden = true;
-  $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('aut').append(...votes(x)); $('modif').textContent = 'Partir de cette humeur';
+  $('nom').translate = true; $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('aut').append(...votes(x)); $('modif').textContent = 'Partir de cette humeur';
   perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('partage').hidden = $('f-parler').hidden = $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-ses-yeux').replaceChildren(); majModF(x.id, x.statut, 'h-moderer', x.f.auteur); $('f-plus').hidden = $('signaler').hidden = !x.id || x.statut !== 'public' || !!window.claude?.use; ouvrirFiche();
 }
 $('fermer').onclick = () => $('fiche').close();
@@ -255,7 +255,7 @@ const SVG_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M
 let yeuxG = lire('yeuxG', false); const vu = d => yeuxG ? yeuxSeuls(d) : d;
 const versionYeux = d => F.verifier(F.fermer({ ...yeuxSeuls(d), id: undefined, source: undefined, nom: (d.nom + ' · yeux').slice(0, 24), auteur: d.auteur }));
 // le coeur : sur la carte dans la collection, dans la fiche pour la galerie
-function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, id === 'g-base' ? '' : d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), id === 'g-gardes' && cleV(d), votes(d.info)); perso(c, d); animer(c, () => vu(d)); if (d.cache) k.classList.add('cache'); return k; })); }
+function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, id === 'g-base' ? '' : d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), id === 'g-gardes' && cleV(d), votes(d.info)); perso(c, d); animer(c, () => vu(d)); if (d.id) k.querySelector('.voir').translate = false; if (d.cache) k.classList.add('cache'); return k; })); }
 function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, id !== 'g-hum' && 'humeur:' + x.f.code, votes(x)); k.classList.add('hum'); perso(c, d); jouerH(c, x.f, d); return k; })); }
 // ma collection : les coeurs (genre:ref) et ce qu'ils designent, charges a la connexion
 let coeurs = new Set(), gardes = { base: [], visages: [], humeurs: [] }, packs = [];
@@ -371,7 +371,7 @@ async function majMesCoques() {
 const VUES = { galerie: 'Visages', visages: 'Visages', communaute: 'Visages', yeux: 'Yeux', 'galerie-humeurs': 'Humeurs', 'galerie-coques': 'Coques' }, FILTRES = ['Visages', 'Yeux', 'Humeurs', 'Coques'];
 let filtreG = 'Visages', tagG = null;
 function filtrer() {
-  const m = $('cherche').value.trim().toLowerCase(), ok = d => (!tagG || tagsDe(d).has(tagG)) && (!yeuxF || nomYeux(d) === yeuxF) && (!m || (d.nom + ' ' + d.auteur).toLowerCase().includes(m)), l = com.filter(ok), lh = hcom.filter(x => !m || (x.f.nom + ' ' + x.f.auteur).toLowerCase().includes(m)), lb = base.filter(d => ok(d) && (!d.cache || moi?.admin));
+  const m = $('cherche').value.trim().toLowerCase(), ok = d => (!tagG || tagsDe(d).has(tagG)) && (!yeuxF || nomYeux(d) === yeuxF) && (!m || (d.nom + ' ' + d.auteur).toLowerCase().includes(m)), l = com.filter(ok), lh = hcom.filter(x => !m || (x.f.nom + ' ' + Langue.T(x.f.nom) + ' ' + x.f.auteur).toLowerCase().includes(m)), lb = base.filter(d => ok(d) && (!d.cache || moi?.admin));
   const n = m ? [lb.length + l.length, yeuxTrouves(m).length, lh.length, coquesTrouvees(m).flat().length] : null;      // pendant une recherche, chaque onglet dit combien il en a
   choix('g-filtres', FILTRES.map((t, i) => n ? t + ' (' + n[i] + ')' : t), FILTRES.indexOf(filtreG), i => { location.hash = ['visages', 'yeux', 'galerie-humeurs', 'galerie-coques'][i]; });
   const v = filtreG === 'Visages'; $('z-visages').hidden = $('g-tags').hidden = !v; $('z-yeux').hidden = filtreG !== 'Yeux'; $('z-humeurs').hidden = filtreG !== 'Humeurs'; $('z-coques').hidden = filtreG !== 'Coques';
@@ -465,7 +465,7 @@ const majAdmin = () => tenter(async () => {
 });
 $('f-equipe').onsubmit = e => { e.preventDefault(); tenter(async () => { await api('role', { email: $('eq-mail').value.trim(), role: 'moderateur' }); $('eq-mail').value = ''; dire('Modérateur nommé. Il verra la modération en rechargeant la page.'); majAdmin(); }); };
 let adresse = '';
-$('f-mail').onsubmit = e => { e.preventDefault(); tenter(async () => { adresse = $('c-email').value.trim(); const r = await api('code', { email: adresse }); $('f-entrer').hidden = false; $('c-code').value = ''; $('c-code').focus(); dire(r.essai ? 'Mode essai sur ton ordinateur. Ton code : ' + r.essai : 'Code envoyé à ' + adresse + '. Regarde aussi dans les indésirables.'); }); };
+$('f-mail').onsubmit = e => { e.preventDefault(); tenter(async () => { adresse = $('c-email').value.trim(); const r = await api('code', { email: adresse, langue: Langue.langue }); $('f-entrer').hidden = false; $('c-code').value = ''; $('c-code').focus(); dire(r.essai ? 'Mode essai sur ton ordinateur. Ton code : ' + r.essai : 'Code envoyé à ' + adresse + '. Regarde aussi dans les indésirables.'); }); };
 $('f-entrer').onsubmit = e => { e.preventDefault(); tenter(async () => { await api('entrer', { email: adresse, code: $('c-code').value.trim() }); $('f-entrer').hidden = true; const v = lire('carte3', null) ? carte : [], h = hcarte; await quiSuisJe(); dire('Te voilà connecté.'); mettreDeCote(v, h); proposer(); }); };
 $('c-pseudo-ok').onclick = () => tenter(async () => { moi.pseudo = (await api('pseudo', { pseudo: $('c-pseudo').value })).pseudo; moi.pseudoRefuse = null; dire('Pseudo enregistré.'); await rafraichir(); majCompte(); });
 $('c-sortir').onclick = () => tenter(async () => { await api('sortir', {}); moi = null; ident = null; majCompte(); dire('Tu es déconnecté.'); });
@@ -816,7 +816,7 @@ function mesYeux(z, o, fin) {
     el('option', { value: '', textContent: l.length ? 'Choisir…' : 'Aucun pour l\'instant' }), ...l.map((m, i) => el('option', { value: i, textContent: m.nom + ' · ' + m.tpl })));
   z.append(el('div', { className: 'champ' }, el('label', { htmlFor: 'e-mes', textContent: 'Mes yeux' }), s));
   if (o.modele) z.append(el('button', { textContent: 'Garder ces yeux dans « Mes yeux »', onclick: () => {
-    const nom = prompt('Nom de ces yeux ?', o.modele.tpl); if (!nom) return;
+    const nom = prompt(Langue.T('Nom de ces yeux ?'), o.modele.tpl); if (!nom) return;
     if (!ecrire('mes-yeux', [{ ...structuredClone(o.modele), nom: nom.trim().slice(0, 24) }, ...l].slice(0, 40))) return dire('Plus de place pour garder ces yeux : supprime-en dans « Mes yeux ».'); majElts(); dire('Gardés dans « Mes yeux ». Tu peux les poser sur un autre visage.');
   } }));
 }
