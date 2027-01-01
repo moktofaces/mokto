@@ -9,7 +9,7 @@ npm run video -- paysage       # 1 min 57, le tuto pour YouTube et Facebook
 npm run video -- affiches      # les six images
 npm run video -- turbo         # 16 s, coupes sèches au rythme, électro ; en vertical et en paysage
 npm run video -- douce         # 29 s, lente, lo-fi ; en vertical et en paysage
-npm run video -- tuto-yeux     # 1 min 50 environ, le tuto des yeux : deux écrans et la coque Mokto Yeux, en paysage
+npm run video -- tuto-yeux     # 1 min 44, le tuto des yeux : deux écrans et la coque Mokto Yeux, en paysage
 npm run video -- yeux          # 26 s, rien que les yeux, et la coque à deux écrans ; en vertical et en paysage
 npm run video -- arcade        # 25 s, comme un jeu vidéo, chiptune ; en vertical et en paysage
 ```

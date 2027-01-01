@@ -1,7 +1,7 @@
 # musique de la version large : meme palette de sons, couplets calmes et refrains. python3 musique-paysage.py m.wav total ouverture,montage,vie,fin bruitages.json
 import re,sys,json
 src=open(__file__.replace('-paysage.py','.py')).read();D=float(sys.argv[2]);tp=[float(x) for x in sys.argv[3].split(',')]
-tete=src[:src.index('# intro calme')].replace('int(33.5*sr)',f'int({D}*sr)');exec(tete)
+tete=src[:src.index('# intro calme')].replace('int(39.5*sr)',f'int({D}*sr)');exec(tete)
 for i,n in enumerate((72,67,64)): put(.1+i*.45,note(m(n),.9,.13))
 put(1.6,pop(420,.4));put(1.6,cl(.3))
 suites=[acc,[(65,69,72),(67,71,74),(64,67,71),(57,60,64)],[(57,60,64),(65,69,72),(60,64,67),(67,71,74)]]
