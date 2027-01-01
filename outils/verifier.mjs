@@ -69,7 +69,7 @@ for (const l of Object.keys(new Function('return ' + texte('public/langue.js').m
   voir(A.length === K.length && A.every(f => texte('public/coques/personnages.js').includes(`\n  ${f}: () =>`)), 'FORMES (editeur.js) : il faut une forme de personnages.js par coque, dans l\'ordre de moteur.js');
 }
 
-const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'public/lecteur', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
+const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/remix.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'public/lecteur', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
 for (const f of js) voir(!spawnSync(process.execPath, ['--check', f]).status, 'erreur de syntaxe dans ' + f);
 JSON.parse(texte('public/galerie/base.json'));
 
@@ -86,7 +86,7 @@ for (const t of MODELES) {
 
 // les regles de publication : la meme version partout, et un texte change demande une nouvelle version (les anciennes empreintes restent ici)
 {
-  const TEXTES = { 1: '40cc02ed290cc76914b80e808a6832da7afc5333b264aae3a5ecfff7fa7e17e5', 2: 'e7e0a65d075476b7314fbf7e74f07b2c1ba02ab16ae62aeec21ae32ee03c5b97' }, h = texte('public/index.html'), t = h.match(/<div id="regles">[\s\S]*?(?=<\/div>)/)?.[0] ?? '', v = +h.match(/Règles de publication \(version (\d+)\)/)?.[1];
+  const TEXTES = { 1: '40cc02ed290cc76914b80e808a6832da7afc5333b264aae3a5ecfff7fa7e17e5', 2: 'e7e0a65d075476b7314fbf7e74f07b2c1ba02ab16ae62aeec21ae32ee03c5b97', 3: '6e2b4b98867cfdc42780eaa56881d3508798d3a1632479d108488169c673e99d' }, h = texte('public/index.html'), t = h.match(/<div id="regles">[\s\S]*?(?=<\/div>)/)?.[0] ?? '', v = +h.match(/Règles de publication \(version (\d+)\)/)?.[1];
   for (const f of ['public/app.js', 'serveur/index.js']) voir(+texte(f).match(/const REGLES = (\d+);/)?.[1] === v, `${f} : REGLES n'est pas la version ${v} d'index.html`);
   voir(createHash('sha256').update(t).digest('hex') === TEXTES[v], 'règles de publication : le texte a changé, il faut une nouvelle version (index.html, app.js, serveur/index.js, verifier.mjs)');
 }

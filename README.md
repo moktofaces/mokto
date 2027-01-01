@@ -28,6 +28,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 - [Parler à la carte par USB](docs/usb.md)
 - [Deux écrans, un œil sur chacun](docs/mode-eyes.md)
 - [Mettre un Mokto dans son assistant, son site ou son appli](docs/lecteur.md)
+- [La galerie : statuts, votes, versions, remix, historique](docs/galerie.md)
 - [Les humeurs](docs/humeurs.md), [les yeux en calques](docs/yeux-calques.md), [l'atelier des coques](docs/atelier-coques.md)
 - [Ce qui change à chaque version](CHANGELOG.md)
 
@@ -76,6 +77,8 @@ Ensuite, une version se publie toute seule : mets le numéro dans `VERSION`, `pa
     npm run firmware -- tout    pour les quatre puces, avant de publier
 
 La première fois, les outils s'installent dans le dossier `.mokto` de ton compte : environ 1,7 Go à télécharger et 7 Go sur le disque. L'IDE Arduino n'est pas touché. Pour les mettre ailleurs, définis la variable `MOKTO_OUTILS`.
+
+`npm run essais` essaie le serveur pour de vrai, sur une base jetable : votes, droits des modérateurs, versions, remix. Une vingtaine de secondes, et rien à installer de plus.
 
 `npm run verifier` contrôle les versions, le découpage de la mémoire et la taille des programmes. Avec un compilateur C++ (`g++` ou `clang++`), il essaie aussi les règles d'accès de la carte (`sources-firmware/controles.h`).
 
@@ -143,7 +146,9 @@ En bref : **imprime, offre, modifie, mais ne vends pas ce que tu n'as pas créé
 | | Pour soi, en cadeau | Vendre |
 |---|---|---|
 | Ta création : ton visage, ta propre coque | oui | oui |
-| Un personnage ou une coque de Mokto, même modifiés | oui, en citant Mokto | non |
+| Un personnage ou une coque de Mokto | oui, en citant Mokto | non |
+| Ton remix d'un personnage original de Mokto, publié sur le site | oui, en citant Mokto | oui, si au moins 40 % du dessin a changé, sans la coque ni le nom |
+| Ton remix du visage de quelqu'un d'autre | s'il autorise les remix, en le citant | s'il le permet, et si au moins 40 % du dessin a changé |
 | La création de quelqu'un d'autre | oui, en citant son auteur | seulement avec son accord |
 | Un personnage connu (Pikachu, Spider-Man, etc.) | aucune licence donnée | non |
 
@@ -154,7 +159,8 @@ Vendre, c'est aussi vendre un objet imprimé, un kit ou un fichier, ou s'en serv
 - **Les créations de Mokto** : [CC BY-NC-SA 4.0](LICENSE-CREATIONS.txt), ni l'AGPL ni la MPL. Tu peux les imprimer, les partager et les modifier en citant Mokto, mais pas les vendre. Cette partie n'est donc pas « open source » au sens strict. Ce sont :
   - les coques : `coques/`, `public/coques/stl/`, `public/coques/personnages.js`, les dessins de coque de `public/moteur.js` (`COQUES` et `coque()`), et toutes les pièces que l'atelier 3D en tire. Une exception : `mokto-lecteur.js` contient ces dessins, et peut être distribué entier dans un produit commercial tant qu'aucune coque de Mokto n'y est montrée ;
   - les 45 personnages originaux de `outils/visages.js` et `public/galerie/base.json` : Mokto, Boulon, Potiron, Cyclopin, Moustique, Flocon, Bandelette, Rocaille, Papi Noël, Ferraille, Bambou, Croquette, Coasse, Hulotte, Bigorneau, Drapinou, Vladou, Grumdur, Babou, Sonar, Fraisie, Braisou, Mygalette, Cosmo, Gontran, Grimaude, Tisonnin, Capucin, Filou, Gaspard, Igloo, Quenotte, Butine, Paillette, Raptou, Zibulon, Orbite, Girolle, Piko, Ananou, Majesté, Muffinet, Octave, Ampère et Pixou.
-- **Les créations de la communauté** (visages, yeux, humeurs) restent à leurs auteurs. Mokto n'en donne aucun droit de vente.
+- **Les visages de la communauté** restent à leurs auteurs. Chacun choisit, à la publication : pas de remix, remix sans vente (CC BY-NC-SA 4.0), ou la même licence avec la vente permise pour un remix qui change au moins 40 % du dessin. Le détail : [docs/galerie.md](docs/galerie.md).
+- **Les humeurs et les coques de la communauté** restent aussi à leurs auteurs. Mokto n'en donne aucun droit de vente.
 - **Les personnages connus** de la galerie (Pikachu, Spider-Man, etc.) sont des hommages de fans, non officiels et sans lien avec les ayants droit. Leurs noms et leurs personnages appartiennent à leurs titulaires : aucune licence n'est donnée dessus. Un ayant droit peut demander un retrait en ouvrant un ticket.
 - **Le nom et le logo Mokto** ne sont pas couverts par ces licences.
 

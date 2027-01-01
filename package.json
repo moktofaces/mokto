@@ -9,6 +9,7 @@
     "firmware": "node outils/firmware.mjs",
     "base": "wrangler d1 execute mokto --remote --file=schema.sql",
     "verifier": "node outils/apercu.mjs && node outils/verifier.mjs",
+    "essais": "node outils/essais-serveur.mjs",
     "video": "node outils/video/faire.mjs",
     "langues": "node outils/langues.cjs",
     "marque": "node outils/marque/faire.cjs",

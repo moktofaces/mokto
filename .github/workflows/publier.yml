@@ -25,6 +25,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run verifier -- "$GITHUB_REF_NAME"
+      - run: npm run essais
       - run: npx wrangler deploy --dry-run
       - name: Tables, puis site
         env:

@@ -141,7 +141,7 @@ const ouvrirLien = () => tenter(async () => {
 });
 function montrer(d, ouvrir) {
   vueH = null; $('z-hum').hidden = false; $('modif').textContent = 'Partir de ce visage'; $('aut').hidden = false;
-  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').translate = !d.id; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur; $('aut').append(...votes(d.info));
+  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').translate = !d.id; $('nom').textContent = d.nom; $('aut').textContent = 'par ' + d.auteur; $('aut').append(...votes(d.info)); majAime();
   const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
   $('partage').hidden = !adresseDe(d); majParler(); finPartage(); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
 }
@@ -182,13 +182,18 @@ function majFicheX(d) {
     if (courant !== d) return; const r = recus(l); $('f-remix').hidden = !r.length; $('f-remix-t').textContent = 'Ses remix (' + r.length + ')'; oublier($('f-remix-l'));
     $('f-remix-l').replaceChildren(...r.map(v => { const c = el('canvas', { className: 'rond' }); animer(c, v); return el('button', { title: v.nom + ', par ' + v.auteur, onclick: () => montrer(v) }, c, el('span', { textContent: v.nom })); }));
   }).catch(() => {});
-  majAdminF(d); majModF(d.id, d.info?.statut, 'moderer', d.auteur);
+  const i = d.info, L = i?.statut === 'public' ? { non: 'Pas de remix', oui: 'Remix sans vente', vente: 'Remix avec vente' }[i.licence] : null;
+  $('f-licence').hidden = !L; $('f-licence').firstChild.textContent = L ?? '';
+  majAdminF(d); majModF(d.id, d.info?.statut, 'moderer', d.auteur, d.info);
 }
-// publier sans attendre les votes, ou retirer un visage ou une humeur, depuis sa fiche : moderateurs et admin. Le serveur refuse de toute facon les autres.
+// accepter, refuser ou retirer un visage, publier une humeur sans attendre les votes ou la retirer, depuis sa fiche : moderateurs et admin. Le serveur refuse de toute facon les autres.
 const modo = () => !!moi && ['admin', 'moderateur'].includes(moi.role);
-function majModF(id, statut, action, pseudo) {
+function majModF(id, statut, action, pseudo, i) {      // i : les informations d'un visage (sa date, et si c'est une nouvelle version)
+  const visage = action === 'moderer', version = i?.version ? { version: true } : {}; $('fp-t').textContent = visage ? 'Accepter : il marche et n\'est pas choquant' : 'Publier sans attendre les votes'; $('fp-pq').hidden = visage; $('fp-ok').textContent = visage ? i?.version ? 'Accepter la nouvelle version' : 'Accepter et publier' : 'Publier maintenant';
+  $('fm-refus').hidden = !visage || statut !== 'attente'; $('fm-ok').hidden = $('fm-note').hidden = !!i?.version; $('fm-t').textContent = visage && statut === 'attente' ? 'Refuser ou retirer' : 'Retirer';
+  $('fm-refus').onclick = () => tenter(async () => { await api(action, { id, faire: 'refuse', motif: $('fm-motif').value, texte: $('fm-texte').value, ...version }); $('fiche').close(); dire('Visage refusé.'); await apresMod(); });
   const enLigne = ['public', 'attente'].includes(statut); $('fp-z').hidden = statut !== 'attente'; $('fp-texte').value = ''; $('fp-motif').selectedIndex = 0;
-  $('fp-ok').onclick = () => tenter(async () => { await api(action, { id, faire: 'public', motif: $('fp-motif').value, texte: $('fp-texte').value }); $('fiche').close(); dire(action === 'h-moderer' ? 'Humeur publiée.' : 'Visage publié.'); await apresMod(); });
+  $('fp-ok').onclick = () => tenter(async () => { await api(action, { id, faire: 'public', ...(visage ? { maj: i.maj, ...version } : { motif: $('fp-motif').value, texte: $('fp-texte').value }) }); $('fiche').close(); dire(action === 'h-moderer' ? 'Humeur publiée.' : 'Visage publié.'); await apresMod(); });
   const bp = $('fm-pseudo'), dit = () => { delete bp.dataset.sur; bp.className = ''; bp.ariaLabel = null; bp.textContent = 'Refuser le pseudo « ' + pseudo + ' »'; }; dit();
   bp.onclick = () => { if (!bp.dataset.sur) return demander(bp, 'Confirmer : refuser « ' + pseudo + ' »'); tenter(async () => { const r = await api('pseudo-refuser', { id, genre: action === 'h-moderer' ? 'humeur' : 'visage', pseudo }); $('fiche').close(); dire('Pseudo remplacé par « ' + r.pseudo + ' ».'); await apresMod(); }); dit(); };
   $('f-mod').hidden = !modo() || !id || !enLigne; $('f-mod').open = false; $('fm-texte').value = '';
@@ -219,7 +224,7 @@ async function chargerRetouches() {
 function montrerH(x) {
   const d = base[0]; if (!d) return; vueH = x; $('z-hum').hidden = true; $('modele').hidden = true; $('signaler').hidden = true; $('rap').hidden = true;
   $('nom').translate = true; $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('aut').append(...votes(x)); $('modif').textContent = 'Partir de cette humeur';
-  perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('partage').hidden = $('f-parler').hidden = $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-ses-yeux').replaceChildren(); majModF(x.id, x.statut, 'h-moderer', x.f.auteur); $('f-plus').hidden = $('signaler').hidden = !x.id || x.statut !== 'public' || !!window.claude?.use; ouvrirFiche();
+  perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('partage').hidden = $('f-parler').hidden = $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-licence').hidden = $('aime').hidden = true; $('f-ses-yeux').replaceChildren(); majModF(x.id, x.statut, 'h-moderer', x.f.auteur); $('f-plus').hidden = $('signaler').hidden = !x.id || x.statut !== 'public' || !!window.claude?.use; ouvrirFiche();
 }
 $('fermer').onclick = () => $('fiche').close();
 $('fiche').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.close(); };      // clic a cote de la fiche
@@ -240,7 +245,21 @@ function boutonCoeur(cle, nom) {                       // garder dans ma collect
 }
 // votes d'un visage ou d'une humeur publies : pouces et nombres ; rien s'il n'en a pas (visage de base, ou publie directement par la moderation)
 const SVG_POUCE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5v10H3.5v-10zM7 10.5l4-7.5c1.7 0 2.8 1.2 2.5 2.9L12.9 9.5h5.6a2 2 0 0 1 2 2.4l-1.3 7a2 2 0 0 1-2 1.6H7"/></svg>';
-const votes = i => i?.statut === 'public' && (i.pour || i.contre) ? [pouces(i)] : [];
+const SVG_AIME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5v10H3.5v-10zM7 10.5l4-7.5c1.7 0 2.8 1.2 2.5 2.9L12.9 9.5h5.6a2 2 0 0 1 2 2.4l-1.3 7a2 2 0 0 1-2 1.6H7"/></svg>';
+function votes(i, court) {      // court : sur une petite carte
+  if (i?.statut !== 'public') return []; if (i.aime === undefined) return i.pour || i.contre ? [pouces(i)] : [];
+  const e = el('span', { className: 'votes' }), n = el('span', { className: 'pouce haut', role: 'img', ariaLabel: i.aime + ' J\'aime', title: i.aime + ' J\'aime' }); n.innerHTML = SVG_AIME; n.append(i.aime); if (i.aime) e.append(n); if (i.valide) e.append(el('span', { className: 'valide', title: 'Validé par la commu', textContent: court ? 'Validé' : 'Validé par la commu' })); return e.childNodes.length ? [e] : [];
+}
+// « J'aime ce visage » : une voix par compte, jamais pour soi (le serveur controle)
+let mesAimes = new Set();
+function majAime() {
+  const d = courant, b = $('aime'), i = d?.info; b.hidden = !!vueH || i?.statut !== 'public' || !!i.version || heberge || aMoi(d); if (b.hidden) return;
+  const o = mesAimes.has(d.id); b.setAttribute('aria-pressed', o); b.lastChild.textContent = o ? 'Tu aimes ce visage' : 'J\'aime ce visage';
+}
+$('aime').onclick = () => tenter(async () => {
+  const d = courant; if (!moi) { $('fiche').close(); return versCompte('Connecte-toi pour dire que tu aimes ce visage.'); } $('aime').disabled = true;
+  try { const r = await api('aimer', { id: d.id, oui: !mesAimes.has(d.id) }); if (r.oui) mesAimes.add(d.id); else mesAimes.delete(d.id); const neuf = r.valide && !d.info.valide; for (const c of new Set([d, ...com.filter(c => c.id === d.id)])) Object.assign(c.info, { aime: r.aime, valide: r.valide }); filtrer(); if (courant === d && !vueH) montrer(d); dire(neuf ? '« ' + d.nom + ' » est validé par la commu !' : r.oui ? 'C\'est noté, tu aimes « ' + d.nom + ' ».' : 'Ton « J\'aime » est retiré.'); } finally { $('aime').disabled = false; }
+});
 function pouces(i) {
   const p = (n, k) => { const e = el('span', { className: 'pouce ' + k, ariaHidden: 'true' }); e.innerHTML = SVG_POUCE; e.append(n); return e; };
   return el('span', { className: 'votes', role: 'img', ariaLabel: i.pour + ' pour, ' + i.contre + ' contre', title: i.pour + ' pour, ' + i.contre + ' contre' }, p(i.pour, 'haut'), p(i.contre, 'bas'));
@@ -255,7 +274,7 @@ const SVG_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M
 let yeuxG = lire('yeuxG', false); const vu = d => yeuxG ? yeuxSeuls(d) : d;
 const versionYeux = d => F.verifier(F.fermer({ ...yeuxSeuls(d), id: undefined, source: undefined, nom: (d.nom + ' · yeux').slice(0, 24), auteur: d.auteur }));
 // le coeur : sur la carte dans la collection, dans la fiche pour la galerie
-function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, id === 'g-base' ? '' : d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), id === 'g-gardes' && cleV(d), votes(d.info)); perso(c, d); animer(c, () => vu(d)); if (d.id) k.querySelector('.voir').translate = false; if (d.cache) k.classList.add('cache'); return k; })); }
+function grilleG(id, l) { oublier($(id)); $(id).replaceChildren(...l.map(d => { const [k, c] = carteG(d.nom, id === 'g-base' ? '' : d.auteur, () => montrer(d, 1), () => dansCarte(d) >= 0, () => basculer(d), id === 'g-gardes' && cleV(d), votes(d.info, true)); perso(c, d); animer(c, () => vu(d)); if (d.id) k.querySelector('.voir').translate = false; if (d.cache) k.classList.add('cache'); return k; })); }
 function grilleH(id, l) { oublier($(id)); const d = base[0]; $(id).replaceChildren(...(d ? l : []).map(x => { const [k, c] = carteG(x.f.nom, x.f.auteur, () => montrerH(x), () => enCarte(x.f) >= 0, () => { if (enCarte(x.f) >= 0) retirerH(x.f); else poserH(x.f); }, id !== 'g-hum' && 'humeur:' + x.f.code, votes(x)); k.classList.add('hum'); perso(c, d); jouerH(c, x.f, d); return k; })); }
 // ma collection : les coeurs (genre:ref) et ce qu'ils designent, charges a la connexion
 let coeurs = new Set(), gardes = { base: [], visages: [], humeurs: [] }, packs = [];
@@ -325,9 +344,10 @@ async function connecter() {
   }
   majCoques(); await rafraichir(); await majHumeurs(); await quiSuisJe().catch(() => {}); return null;
 }
-let suite = 0;
-const rafraichir = async () => { const l = await api('galerie'); suite = l.length === 24 ? 1 : 0; recevoir(recus(l)); };
-$('plus').onclick = () => tenter(async () => { const l = await api('galerie?p=' + suite); suite = l.length === 24 ? suite + 1 : 0; const vus = new Set(com.map(c => c.id)); recevoir([...com, ...recus(l).filter(c => !vus.has(c.id))]); });
+// deux onglets : les visages valides par la communaute, et les nouveautes (acceptes par la moderation, pas encore valides)
+let suite = { 1: 0, 0: 0 }, ongletC = null;
+const rafraichir = async () => { const [v, n] = await Promise.all([api('galerie?v=1'), api('galerie?v=0')]); suite = { 1: +(v.length === 24), 0: +(n.length === 24) }; recevoir(recus([...v, ...n])); };
+$('plus').onclick = () => tenter(async () => { const o = ongletC, l = await api('galerie?v=' + o + '&p=' + suite[o]); suite[o] = l.length === 24 ? suite[o] + 1 : 0; const vus = new Set(com.map(c => c.id)); recevoir([...com, ...recus(l).filter(c => !vus.has(c.id))]); });
 function recevoir(l) {
   if (!l) { $('etat-com').hidden = false; $('etat-com').textContent = "La galerie communautaire n'est pas joignable pour le moment. Tu peux utiliser les personnages Mokto."; return; }
   com = l; filtrer(); ronde();
@@ -379,10 +399,13 @@ function filtrer() {
   $('g-tags').replaceChildren(...['Toutes', ...F.TAGS].map((t, i) => { const b = el('button', { textContent: t, onclick: () => { tagG = i ? t : null; filtrer(); } }); b.setAttribute('aria-pressed', (tagG ?? 'Toutes') === t); return b; }));
   { const y = el('button', { className: 'yeuxb', textContent: 'Yeux seuls', title: 'Sans le fond de couleur ni la bouche : les yeux sur fond noir', onclick: basculerYeux }); y.setAttribute('aria-pressed', yeuxG); $('g-tags').append(y); }
   if (yeuxF) { const b = el('button', { textContent: 'Yeux : ' + yeuxF + ' ✕', title: 'Enlever ce filtre', onclick: () => { yeuxF = null; filtrer(); } }); b.setAttribute('aria-pressed', true); $('g-tags').prepend(b); }
-  if (v) { grilleG('g-base', lb); grilleG('g-com', l); } else if (filtreG === 'Yeux') grilleYeux(m); else if (filtreG === 'Coques') grilleCoques(m); else grilleH('g-hum', lh);
-  $('plus').hidden = !suite; $('z-base').hidden = !lb.length;
+  const estV = d => !!d.info?.valide, lv = l.filter(estV), ln = l.filter(d => !estV(d)), oc = ongletC ?? (com.some(estV) ? 1 : 0); $('g-etat').hidden = !com.length || !!depot;
+  choix('g-etat', ['Validés par la commu (' + lv.length + (suite[1] ? '+' : '') + ')', 'Nouveautés (' + ln.length + (suite[0] ? '+' : '') + ')'], oc ? 0 : 1, i => { ongletC = i ? 0 : 1; filtrer(); });
+  const lc = depot ? l : oc ? lv : ln;
+  if (v) { grilleG('g-base', lb); grilleG('g-com', lc); } else if (filtreG === 'Yeux') grilleYeux(m); else if (filtreG === 'Coques') grilleCoques(m); else grilleH('g-hum', lh);
+  ongletC ??= com.length ? oc : null; $('plus').hidden = !suite[oc]; $('z-base').hidden = !lb.length;
   $('etat-hum').hidden = lh.length > 0; $('etat-hum').textContent = hcom.length ? 'Aucune humeur ne correspond à ta recherche.' : 'Encore aucune humeur publiée. Crée la première dans « Créer ».';
-  $('etat-com').hidden = l.length > 0; $('etat-com').textContent = com.length ? 'Aucun visage ne correspond' + (tagG ? ' à « ' + tagG + ' »' : ' à ta recherche') + '.' : "Encore aucun visage publié. Dessine le premier dans l'éditeur.";
+  $('etat-com').hidden = lc.length > 0; $('etat-com').textContent = com.length && !m && !tagG && !yeuxF ? oc ? 'Aucun visage validé pour l\'instant. Ouvre « Nouveautés » et dis lesquels tu aimes.' : 'Aucune nouveauté : tous les visages sont validés.' : com.length ? 'Aucun visage ne correspond' + (tagG ? ' à « ' + tagG + ' »' : ' à ta recherche') + '.' : "Encore aucun visage publié. Dessine le premier dans l'éditeur.";
 }
 $('cherche').oninput = filtrer;
 $('signaler').onclick = () => { if (!moi) return versCompte('Connecte-toi pour signaler.'); $('rap').hidden = !$('rap').hidden; };
@@ -416,9 +439,9 @@ async function quiSuisJe() {
   }
   majCompte();
 }
-const STATUTS = { prive: 'Privé', attente: 'En cours de vote', public: 'Publié', refuse: 'Refusé', retire: 'Retiré par la modération' }, STATUTSH = { prive: 'Privée', attente: 'En cours de vote', public: 'Publiée', refuse: 'Refusée', retire: 'Retirée par la modération', officielle: 'Officielle' };
+const STATUTS = { prive: 'Brouillon', attente: 'Soumis', public: 'Publié', refuse: 'Refusé', retire: 'Retiré par la modération' }, STATUTSH = { prive: 'Privée', attente: 'En cours de vote', public: 'Publiée', refuse: 'Refusée', retire: 'Retirée par la modération', officielle: 'Officielle' };
 // un motif de la moderation arrive sous la forme « choquant : detail » ; ou : la liste qui donne son nom complet
-const motifDe = (t, ou) => { const [cle, ...detail] = (t ?? '').split(' : '); return [[...$(ou).options].find(o => o.value === cle)?.text.replace(/ \(.*/, '') ?? cle, detail.join(' : ')]; };
+const motifDe = (t, ou) => { if (t === 'sans') return ['Motif non enregistré', '']; const [cle, ...detail] = (t ?? '').split(' : '); return [[...$(ou).options].find(o => o.value === cle)?.text.replace(/ \(.*/, '') ?? cle, detail.join(' : ')]; };
 // ou en est ma creation : une etiquette, puis les votes, ou le motif de la moderation et quoi faire. i : { statut, pour, contre, retrait, publie }
 function etat(i, noms, quoiFaire) {
   const [nom, d] = i.publie ? motifDe(i.publie, 'fp-motif') : motifDe(i.retrait, 'fm-motif');
@@ -432,25 +455,28 @@ function liste(id, l, boutons, texte) {
 async function majCompte() { majParler();
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) return;
-  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) majAdmin();
+  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) { $('se-n').value = moi.seuil; majAdmin(); }
   tenter(majMesCoques);
   await tenter(async () => {
-    const [m, at, sg, hm] = await Promise.all([api('mes'), api('attente'), modo() ? api('signales') : [], modo() ? api('h-merge') : []]); listeMerge(hm);
-    const ns = [...sg, ...hm].filter(x => x.motifs).length; $('nbs').hidden = !ns; $('nbs').textContent = ns; $('nbs').title = ns + (ns > 1 ? ' signalements à traiter' : ' signalement à traiter');
+    const [m, mv, ma, sg, sv, hm] = await Promise.all([api('mes'), api('mes-versions'), api('mes-aimes'), modo() ? api('signales') : [], modo() ? api('versions') : [], modo() ? api('h-merge') : []]); listeMerge(hm); mesAimes = new Set(ma); majAime();
+    const ns = [...sg, ...sv, ...hm.filter(x => x.motifs)].length; $('nbs').hidden = !ns; $('nbs').textContent = ns; $('nbs').title = ns + (ns > 1 ? ' créations à modérer' : ' création à modérer');
+    const nv = new Map(recus(mv).map(d => [d.id, d]));      // mes nouvelles versions, par visage
     const agir = (a, c, t) => () => tenter(async () => { const r = await api(a, c); dire(t(r)); await rafraichir(); majCompte(); });
     const ms = recus(m); $('m-vide').hidden = ms.length > 0;
-    liste('g-miens', ms, d => enMenu(d.nom, [['+ Sélection', () => { basculer(d, true); location.hash = 'selection'; }], ['Modifier', () => { editer(d, ['public', 'retire'].includes(d.info.statut) ? null : d.id); location.hash = 'editeur'; }],
+    liste('g-miens', ms, d => enMenu(d.nom, [['+ Sélection', () => { basculer(d, true); location.hash = 'selection'; }], ['Modifier', () => { editer(nv.get(d.id) ?? d, d.info.statut === 'retire' ? null : d.id); location.hash = 'editeur'; }],
       ...(d.info.statut === 'public' ? [['Partager le lien', () => partager(d), '', { icone: 'droite' }]] : []),
-      ...(d.info.statut === 'prive' ? [['Proposer à la communauté', async () => { const r = await accepter(d.nom, 'visage', connu(d)); if (r) agir('soumettre', { id: d.id, ...r }, () => 'Soumis. La communauté peut voter.')(); }, '', { icone: 'monter' }]] : []),
-      ...(['public', 'attente'].includes(d.info.statut) && !(d.tags ?? []).includes('Pop culture') ? [['Utilisable par les autres', agir('parler', { id: d.id, oui: !accepte(d) }, () => accepte(d) ? 'C\'est noté. Les autres ne peuvent plus l\'emporter.' : 'Merci ! Les autres peuvent le faire parler ailleurs, en citant ton pseudo.'), '', { coche: accepte(d), note: 'Dans leur site ou leur appli, gratuitement, avec ton pseudo. Pas de vente.' }]] : []),
+      ...(d.info.statut === 'prive' ? [['Proposer à la communauté', async () => { await tenter(async () => { const r = await accepterVisage(d, d.id); if (r) await agir('soumettre', { id: d.id, ...r }, () => 'Soumis. La modération va le vérifier.')(); }); }, '', { icone: 'monter' }]] : []),
+      ...(nv.has(d.id) ? [...(nv.get(d.id).info.statut === 'prive' ? [['Soumettre la nouvelle version', () => tenter(async () => { const n = nv.get(d.id), r = await accepterVisage(n, d.id); if (r) await agir('soumettre', { id: d.id, ...r }, () => 'Nouvelle version soumise. L\'ancienne reste en ligne en attendant.')(); }), '', { icone: 'monter' }]] : []), ['Abandonner la nouvelle version', agir('version-supprimer', { id: d.id }, () => 'Nouvelle version abandonnée.')]] : []),
+      ...(d.info.statut === 'public' && !connu(d) ? [d.info.licence === 'non' ? ['Autoriser les remix…', () => tenter(async () => { const r = await accepterVisage(d, d.id, true); if (r) await agir('licence', { id: d.id, ...r }, () => 'C\'est noté. Les autres peuvent le remixer, en te citant.')(); })] : ['Fermer les remix', agir('licence', { id: d.id, remix: 'non' }, () => 'Remix fermés. Ceux déjà faits restent.')]] : []),
+      ...(['public', 'attente'].includes(d.info.statut) && d.info.licence === 'non' && !(d.tags ?? []).includes('Pop culture') ? [['Utilisable par les autres', agir('parler', { id: d.id, oui: !accepte(d) }, () => accepte(d) ? 'C\'est noté. Les autres ne peuvent plus l\'emporter.' : 'Merci ! Les autres peuvent le faire parler ailleurs, en citant ton pseudo.'), '', { coche: accepte(d), note: 'Dans leur site ou leur appli, gratuitement, avec ton pseudo.' }]] : []),
       ...(['public', 'attente'].includes(d.info.statut) ? [['Retirer de la galerie', agir('retirer', { id: d.id }, () => 'Le visage est de nouveau privé.'), '', { icone: 'descendre' }]] : []),
       ['Supprimer', confirmer('Confirmer la suppression', agir('supprimer', { id: d.id }, () => 'Visage supprimé.'))]], choixMod(d.info)),
-      d => etat({ ...d.info, publie: null }, STATUTS, 'Modifie-le nettement pour le soumettre à nouveau.'));
-    const ls = recus(at); $('v-vide').hidden = ls.length > 0;
-    const R = { public: 'Vote compté : le visage est publié.', refuse: 'Vote compté : le visage est refusé.', attente: 'Vote compté.' };
-    liste('g-vote', ls, d => [['Pour', agir('voter', { id: d.id, pour: 1 }, r => R[r.statut]), d.info.monvote > 0 ? 'fort' : ''], ['Contre', agir('voter', { id: d.id, pour: 0 }, r => R[r.statut]), d.info.monvote < 0 ? 'fort' : '']], d => 'par ' + d.auteur + ', ' + d.info.pour + ' pour, ' + d.info.contre + ' contre');
-    const sl = recus(sg); $('s-vide').hidden = sl.length > 0;
-    liste('g-mod', sl, d => [d.info.statut === 'attente' ? ['Publier…', () => ouvrirMod(() => montrer(d, 1)), 'fort'] : ['Garder en ligne', agir('moderer', { id: d.id, faire: 'public' }, () => 'Visage gardé en ligne.'), 'fort'], ['Refuser', agir('moderer', { id: d.id, faire: 'refuse' }, () => 'Visage refusé.')], ['Retirer ou pseudo…', () => ouvrirMod(() => montrer(d, 1)), 'go']], d => 'par ' + d.auteur + '. ' + STATUTS[d.info.statut] + (d.info.motifs ? '. Signalé : ' + d.info.motifs : ''));
+      d => { const i = d.info, w = nv.get(d.id)?.info, conseil = x => x.statut === 'refuse' ? 'Corrige-le, puis propose-le à nouveau.' : 'Tu peux en enregistrer une copie, ou écrire à contact@moktofaces.com.';
+        return [...etat({ ...i, publie: null, retrait: i.statut === 'refuse' ? i.retrait ?? 'sans' : i.retrait }, i.valide && i.statut === 'public' ? { ...STATUTS, public: 'Validé par la commu' } : STATUTS, conseil(i)), ...(i.statut === 'public' ? [el('span', { className: 'conseil', textContent: i.valide ? i.aime + ' J\'aime' : i.aime + ' J\'aime sur ' + moi.seuil + ' pour être validé' })] : []),
+          ...(w ? [el('span', { className: 'conseil', textContent: 'Nouvelle version :' }), ...etat(w, STATUTS, conseil(w))] : [])]; });
+    const sl = [...recus(sg), ...recus(sv)]; $('s-vide').hidden = sl.length > 0;
+    liste('g-mod', sl, d => d.info.statut === 'attente' ? [['Regarder et décider…', () => ouvrirMod(() => montrer(d, 1)), 'fort'], ...(d.info.version ? [['Voir celle en ligne', () => tenter(async () => { const v = recus([await api('visage?id=' + d.id)].filter(Boolean))[0]; if (v) montrer(v, 1); })]] : [])] : [['Garder en ligne', agir('moderer', { id: d.id, faire: 'public' }, () => 'Visage gardé en ligne.'), 'fort'], ['Retirer ou pseudo…', () => ouvrirMod(() => montrer(d, 1)), 'go']],
+      d => 'par ' + d.auteur + '. ' + (d.info.version ? 'Nouvelle version' : STATUTS[d.info.statut]) + (d.info.motifs ? '. Signalé : ' + d.info.motifs : ''));
   });
 }
 // admin seulement : ce que la moderation a retire, et qui modere
@@ -464,12 +490,13 @@ const majAdmin = () => tenter(async () => {
   listeH('h-publies', lph, x => [['Voir', () => montrerH(x)]], x => pub({ ...x, auteur: x.f.auteur }));
   $('eq-l').replaceChildren(...(e.length ? e.map(m => el('li', {}, m.pseudo + ' (' + m.email + ') ', el('button', { className: 'lien', textContent: 'Retirer ce rôle', onclick: () => tenter(async () => { await api('role', { email: m.email, role: 'membre' }); dire(m.pseudo + ' n\'est plus modérateur.'); majAdmin(); }) }))) : [el('li', { textContent: 'Aucun modérateur pour l\'instant.' })]));
 });
+$('f-seuil').onsubmit = e => { e.preventDefault(); tenter(async () => { const r = await api('reglage', { cle: 'seuil', valeur: +$('se-n').value }); moi.seuil = r.seuil; dire('Seuil enregistré.' + (r.valides ? ' Visages validés à l\'instant : ' + r.valides + '.' : '')); await rafraichir(); majCompte(); }); };
 $('f-equipe').onsubmit = e => { e.preventDefault(); tenter(async () => { await api('role', { email: $('eq-mail').value.trim(), role: 'moderateur' }); $('eq-mail').value = ''; dire('Modérateur nommé. Il verra la modération en rechargeant la page.'); majAdmin(); }); };
 let adresse = '';
 $('f-mail').onsubmit = e => { e.preventDefault(); tenter(async () => { adresse = $('c-email').value.trim(); const r = await api('code', { email: adresse, langue: Langue.langue }); $('f-entrer').hidden = false; $('c-code').value = ''; $('c-code').focus(); dire(r.essai ? 'Mode essai sur ton ordinateur. Ton code : ' + r.essai : 'Code envoyé à ' + adresse + '. Regarde aussi dans les indésirables.'); }); };
 $('f-entrer').onsubmit = e => { e.preventDefault(); tenter(async () => { await api('entrer', { email: adresse, code: $('c-code').value.trim() }); $('f-entrer').hidden = true; const v = lire('carte3', null) ? carte : [], h = hcarte; await quiSuisJe(); dire('Te voilà connecté.'); mettreDeCote(v, h); proposer(); }); };
 $('c-pseudo-ok').onclick = () => tenter(async () => { moi.pseudo = (await api('pseudo', { pseudo: $('c-pseudo').value })).pseudo; moi.pseudoRefuse = null; dire('Pseudo enregistré.'); await rafraichir(); majCompte(); });
-$('c-sortir').onclick = () => tenter(async () => { await api('sortir', {}); moi = null; ident = null; majCompte(); dire('Tu es déconnecté.'); });
+$('c-sortir').onclick = () => tenter(async () => { await api('sortir', {}); moi = null; ident = null; mesAimes = new Set(); majCompte(); dire('Tu es déconnecté.'); });
 $('c-effacer').onclick = e => { if (!e.target.dataset.sur) { e.target.dataset.sur = 1; e.target.textContent = 'Confirmer : tout effacer'; return; } tenter(async () => { await api('effacer', {}); moi = null; ident = null; await rafraichir(); majCompte(); dire('Ton compte et tes visages sont effacés.'); }); e.target.textContent = 'Supprimer mon compte'; delete e.target.dataset.sur; };
 
 // ---------- a la connexion : ce qui a ete cree sur cet appareil peut entrer dans le compte ----------
@@ -1031,12 +1058,14 @@ function majTagsE() {
 const signer = () => { ed.nom = $('f-nom').value.trim() || Langue.T('Sans nom'); ed.auteur = $('f-aut').value.trim() || 'Anonyme'; ecrire('pseudo', $('f-aut').value.trim()); garder(); garderElements(); return F.verifier(F.fermer(ed)); };
 $('f-nom').oninput = () => { ed.nom = $('f-nom').value; garder(); };
 function ranger(d) { mes = [d, ...mes.filter(m => m.nom !== d.nom)].slice(0, 40); const ok = ecrire('mes', mes); majMes(); if (!ok) throw new Error('la mémoire de ce navigateur est pleine. Supprime un visage ou connecte-toi pour enregistrer dans ton compte'); }
+let enLigneAussi = false;                             // ce visage est publie : ce qui vient d'etre enregistre est sa nouvelle version
 async function enregistrer() {
+  enLigneAussi = false;
   const d = signer(); if (!moi) { ranger(d); return d; }
   let r; try { r = await api('garder', { id: ident, visage: d }); } catch (x) { if (navigator.onLine) throw x; ranger(d); throw new Error('tu es hors ligne. Le visage est gardé sur cet appareil'); }
-  ident = r.id; ecrire('ident', ident); majCompte(); return d;
+  ident = r.id; ecrire('ident', ident); enLigneAussi = !!r.version; majCompte(); return d;
 }
-$('sauver').onclick = () => tenter(async () => { const d = await enregistrer(); montrer(d); dire('« ' + d.nom + ' » est enregistré ' + (moi ? 'dans ton compte.' : 'sur cet appareil. Connecte-toi pour le retrouver partout.')); });
+$('sauver').onclick = () => tenter(async () => { const d = await enregistrer(); montrer(d); dire(enLigneAussi ? 'Nouvelle version enregistrée. Celle en ligne ne change pas : touche « Publier dans la galerie » pour la soumettre.' : '« ' + d.nom + ' » est enregistré ' + (moi ? 'dans ton compte.' : 'sur cet appareil. Connecte-toi pour le retrouver partout.')); });
 $('e-carte').onclick = () => tenter(async () => {     // une nouvelle version remplace l'ancienne
   const d = await enregistrer(), i = carte.findIndex(c => c.nom === d.nom && c.auteur === d.auteur); if (i < 0 && carte.length >= MAX) return dire('Ta sélection est pleine : 24 visages maximum.');
   if (i < 0) carte.push(d); else carte[i] = d; ecrire('carte3', carte); majCarte(); montrer(d); dire('« ' + d.nom + ' » est dans ta sélection, prêt à partir sur ta carte.');
@@ -1044,9 +1073,9 @@ $('e-carte').onclick = () => tenter(async () => {     // une nouvelle version re
 $('copier').onclick = () => tenter(async () => { const d = signer(); await navigator.clipboard.writeText(F.entete(d)); dire('Copié. Colle-le dans un fichier visage.h de ton projet Arduino.'); });
 $('publier').onclick = e => tenter(async () => {
   if (!depot && !moi) { ranger(signer()); return versCompte('Ton visage est gardé sur cet appareil. Connecte-toi pour le soumettre.'); }
-  const s = signer(), r = depot ? {} : await accepter(s.nom, 'visage', connu(s)); if (!r) return;
+  const s = signer(), r = depot ? {} : await accepterVisage(s, ident); if (!r) return;
   e.target.disabled = true;
-  try { const d = await enregistrer(); if (depot) dire(await depot.envoyer(d)); else { await api('soumettre', { id: ident, ...r }); majCompte(); dire('Soumis. Il rejoindra la galerie quand la communauté l\'aura validé.'); } montrer(d); } finally { e.target.disabled = false; }
+  try { const d = await enregistrer(); if (depot) dire(await depot.envoyer(d)); else { await api('soumettre', { id: ident, ...r }); majCompte(); dire('Soumis. La modération vérifie qu\'il marche, puis il rejoindra la galerie.'); } montrer(d); } finally { e.target.disabled = false; }
 });
 
 // ---------- editeur d'humeurs ----------
@@ -1228,12 +1257,17 @@ function listeH(id, l, boutons, texte) {
   $(id).replaceChildren(...l.map(x => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte hum' }, c, el('span', {}, x.f.nom, el('small', {}, ...[texte(x)].flat())), actions(boutons(x))); if (d) { perso(c, d); jouerH(c, x.f, d); } return b; }));
 }
 // Avant de proposer une creation : les regles a accepter, la meme fenetre pour un visage et une humeur. Rend null si on annule.
-const REGLES = 2;      // la version du texte (section « regles » d'index.html), la meme que dans serveur/index.js
+const REGLES = 3;      // la version du texte (section « regles » d'index.html), la meme que dans serveur/index.js
 $('p-texte').append(...[...$('regles').children].map(x => x.cloneNode(true)));
-const accepter = (nom, genre, connu) => new Promise(ok => {
-  const f = $('publication'); f.returnValue = ''; f.querySelector('form').reset(); f.querySelector('details').open = false; $('p-nom').textContent = 'Proposer «\u00a0' + nom + '\u00a0»'; $('z-parle').hidden = genre !== 'visage' || !!connu; $('p-hum').hidden = genre !== 'humeur';
-  f.onclose = () => ok(f.returnValue === 'oui' ? { regles: REGLES, ...(genre === 'visage' ? { parle: $('e-parle').checked } : { accord: true }) } : null); f.showModal();
+// prov (visage) : ce que l'auteur peut choisir, selon d'ou vient son visage (api « provenance »). ouvrir : il est deja en ligne, on n'ajoute que le droit de remixer.
+const accepter = (nom, genre, connu, prov, ouvrir) => new Promise(ok => {
+  const f = $('publication'), v = genre === 'visage', c = [...f.querySelectorAll('[name=remix]')]; f.returnValue = ''; f.querySelector('form').reset(); f.querySelector('details').open = false; $('p-nom').textContent = (ouvrir ? 'Autoriser les remix de «\u00a0' : 'Proposer «\u00a0') + nom + '\u00a0»'; $('p-hum').hidden = genre !== 'humeur';
+  $('z-remix').hidden = !v; for (const x of c) { x.required = v; x.disabled = !v || (x.value === 'non' ? !!ouvrir || prov?.mini === 'oui' : !!connu) || (x.value === 'vente' && !prov?.vente); x.closest('label').hidden = x.disabled; }
+  const l = c.filter(x => !x.disabled); if (l.length === 1) l[0].checked = true;      // un seul choix possible : il est dit, pas cache
+  const maj = () => { $('z-parle').hidden = !v || !!connu || f.querySelector('[name=remix]:checked')?.value !== 'non'; }; for (const x of c) x.onchange = maj; maj();
+  f.onclose = () => ok(f.returnValue === 'oui' ? { regles: REGLES, ...(v ? { remix: f.querySelector('[name=remix]:checked')?.value, parle: !$('z-parle').hidden && $('e-parle').checked } : { accord: true }) } : null); f.showModal();
 });
+async function accepterVisage(d, id, ouvrir) { const p = await api('provenance', { id, visage: F.verifier(d) }); if (p.refus) throw new Error(p.refus); return accepter(d.nom, 'visage', connu(d), p, ouvrir); }
 const connu = d => (d.tags ?? []).includes('Pop culture');
 const confirmer = (t, f) => e => { if (e.currentTarget.dataset.sur) return f(); demander(e.currentTarget, t); };
 function majListesH() {

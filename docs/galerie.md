@@ -1,0 +1,43 @@
+# La galerie des visages
+
+## Les statuts
+
+| Affiché | Dans la base | Qui le voit |
+|---|---|---|
+| Brouillon | `prive` | son auteur |
+| Soumis | `attente` | son auteur et la modération |
+| Publié | `public` | tout le monde, onglet « Nouveautés » |
+| Validé par la commu | `public`, et une ligne dans `valides` | tout le monde, en premier |
+| Refusé | `refuse` | son auteur, avec le motif. Il corrige et soumet à nouveau |
+| Retiré par la modération | `retire` | son auteur et l'administrateur. Seul l'administrateur le remet |
+
+- La modération vérifie deux choses : le visage marche, et il n'est pas choquant. Un modérateur ne décide jamais pour ses propres visages.
+- Si l'auteur change son visage pendant que le modérateur le regarde, l'accord est refusé : il faut le regarder à nouveau.
+- Modifier un visage publié enregistre une nouvelle version (table `versions`). L'ancienne reste en ligne jusqu'à l'accord.
+- Trois signalements cachent un visage jusqu'à la décision de la modération. Ses « J'aime » et son label restent.
+
+Les humeurs et les coques gardent leur vote d'avant la publication.
+
+## « J'aime » et label
+
+Une voix par compte et par visage, jamais pour le sien, qui se retire. À 10 « J'aime », le label est posé. L'administrateur change ce nombre dans la page Compte : les visages qui l'atteignent sont validés aussitôt, et aucun ne perd son label.
+
+## Les remix
+
+L'auteur choisit, pour chaque visage :
+
+| Choix | Remix | Vente d'un remix |
+|---|---|---|
+| `non` | non | non |
+| `oui` | oui, CC BY-NC-SA 4.0 | non |
+| `vente` | oui, CC BY-NC-SA 4.0 | oui, si au moins 40 % du dessin a changé |
+
+- Le calcul est `changeVisage`, dans `serveur/ressemblance.js`, et le seuil `VENTE`, dans `serveur/remix.js`. Le nom, les couleurs et la coque ne comptent pas.
+- Un remix de remix est comparé à tous ses originaux, pas seulement au dernier : on ne revient pas à l'original en deux étapes.
+- Un personnage original de Mokto compte comme `vente` ; un personnage connu ne se remixe pas.
+- Un remix reste ouvert aux remix. Le crédit est écrit par le serveur et reste si l'original s'en va.
+- Fermer les remix n'annule pas ceux déjà faits. Chaque choix est gardé dans `licences`.
+
+## L'historique
+
+Table `evenements` : `soumission`, `publication`, `refus`, `retrait`, `vote`, `vote retire`, `validation`, `humeur officielle`, avec la date. Un vote n'y est jamais relié à un compte. Un compte effacé n'y apparaît plus.

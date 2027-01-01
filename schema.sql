@@ -31,7 +31,8 @@ CREATE INDEX IF NOT EXISTS i_moderations_c ON moderations(compte);
 -- refus : les versions refusees, gardees tant que le compte existe, pour qu'elles ne reviennent pas au vote sans modification majeure.
 CREATE TABLE IF NOT EXISTS refus(id INTEGER PRIMARY KEY, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, genre TEXT NOT NULL, json TEXT NOT NULL, cree INTEGER);
 CREATE INDEX IF NOT EXISTS i_refus ON refus(compte, genre);
-INSERT INTO refus(compte,genre,json,cree) SELECT compte, 'visage', json, maj FROM visages x WHERE statut='refuse' AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre='visage' AND r.json=x.json);
+-- un visage refuse se corrige et se propose a nouveau sans condition : seuls les visages retires restent ici.
+DELETE FROM refus WHERE genre='visage' AND EXISTS (SELECT 1 FROM visages x WHERE x.compte=refus.compte AND x.statut='refuse' AND x.json=refus.json);
 INSERT INTO refus(compte,genre,json,cree) SELECT compte, 'humeur', json, maj FROM humeurs x WHERE statut='refuse' AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre='humeur' AND r.json=x.json);
 -- signalements des humeurs ; pseudos refuses par la moderation (nouveau : le pseudo neutre donne a la place, par : qui l'a refuse).
 CREATE TABLE IF NOT EXISTS h_signalements(humeur INTEGER REFERENCES humeurs(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, motif TEXT, texte TEXT, PRIMARY KEY(humeur, compte));
@@ -56,3 +57,24 @@ INSERT OR IGNORE INTO liens SELECT lower(hex(randomblob(4))), id FROM visages WH
 -- ce qui attendait un vote avant l'arrivee des regles redevient prive : son auteur le propose a nouveau, en les acceptant.
 UPDATE visages SET statut='prive' WHERE statut='attente' AND NOT EXISTS (SELECT 1 FROM accords a JOIN liens l ON l.code=a.ref WHERE a.genre='visage' AND l.visage=visages.id);
 UPDATE humeurs SET statut='prive', accord=NULL WHERE statut='attente' AND NOT EXISTS (SELECT 1 FROM accords a WHERE a.genre='humeur' AND a.ref=humeurs.code);
+-- Galerie des visages : prive (brouillon) -> attente (soumis) -> public (accepte par la moderation) -> valide par la communaute (table valides). Refuse ou retire : voir moderations.
+-- reglages : ce que l'admin regle. seuil : le nombre de « J'aime » pour etre valide (10 sans ligne ici).
+CREATE TABLE IF NOT EXISTS reglages(cle TEXT PRIMARY KEY, valeur INTEGER NOT NULL, maj INTEGER);
+CREATE TABLE IF NOT EXISTS aimes(visage INTEGER REFERENCES visages(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, cree INTEGER, PRIMARY KEY(visage, compte));
+CREATE INDEX IF NOT EXISTS i_aimes_c ON aimes(compte);
+-- valides : le label, acquis pour toujours.
+CREATE TABLE IF NOT EXISTS valides(visage INTEGER PRIMARY KEY REFERENCES visages(id) ON DELETE CASCADE, cree INTEGER);
+-- versions : la nouvelle version d'un visage publie (prive, attente ou refuse). L'ancienne reste en ligne jusqu'a son acceptation.
+CREATE TABLE IF NOT EXISTS versions(visage INTEGER PRIMARY KEY REFERENCES visages(id) ON DELETE CASCADE, json TEXT NOT NULL, statut TEXT NOT NULL, motif TEXT, maj INTEGER);
+-- licences : ce que l'auteur autorise (remix : non, oui, vente), a chaque choix. part : la part du dessin qu'un remix a changee. vente : ce visage peut se vendre. actif : en vigueur, c'est la derniere qui compte.
+-- Jamais effacee, meme avec le visage : ses remix en dependent, et son numero ne doit pas resservir.
+CREATE TABLE IF NOT EXISTS licences(id INTEGER PRIMARY KEY, visage INTEGER NOT NULL, remix TEXT NOT NULL, part REAL, vente INTEGER NOT NULL, actif INTEGER NOT NULL, cree INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS i_licences ON licences(visage, actif, id);
+-- evenements : l'historique. Sans le compte, la ligne reste mais n'est plus liee a personne. Un vote ne dit jamais qui a vote.
+CREATE TABLE IF NOT EXISTS evenements(id INTEGER PRIMARY KEY, type TEXT NOT NULL, compte INTEGER REFERENCES comptes(id) ON DELETE SET NULL, genre TEXT NOT NULL, ref INTEGER, cree INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS i_evenements ON evenements(genre, ref, type);
+CREATE INDEX IF NOT EXISTS i_evenements_c ON evenements(compte);
+-- une seule fois (votes_repris) : les anciens votes « pour » deviennent des « J'aime ». La table votes ne sert plus, elle est gardee telle quelle.
+INSERT OR IGNORE INTO aimes SELECT visage, compte, CAST(strftime('%s','now') AS INTEGER) FROM votes WHERE v=1 AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle='votes_repris');
+INSERT OR IGNORE INTO valides SELECT id, CAST(strftime('%s','now') AS INTEGER) FROM visages WHERE statut='public' AND (SELECT COUNT(*) FROM aimes WHERE visage=visages.id)>=10 AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle='votes_repris');
+INSERT OR IGNORE INTO reglages VALUES('votes_repris', 1, CAST(strftime('%s','now') AS INTEGER));

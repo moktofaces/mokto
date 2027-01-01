@@ -2,11 +2,13 @@
 import { partage } from './partage.js';
 import { verifierCoque, coqueConnue, memeCoque } from './coques.js';
 import { MAJEUR, changeVisage, changeHumeur } from './ressemblance.js';
-const SEUIL = 3;          // ecart de votes pour publier ou refuser un visage
+import { REMIX, VENTE, connu, origine } from './remix.js';
+const SEUIL = 3;          // ecart de votes pour publier ou refuser une humeur ou une coque
+const VALIDE = 10;        // « J'aime » pour qu'un visage publie soit valide par la communaute, si l'admin n'a rien regle (table reglages)
 const SIGNALEMENTS = 3;   // signalements avant retrait automatique
 const MOTIFS = ['copie', 'choquant', 'casse', 'autre'], SIGNALER = [...MOTIFS, 'pseudo'], PUBLIER = ['lancement', 'qualite', 'verifie', 'autre'];      // PUBLIER : pourquoi la moderation publie sans attendre les votes
 const plat = s => s.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();      // pour comparer deux pseudos
-const REGLES = 2;      // version des regles de publication (index.html, app.js) : a augmenter quand leur texte change, les accords deja donnes gardent la leur
+const REGLES = 3;      // version des regles de publication (index.html, app.js) : a augmenter quand leur texte change, les accords deja donnes gardent la leur
 const JOUR = 86400, maintenant = () => Math.floor(Date.now() / 1000);
 
 class Refus extends Error { constructor(m, code = 400) { super(m); this.code = code; } }
@@ -94,7 +96,7 @@ function codeCustom() {                     // une lettre, cinq caracteres, au m
   for (;;) { const b = crypto.getRandomValues(new Uint8Array(6)), s = L[b[0] % L.length] + [...b.slice(1)].map(x => T[x % T.length]).join(''); if (/\d/.test(s)) return s; }
 }
 // Dernier retrait par la moderation : son motif (montre a l'auteur) et qui l'a fait (montre a l'admin seulement).
-const NOTES = { visage: 'moderations', humeur: 'moderations', coque: 'c_moderations' }, VOTES = { visage: 'votes', humeur: 'humeurs_votes', coque: 'c_votes' }, TABLES = { visage: 'visages', humeur: 'humeurs', coque: 'coques' };
+const NOTES = { visage: 'moderations', humeur: 'moderations', coque: 'c_moderations' }, VOTES = { humeur: 'humeurs_votes', coque: 'c_votes' }, TABLES = { visage: 'visages', humeur: 'humeurs', coque: 'coques' };
 const retrait = (col, ref) => `(SELECT motif FROM ${NOTES[col]} WHERE ${col}=${ref} AND faire='retire' ORDER BY id DESC LIMIT 1)`;
 const retirePar = (col, ref) => `(SELECT p.pseudo FROM ${NOTES[col]} m LEFT JOIN comptes p ON p.id=m.compte WHERE m.${col}=${ref} AND m.faire='retire' ORDER BY m.id DESC LIMIT 1) par`;
 // Publie a la main, sans attendre les votes : meme principe. La decision date de la derniere mise a jour, sinon elle parle d'une version d'avant.
@@ -114,7 +116,9 @@ const sortirH = l => l.map(({ id, statut, json, pseudo, code, num, pour, contre,
 const SITES = ['makerworld.com', 'printables.com', 'thingiverse.com', 'cults3d.com', 'thangs.com', 'github.com'];
 function lien(u) { try { const l = new URL(u); return l.protocol === 'https:' && !l.username && SITES.includes(l.hostname.replace(/^www\./, '')) && l.href.length <= 200 ? l.href : ''; } catch { return ''; } }
 
-const CHAMPS = 'v.id, (SELECT code FROM liens WHERE visage=v.id) code, v.statut, v.json, c.pseudo, (SELECT COUNT(*) FROM votes WHERE visage=v.id AND v=1) pour, (SELECT COUNT(*) FROM votes WHERE visage=v.id AND v=-1) contre, (SELECT COUNT(*) FROM visages r WHERE json_extract(r.json, \'$.source.id\')=+v.id AND r.statut=\'public\') remix';
+const licence = (x, ref = 'v.id') => `(SELECT ${x} FROM licences WHERE visage=${ref} AND actif=1 ORDER BY id DESC LIMIT 1)`;
+const CHAMPS = `v.id, (SELECT code FROM liens WHERE visage=v.id) code, v.statut, v.json, v.maj, c.pseudo, (SELECT COUNT(*) FROM aimes WHERE visage=v.id) aime, EXISTS(SELECT 1 FROM valides WHERE visage=v.id) valide, COALESCE(${licence('remix')},'non') licence, ${licence('part')} part, ${licence('vente')} vente, (SELECT COUNT(*) FROM visages r WHERE json_extract(r.json, '$.source.id')=+v.id AND r.statut='public') remix`;
+const CHAMPS_VERSION = CHAMPS.replace('v.statut, v.json, v.maj', 'w.statut, w.json, w.maj, 1 version');      // la nouvelle version d'un visage publie, a la place de celle en ligne
 const DE = ' FROM visages v JOIN comptes c ON c.id=v.compte ';
 const sortir = l => l.map(({ id, statut, json, pseudo, ...r }) => ({ id, statut, visage: { ...JSON.parse(json), auteur: pseudo }, ...r }));
 // la meme chose, sans relire ni reecrire le JSON des visages (environ 20 Ko chacun) : presque pas de calcul, meme pour une page entiere
@@ -131,6 +135,7 @@ async function api(rq, env, a) {
   const url = new URL(rq.url), poste = rq.method === 'POST', t = maintenant();
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   const tout = async (sql, ...p) => (await q(sql, ...p).all()).results, un = (sql, ...p) => q(sql, ...p).first(), val = async (sql, ...p) => Object.values(await un(sql, ...p) ?? {})[0];
+  const seuil = async () => await val("SELECT valeur FROM reglages WHERE cle='seuil'") ?? VALIDE;
   let d = {};
   if (poste) {
     if (rq.headers.get('X-Mokto') !== '1') refus('requête refusée', 403);      // un autre site ne peut pas envoyer cet en-tete
@@ -141,7 +146,10 @@ async function api(rq, env, a) {
   const mail = () => { const e = typeof d.email === 'string' ? d.email.trim().toLowerCase() : ''; return e.length < 190 && /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(e) ? e : refus('adresse e-mail invalide'); };
 
   // ---- sans compte ----
-  if (a === 'galerie' && !poste) { const p = Math.max(0, Math.min(500, parseInt(url.searchParams.get('p')) || 0)); return liste(await tout(`SELECT ${CHAMPS}${DE}WHERE statut='public' ORDER BY maj DESC, v.id DESC LIMIT 24 OFFSET ?`, p * 24)); }
+  if (a === 'galerie' && !poste) {                     // les valides d'abord. v=1 : eux seuls ; v=0 : les nouveautes, publiees mais pas encore validees
+    const p = Math.max(0, Math.min(500, parseInt(url.searchParams.get('p')) || 0)), v = { 1: ' AND v.id IN (SELECT visage FROM valides)', 0: ' AND v.id NOT IN (SELECT visage FROM valides)' }[url.searchParams.get('v')] ?? '';
+    return liste(await tout(`SELECT ${CHAMPS}${DE}WHERE statut='public'${v} ORDER BY valide DESC, maj DESC, v.id DESC LIMIT 24 OFFSET ?`, p * 24));
+  }
   if (a === 'retouches' && !poste) return rendre((await tout("SELECT ref, json FROM retouches WHERE genre='base'")).map(x => ({ ref: x.ref, ...JSON.parse(x.json) })));
   if (a === 'remix' && !poste) {                       // les visages publies partis de celui-ci : ?id= pour la communaute, ?base= pour un personnage Mokto
     const id = parseInt(url.searchParams.get('id')) || 0, b = (url.searchParams.get('base') ?? '').slice(0, 24), S = `SELECT ${CHAMPS}${DE}WHERE +statut='public' AND `;      // + : on cherche par la source (index i_remix, i_source_nom), pas par le statut
@@ -185,9 +193,11 @@ async function api(rq, env, a) {
   if (!moi) refus("connecte-toi d'abord", 401);
   const uid = moi.id, admin = !!env.ADMIN && env.ADMIN.toLowerCase() === moi.email, role = admin ? 'admin' : moi.role === 'moderateur' ? 'moderateur' : 'membre', modo = role !== 'membre', id = Number.isInteger(d.id) ? d.id : 0;
   if (!poste) {
-    if (a === 'moi') return rendre({ connecte: true, pseudoRefuse: await val('SELECT pseudo FROM pseudos_refuses WHERE compte=? AND nouveau=? LIMIT 1', uid, moi.pseudo) ?? null, pseudo: moi.pseudo, email: moi.email, admin, role, prefs: JSON.parse(moi.prefs ?? 'null') });
-    if (a === 'mes') return liste(await tout(`SELECT ${CHAMPS}, CASE WHEN statut='retire' THEN ${retrait('visage', 'v.id')} END retrait, CASE WHEN statut='public' THEN ${publie('visage', 'v')} END publie${DE}WHERE v.compte=? ORDER BY maj DESC`, uid));
-    if (a === 'attente') return liste(await tout(`SELECT ${CHAMPS}, COALESCE((SELECT v FROM votes WHERE visage=v.id AND compte=?),0) monvote${DE}WHERE statut='attente' AND v.compte<>? ORDER BY maj LIMIT 30`, uid, uid));
+    if (a === 'moi') return rendre({ connecte: true, pseudoRefuse: await val('SELECT pseudo FROM pseudos_refuses WHERE compte=? AND nouveau=? LIMIT 1', uid, moi.pseudo) ?? null, pseudo: moi.pseudo, email: moi.email, admin, role, seuil: await seuil(), prefs: JSON.parse(moi.prefs ?? 'null') });
+    if (a === 'mes') return liste(await tout(`SELECT ${CHAMPS}, CASE WHEN statut IN ('refuse','retire') THEN (SELECT motif FROM moderations WHERE visage=v.id AND faire=v.statut ORDER BY id DESC LIMIT 1) END retrait, CASE WHEN statut='public' THEN ${publie('visage', 'v')} END publie${DE}WHERE v.compte=? ORDER BY maj DESC`, uid));
+    if (a === 'mes-versions') return liste(await tout(`SELECT ${CHAMPS_VERSION}, w.motif retrait${DE}JOIN versions w ON w.visage=v.id WHERE v.compte=? AND v.statut='public' ORDER BY w.maj DESC`, uid));
+    if (a === 'mes-aimes') return rendre((await tout('SELECT visage FROM aimes WHERE compte=?', uid)).map(x => x.visage));
+    if (a === 'versions' && modo) return liste(await tout(`SELECT ${CHAMPS_VERSION}${DE}JOIN versions w ON w.visage=v.id WHERE w.statut='attente' AND v.statut='public' AND (? OR v.compte<>?) ORDER BY w.maj LIMIT 40`, +admin, uid));
     if (a === 'signales' && modo) return liste(await tout(`SELECT ${CHAMPS}, (SELECT GROUP_CONCAT(motif || CASE WHEN texte<>'' THEN ' : ' || texte ELSE '' END, ' / ') FROM signalements WHERE visage=v.id) motifs${DE}WHERE (statut='attente' OR (statut='public' AND v.id IN (SELECT visage FROM signalements))) AND (? OR v.compte<>?) ORDER BY motifs IS NULL, maj LIMIT 40`, +admin, uid));      // les signales d'abord ; jamais un visage prive
     if (a === 'publies' && admin) return liste(await tout(`SELECT ${CHAMPS}, ${publie('visage', 'v')} publie, ${publiePar('visage', 'v')}${DE}WHERE statut='public' AND ${publie('visage', 'v')} IS NOT NULL ORDER BY maj DESC LIMIT 30`));
     if (a === 'retires' && admin) return liste(await tout(`SELECT ${CHAMPS}, ${retrait('visage', 'v.id')} retrait, ${retirePar('visage', 'v.id')}${DE}WHERE statut='retire' ORDER BY maj DESC LIMIT 60`));
@@ -224,8 +234,31 @@ async function api(rq, env, a) {
   const mettreParle = oui => q(`UPDATE visages SET json=${oui ? "json_set(json,'$.parle',1)" : "json_remove(json,'$.parle')"} WHERE id=? AND compte=?`, id, uid);
   // les regles de publication : sans accord sur la version en cours, rien n'est propose. La preuve part dans le meme lot que la mise au vote.
   const regles = () => { if (d.regles !== REGLES) refus('il faut accepter les règles de publication. Si tu ne les vois pas, recharge la page'); };
-  const prouver = async (genre, json) => { const e = await sha(json); return q(`INSERT INTO accords(compte,genre,ref,regles,empreinte,cree) SELECT x.compte, ?, ${genre === 'visage' ? '(SELECT code FROM liens WHERE visage=x.id)' : 'x.code'}, ?, ?, ? FROM ${TABLES[genre]} x WHERE x.id=? AND x.statut IN ('prive','refuse')`, genre, REGLES, e, t, id); };
-  const vider = () => [q('DELETE FROM votes WHERE visage=?', id), q('DELETE FROM signalements WHERE visage=?', id)];
+  const prouver = async (genre, json) => { const e = await sha(json); return q(`INSERT INTO accords(compte,genre,ref,regles,empreinte,cree) SELECT x.compte, ?, x.code, ?, ?, ? FROM ${TABLES[genre]} x WHERE x.id=? AND x.statut IN ('prive','refuse')`, genre, REGLES, e, t, id); };
+  const prouverV = async json => q("INSERT INTO accords(compte,genre,ref,regles,empreinte,cree) SELECT ?, 'visage', code, ?, ?, ? FROM liens WHERE visage=?", uid, REGLES, await sha(json), t, id);
+  const noterE = (type, compte, genre, ref) => q('INSERT INTO evenements(type,compte,genre,ref,cree) VALUES(?,?,?,?,?)', type, compte, genre, ref, t);      // l'historique
+  // le label : pose des que le seuil est atteint, jamais retire. ref : un visage, ou rien pour tous (le seuil vient de changer)
+  const valider = async ref => { const s = await seuil(), si = `v.statut='public' AND v.id NOT IN (SELECT visage FROM valides) AND (SELECT COUNT(*) FROM aimes WHERE visage=v.id)>=?${ref ? ' AND v.id=?' : ''}`, p = ref ? [s, ref] : [s]; return [q(`INSERT INTO evenements(type,compte,genre,ref,cree) SELECT 'validation', v.compte, 'visage', v.id, ? FROM visages v WHERE ${si}`, t, ...p), q(`INSERT OR IGNORE INTO valides SELECT v.id, ? FROM visages v WHERE ${si}`, t, ...p)]; };
+  // d'ou vient ce visage (remix.js), et la licence que son auteur choisit
+  const provenance = async v => { const deja = !!id && !!await un('SELECT 1 FROM licences l JOIN visages v ON v.id=l.visage WHERE l.visage=? AND v.compte=? AND l.actif=1 AND l.part IS NOT NULL', id, uid); return { deja, ...await origine(v, { base: v.source ? await personnages() : [], uid, pseudo: moi.pseudo, deja, lire: x => un(`SELECT v.compte, v.statut, v.json, c.pseudo, ${licence('remix')} licence${DE}WHERE v.id=?`, x), licenceDe: x => val(`SELECT ${licence('remix', '?')}`, x) }) }; };      // deja : publie une premiere fois comme remix. Sa source ne change plus (crediter)
+  const choisir = async v => {
+    if (!REMIX.includes(d.remix)) refus('choisis ce que les autres peuvent faire de ton visage');
+    const o = await provenance(v); if (o.refus) refus(o.refus, 403);
+    if (connu(v) && d.remix !== 'non') refus('un personnage connu ne peut pas être remixé');
+    if (o.mini === 'oui' && d.remix === 'non' && !o.deja) refus('un remix reste ouvert aux remix, comme son original');
+    if (d.remix === 'vente' && !o.vente) refus(o.part !== null && o.part < VENTE ? `ton remix change ${Math.floor(o.part * 100)} % du dessin : il en faut au moins ${VENTE * 100} pour autoriser la vente` : 'la vente de ce remix ne peut pas être autorisée');
+    return { o, ligne: actif => q('INSERT INTO licences(visage,remix,part,vente,actif,cree) VALUES(?,?,?,?,?,?)', id, d.remix, o.part, +(o.vente && !connu(v)), actif, t) };
+  };
+  // le credit vient de la base, pas du navigateur. Un visage prive ne livre ni son nom ni son auteur. Un remix enregistre garde sa source.
+  const crediter = async (v, avant) => {
+    if (avant?.source) v.source = avant.source; const s = v.source; if (!s) return v;
+    if (s.id) { const o = await un(`SELECT json_extract(v.json,'$.nom') nom, c.pseudo${DE}WHERE v.id=? AND (v.compte=? OR v.statut='public' OR ${licence('remix')} IS NOT NULL)`, s.id, uid); if (o) v.source = { id: s.id, nom: o.nom, auteur: o.pseudo }; }
+    else if (s.auteur === 'Mokto' && !(await personnages()).some(x => x.nom === s.nom)) delete v.source;
+    return v;
+  };
+  const version = () => un('SELECT * FROM versions WHERE visage=?', id);
+  // un nouveau pseudo suit sur les remix qui citent l'ancien
+  const renommer = (p, compte) => ['visages', 'versions'].map(T => q(`UPDATE ${T} SET json=json_set(json, '$.source.auteur', ?) WHERE json_extract(json, '$.source.id') IN (SELECT id FROM visages WHERE compte=?)`, p, compte));
   // Refus (vote ou moderation) : la version refusee est notee par compte. Une copie ou une nouvelle version trop proche ne repasse pas au vote.
   const noter = (table, genre) => q(`INSERT INTO refus(compte,genre,json,cree) SELECT compte, ?, json, ? FROM ${table} x WHERE id=? AND statut IN ('refuse','retire') AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre=? AND r.json=x.json)`, genre, t, id, genre);
   const nouveau = async (genre, json) => {
@@ -240,7 +273,7 @@ async function api(rq, env, a) {
     if (!SIGNALER.includes(d.motif)) refus('choisis un motif');
     if (!await un(`SELECT 1 FROM ${table} WHERE id=? AND statut='public' AND compte<>?`, id, uid)) refus('introuvable', 404);
     await q(`REPLACE INTO ${SIGN[col]} VALUES(?,?,?,?)`, id, uid, d.motif, propre(d.texte, 300)).run();
-    if (await val(`SELECT COUNT(*) FROM ${SIGN[col]} WHERE ${col}=?`, id) >= SIGNALEMENTS) await env.DB.batch([q(`UPDATE ${table} SET statut='attente' WHERE id=? AND statut='public'`, id), q(`DELETE FROM ${VOTES[col]} WHERE ${col}=?`, id)]);
+    if (await val(`SELECT COUNT(*) FROM ${SIGN[col]} WHERE ${col}=?`, id) >= SIGNALEMENTS) await env.DB.batch([q(`UPDATE ${table} SET statut='attente' WHERE id=? AND statut='public'`, id), ...(col === 'visage' ? [] : [q(`DELETE FROM ${VOTES[col]} WHERE ${col}=?`, id)])]);      // les « J'aime » d'un visage restent
     return rendre({ ok: true });
   };
   const moderer = async (table, col) => {
@@ -258,10 +291,34 @@ async function api(rq, env, a) {
     if (!r[0].meta.changes) refus('impossible : déjà traité, ou c\'est ta propre création', 409);
     return rendre({ ok: true });
   };
+  // Les visages n'attendent pas de vote : la moderation verifie qu'un visage marche et n'est pas choquant, puis l'accepte. Refuser ou retirer demande un motif, montre a l'auteur.
+  // maj : la date de ce que le moderateur a sous les yeux. Si l'auteur a change son visage entre-temps, rien n'est accepte a l'aveugle.
+  const modererVisage = async () => {
+    if (!modo) refus('réservé aux modérateurs', 403);
+    const faire = ['public', 'refuse', 'retire'].includes(d.faire) ? d.faire : refus('action inconnue'), x = propre(d.texte, 300), nouvelle = d.version === true;
+    if (faire !== 'public' && !MOTIFS.includes(d.motif)) refus('choisis un motif'); if (faire === 'refuse' && d.motif === 'autre' && !x) refus('écris le motif');
+    const motif = faire === 'public' ? null : d.motif + (x ? ' : ' + x : ''), v = await un('SELECT * FROM visages WHERE id=? AND (? OR compte<>?)', id, +admin, uid), w = nouvelle && v ? await version() : null, tard = () => refus('impossible : déjà traité, ou c\'est ta propre création', 409);
+    if (!v || (nouvelle ? faire === 'retire' || v.statut !== 'public' || w?.statut !== 'attente' : !(v.statut === 'attente' || v.statut === 'public' || (admin && v.statut === 'retire' && faire === 'public')))) tard();
+    const lu = nouvelle ? w : v; if (faire === 'public' && lu.statut === 'attente' && d.maj !== lu.maj) refus('son auteur vient de le changer : recharge la page et regarde-le à nouveau', 409);
+    const note = f => q('INSERT INTO moderations(visage,compte,faire,motif,cree) VALUES(?,?,?,?,?)', id, uid, f, motif, t), activer = q('UPDATE licences SET actif=1 WHERE id=(SELECT MAX(id) FROM licences WHERE visage=?)', id);
+    const label = faire === 'public' ? await valider(id) : [];
+    if (nouvelle) {
+      const r = await env.DB.batch(faire === 'public'
+        ? [q("UPDATE visages SET json=(SELECT json FROM versions WHERE visage=visages.id), maj=? WHERE id=? AND statut='public' AND EXISTS (SELECT 1 FROM versions WHERE visage=visages.id AND statut='attente' AND maj=?)", t, id, w.maj), q("DELETE FROM versions WHERE visage=? AND statut='attente' AND maj=?", id, w.maj)]
+        : [q("UPDATE versions SET statut='refuse', motif=?, maj=? WHERE visage=? AND statut='attente' AND maj=?", motif, t, id, w.maj)]);
+      if (!r[0].meta.changes) tard(); await env.DB.batch([note(faire === 'public' ? 'version' : 'version refusee'), ...(faire === 'public' ? [activer] : []), noterE(faire === 'public' ? 'publication' : 'refus', v.compte, 'visage', id)]);
+      return rendre({ ok: true });
+    }
+    const r = await q('UPDATE visages SET statut=?, maj=CASE WHEN statut=? THEN maj ELSE ? END WHERE id=? AND statut=? AND maj=?', faire, faire, t, id, v.statut, v.maj).run(); if (!r.meta.changes) tard();
+    await env.DB.batch([note(faire), q('DELETE FROM signalements WHERE visage=?', id),
+      ...(faire === 'public' ? [...(v.statut === 'attente' ? [activer] : []), ...label, q("DELETE FROM refus WHERE genre='visage' AND compte=? AND json=?", v.compte, v.json)] : []), ...(faire === 'retire' ? [noter('visages', 'visage')] : []),
+      ...(faire === v.statut ? [] : [noterE({ public: 'publication', refuse: 'refus', retire: 'retrait' }[faire], v.compte, 'visage', id)])]);
+    return rendre({ ok: true });
+  };
   switch (a) {
     case 'sortir': await q('DELETE FROM sessions WHERE jeton=?', jeton).run(); return rendre({ ok: true }, 200, biscuit('', 0));
     case 'effacer': await env.DB.batch([q("DELETE FROM humeurs WHERE compte=? AND statut<>'officielle'", uid), q('DELETE FROM collection WHERE compte=?', uid), q('DELETE FROM packs WHERE compte=?', uid), q('DELETE FROM comptes WHERE id=?', uid), q('DELETE FROM codes WHERE email=?', moi.email)]); return rendre({ ok: true }, 200, biscuit('', 0));
-    case 'pseudo': { const p = propre(d.pseudo, 24); if (p.length < 2) refus('pseudo trop court'); if ((await tout('SELECT pseudo FROM pseudos_refuses WHERE compte=?', uid)).some(x => plat(x.pseudo) === plat(p))) refus('ce pseudo a été refusé par la modération'); await q('UPDATE comptes SET pseudo=? WHERE id=?', p, uid).run(); return rendre({ pseudo: p }); }
+    case 'pseudo': { const p = propre(d.pseudo, 24); if (p.length < 2) refus('pseudo trop court'); if ((await tout('SELECT pseudo FROM pseudos_refuses WHERE compte=?', uid)).some(x => plat(x.pseudo) === plat(p))) refus('ce pseudo a été refusé par la modération'); await env.DB.batch([q('UPDATE comptes SET pseudo=? WHERE id=?', p, uid), ...renommer(p, uid)]); return rendre({ pseudo: p }); }
     case 'prefs': { if (!d.prefs || typeof d.prefs !== 'object') refus('format inconnu'); const p = JSON.stringify(d.prefs); if (p.length > 1400000) refus('préférences trop lourdes'); await q('UPDATE comptes SET prefs=? WHERE id=?', p, uid).run(); return rendre({ ok: true }); }
     case 'coeur': {                          // ajoute a ma collection, ou retire
       const g = d.genre, ref = typeof d.ref === 'string' ? d.ref : String(d.ref ?? '');
@@ -280,29 +337,47 @@ async function api(rq, env, a) {
     }
     case 'pack-supprimer': await q('DELETE FROM packs WHERE id=? AND compte=?', id, uid).run(); return rendre({ ok: true });
     case 'garder': {
-      const j = JSON.stringify(verifier(d.visage));
-      if (id) { if ((await mien()).statut === 'public') refus('ce visage est déjà publié : enregistre une copie'); await pasRetire(mien); await env.DB.batch([q("UPDATE visages SET json=?, statut='prive', maj=? WHERE id=? AND statut NOT IN ('public','retire')", j, t, id), ...vider()]); return rendre({ id }); }
+      const f = id ? await mien() : null; if (f) await pasRetire(mien);
+      const enLigne = f?.statut === 'public', w = enLigne ? await version() : null, j = JSON.stringify(await crediter(verifier(d.visage), f && JSON.parse((w ?? f).json)));
+      if (enLigne) { await q("REPLACE INTO versions VALUES(?,?,'prive',NULL,?)", id, j, t).run(); return rendre({ id, version: true }); }      // celle en ligne ne bouge pas
+      if (f) { await env.DB.batch([q("UPDATE visages SET json=?, statut='prive', maj=? WHERE id=? AND statut NOT IN ('public','retire')", j, t, id), q('DELETE FROM signalements WHERE visage=?', id)]); return rendre({ id }); }
       if (await val('SELECT COUNT(*) FROM visages WHERE compte=?', uid) >= 200) refus('200 visages maximum par compte');
-      const n = await un("INSERT INTO visages(compte,json,statut,maj) VALUES(?,?,'prive',?) RETURNING id", uid, j, t);
+      const n = await un("INSERT INTO visages(id,compte,json,statut,maj) SELECT 1+MAX(COALESCE((SELECT MAX(id) FROM visages),0),COALESCE((SELECT MAX(visage) FROM licences),0)),?,?,'prive',? RETURNING id", uid, j, t);      // un numero ne ressert pas : les remix d'un visage efface le citent encore
       while (!(await q('INSERT OR IGNORE INTO liens VALUES(?,?)', codeLien(), n.id).run()).meta.changes);      // code deja pris : un autre
       return rendre(n);
     }
-    case 'soumettre':
-      regles(); await pasRetire(mien);
-      if (!['prive', 'refuse'].includes((await mien()).statut)) refus('déjà soumis');
-      await nouveau('visage', (await mien()).json); if (d.parle === true) await parlable((await mien()).json);
-      if (await val("SELECT COUNT(*) FROM visages WHERE compte=? AND statut='attente'", uid) >= 10) refus('10 visages en attente maximum');
-      await env.DB.batch([await prouver('visage', (await mien()).json), ...vider(), ...(typeof d.parle === 'boolean' ? [mettreParle(d.parle)] : []), q("UPDATE visages SET statut='attente', maj=? WHERE id=? AND statut IN ('prive','refuse')", t, id)]); return rendre({ ok: true });
-    case 'parler': { const f = await mien(); if (d.oui === true) { await pasRetire(mien); await parlable(f.json); } await mettreParle(d.oui === true).run(); return rendre({ parle: d.oui === true }); }
-    case 'retirer': await pasRetire(mien); await q("UPDATE visages SET statut='prive' WHERE id=? AND statut<>'retire'", id).run(); return rendre({ ok: true });
+    case 'provenance': { const o = await provenance(verifier(d.visage)); return rendre({ mini: o.deja ? 'non' : o.mini, part: o.part, vente: o.vente, refus: o.refus, remix: !!o.source }); }      // avant de proposer : ce que l'auteur pourra choisir
+    case 'soumettre': {                      // un visage, ou la nouvelle version d'un visage en ligne
+      regles(); const f = await mien(); await pasRetire(mien);
+      const w = f.statut === 'public' ? await version() ?? refus('déjà publié') : null, x = w ?? f; if (!['prive', 'refuse'].includes(x.statut)) refus('déjà soumis');
+      await nouveau('visage', x.json); const v = JSON.parse(x.json), c = await choisir(v);
+      if (d.remix === 'non' && d.parle === true) await parlable(x.json);
+      if (await val("SELECT (SELECT COUNT(*) FROM visages WHERE compte=?1 AND statut='attente') + (SELECT COUNT(*) FROM versions w JOIN visages v ON v.id=w.visage WHERE v.compte=?1 AND w.statut='attente')", uid) >= 10) refus('10 visages en attente maximum');
+      if (c.o.source) v.source = c.o.source; else delete v.source; delete v.parle; if (d.remix !== 'non' || d.parle === true) v.parle = 1;      // un remix permis emporte aussi « Faire parler »
+      const j = JSON.stringify(v), r = await (w ? q("UPDATE versions SET json=?, statut='attente', motif=NULL, maj=? WHERE visage=? AND statut IN ('prive','refuse') AND json=?", j, t, id, x.json) : q("UPDATE visages SET json=?, statut='attente', maj=? WHERE id=? AND statut IN ('prive','refuse') AND json=?", j, t, id, x.json)).run();
+      if (!r.meta.changes) refus('ce visage vient de changer, recommence', 409);
+      await env.DB.batch([await prouverV(j), c.ligne(0), noterE('soumission', uid, 'visage', id)]); return rendre({ ok: true });
+    }
+    case 'licence': {                        // l'auteur change d'avis : fermer les remix (ceux deja faits restent), ou les ouvrir, avec son accord
+      const f = await mien(); if (f.statut !== 'public') refus('ce visage n\'est pas publié');
+      if (d.remix === 'non') { await q("INSERT INTO licences(visage,remix,part,vente,actif,cree) SELECT visage,'non',part,vente,1,? FROM licences WHERE visage=? AND actif=1 ORDER BY id DESC LIMIT 1", t, id).run(); return rendre({ licence: 'non' }); }
+      regles(); const v = JSON.parse(f.json), c = await choisir(v); await env.DB.batch([await prouverV(f.json), c.ligne(1), mettreParle(true)]); return rendre({ licence: d.remix });
+    }
+    case 'parler': { const f = await mien(); if (d.oui === true) { await pasRetire(mien); await parlable(f.json); } else if (['oui', 'vente'].includes(await val(`SELECT ${licence('remix', '?')}`, id))) refus('ta licence de remix le permet déjà : ferme d\'abord les remix'); await mettreParle(d.oui === true).run(); return rendre({ parle: d.oui === true }); }
+    case 'retirer': await pasRetire(mien); await env.DB.batch([q("UPDATE visages SET json=COALESCE((SELECT json FROM versions WHERE visage=visages.id),json), statut='prive' WHERE id=? AND statut<>'retire'", id), q('DELETE FROM versions WHERE visage=?', id)]); return rendre({ ok: true });      // le brouillon reprend la derniere version
+    case 'version-supprimer': await mien(); await q('DELETE FROM versions WHERE visage=?', id).run(); return rendre({ ok: true });
     case 'supprimer': await mien(); await q('DELETE FROM visages WHERE id=?', id).run(); return rendre({ ok: true });
-    case 'voter': {
-      const r = await env.DB.batch([
-        q("REPLACE INTO votes SELECT id, ?, ? FROM visages WHERE id=? AND statut='attente' AND compte<>?", uid, d.pour ? 1 : -1, id, uid),
-        q(`UPDATE visages SET maj=?, statut=CASE WHEN (SELECT SUM(v) FROM votes WHERE visage=visages.id)>0 THEN 'public' ELSE 'refuse' END WHERE id=? AND statut='attente' AND ABS((SELECT SUM(v) FROM votes WHERE visage=visages.id))>=${SEUIL}`, t, id),
-        q('SELECT statut FROM visages WHERE id=?', id), noter('visages', 'visage')]);
-      if (!r[0].meta.changes) refus("ce visage n'est plus à valider", 404);
-      return rendre(r[2].results[0]);
+    case 'aimer': {                          // « J'aime » : une voix par compte, jamais pour soi, qui se retire
+      if (!await un("SELECT 1 FROM visages WHERE id=? AND statut='public'", id)) refus('ce visage n\'est plus publié', 404);
+      if (await un('SELECT 1 FROM visages WHERE id=? AND compte=?', id, uid)) refus('tu ne peux pas voter pour ton propre visage', 403);
+      if (d.oui === false) await env.DB.batch([q("INSERT INTO evenements(type,genre,ref,cree) SELECT 'vote retire','visage',visage,? FROM aimes WHERE visage=? AND compte=?", t, id, uid), q('DELETE FROM aimes WHERE visage=? AND compte=?', id, uid)]);
+      else { const r = await q("INSERT OR IGNORE INTO aimes SELECT id, ?, ? FROM visages WHERE id=? AND statut='public' AND compte<>?", uid, t, id, uid).run(); await env.DB.batch([...(r.meta.changes ? [noterE('vote', null, 'visage', id)] : []), ...await valider(id)]); }
+      return rendre(await un('SELECT (SELECT COUNT(*) FROM aimes WHERE visage=?1) aime, EXISTS(SELECT 1 FROM valides WHERE visage=?1) valide, EXISTS(SELECT 1 FROM aimes WHERE visage=?1 AND compte=?2) oui', id, uid));
+    }
+    case 'reglage': {                        // l'admin change le seuil : les visages qui l'atteignent sont valides, aucun ne perd son label
+      if (!admin) refus("réservé à l'administrateur", 403);
+      if (d.cle !== 'seuil' || !Number.isInteger(d.valeur) || d.valeur < 1 || d.valeur > 100000) refus('un nombre entier, à partir de 1');
+      await q("REPLACE INTO reglages VALUES('seuil',?,?)", d.valeur, t).run(); const r = await env.DB.batch(await valider()); return rendre({ seuil: d.valeur, valides: r[1].meta.changes });
     }
     case 'signaler': return signaler('visages', 'visage');
     case 'h-signaler': return signaler('humeurs', 'humeur');
@@ -371,7 +446,7 @@ async function api(rq, env, a) {
       if (!/^[a-z]{3,15}$/.test(code) || code === 'auto') refus('nom officiel : 3 à 15 lettres, sans accent ni espace');
       if (DE_BASE.includes(code) || await un('SELECT 1 FROM humeurs WHERE code=?', code)) refus('ce nom officiel existe déjà');
       if (await val('SELECT COALESCE(MAX(num),4) FROM humeurs') >= 99) refus('il ne reste plus de numéro officiel');
-      const r = await env.DB.batch([q('INSERT INTO humeurs_alias VALUES(?,?)', h.code, code), q("UPDATE humeurs SET code=?, num=(SELECT COALESCE(MAX(num),4)+1 FROM humeurs), statut='officielle', maj=? WHERE id=? RETURNING code, num", code, t, id)]);
+      const r = await env.DB.batch([q('INSERT INTO humeurs_alias VALUES(?,?)', h.code, code), q("UPDATE humeurs SET code=?, num=(SELECT COALESCE(MAX(num),4)+1 FROM humeurs), statut='officielle', maj=? WHERE id=? RETURNING code, num", code, t, id), noterE('humeur officielle', h.compte, 'humeur', id)]);
       return rendre(r[1].results[0]);
     }
     case 'b-retoucher': {                    // un visage de base : le masquer, le renommer, changer ses categories (ref = son nom d'origine)
@@ -388,7 +463,7 @@ async function api(rq, env, a) {
       if (nom) j.nom = nom; if (Array.isArray(d.tags)) { const l = lesTags(d.tags); if (l.length) j.tags = l; else delete j.tags; }
       await q('UPDATE visages SET json=? WHERE id=?', JSON.stringify(j), id).run(); return rendre({ ok: true });
     }
-    case 'moderer': return moderer('visages', 'visage');
+    case 'moderer': return modererVisage();
     case 'pseudo-refuser': {                 // l'auteur d'un visage ou d'une humeur en ligne reprend un pseudo neutre, et ne peut plus remettre l'ancien
       if (!modo) refus('réservé aux modérateurs', 403);
       const c = await un(`SELECT c.id, c.pseudo, c.email FROM ${Object.hasOwn(TABLES, d.genre) ? TABLES[d.genre] : 'visages'} x JOIN comptes c ON c.id=x.compte WHERE x.id=? AND x.statut IN ('attente','public')`, id) ?? refus('introuvable', 404);
@@ -397,7 +472,7 @@ async function api(rq, env, a) {
       const neuf = 'Mokto ' + (1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
       await env.DB.batch([
         q('INSERT INTO pseudos_refuses VALUES(?,?,?,?,?)', c.id, c.pseudo, neuf, uid, t), q('UPDATE comptes SET pseudo=? WHERE id=?', neuf, c.id),
-        q("UPDATE visages SET json=json_set(json, '$.source.auteur', ?) WHERE json_extract(json, '$.source.id') IN (SELECT id FROM visages WHERE compte=?)", neuf, c.id),      // les remix citent son nom
+        ...renommer(neuf, c.id),      // les remix citent son nom
         q("DELETE FROM signalements WHERE motif='pseudo' AND visage IN (SELECT id FROM visages WHERE compte=?)", c.id), q("DELETE FROM h_signalements WHERE motif='pseudo' AND humeur IN (SELECT id FROM humeurs WHERE compte=?)", c.id), q("DELETE FROM c_signalements WHERE motif='pseudo' AND coque IN (SELECT id FROM coques WHERE compte=?)", c.id)]);
       return rendre({ pseudo: neuf });
     }
