@@ -72,7 +72,7 @@ for (const l of Object.keys(new Function('return ' + texte('public/langue.js').m
   voir(A.length === K.length && A.every(f => texte('public/coques/personnages.js').includes(`\n  ${f}: () =>`)), 'FORMES (editeur.js) : il faut une forme de personnages.js par coque, dans l\'ordre de moteur.js');
 }
 
-const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/remix.js', 'serveur/badges.js', 'serveur/defi.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'public/lecteur', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
+const js = ['demarrer.mjs', 'serveur/index.js', 'serveur/ressemblance.js', 'serveur/remix.js', 'serveur/badges.js', 'serveur/defi.js', 'serveur/alertes.js', 'serveur/partage.js', ...['public', 'public/yeux', 'public/coques', 'public/lecteur', 'outils'].flatMap(d => readdirSync(d).filter(f => /\.m?js$/.test(f)).map(f => d + '/' + f))];
 for (const f of js) voir(!spawnSync(process.execPath, ['--check', f]).status, 'erreur de syntaxe dans ' + f);
 JSON.parse(texte('public/galerie/base.json'));
 

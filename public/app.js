@@ -471,10 +471,11 @@ const choixMod = i => { if (!i.publie) return ''; const [n, d] = motifDe(i.publi
 function liste(id, l, boutons, texte) {
   oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', {}, ...[texte(d)].flat())), actions(boutons(d))); perso(c, d); animer(c, d); return b; }));
 }
+const versModeration = () => { if (location.hash === '#compte/moderation' && moi && modo()) $('z-mod').scrollIntoView(); };      // le lien de l'e-mail : une fois les listes remplies, sinon la page bouge dessous
 async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() => {});
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) { mesIds = null; return; }
-  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) { $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); majDefis().catch(() => {}); }
+  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) { $('al-actif').checked = moi.alertes; $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); majDefis().catch(() => {}); }
   tenter(majMesCoques);
   await tenter(async () => {
     const [m, mv, ma, sg, sv, hm, ph] = await Promise.all([api('mes'), api('mes-versions'), api('mes-aimes'), modo() ? api('signales') : [], modo() ? api('versions') : [], modo() ? api('h-merge') : [], modo() ? api('photos') : []]); listeMerge(hm); majPhotos(ph); mesAimes = new Set(ma); mesIds = new Set(m.map(x => x.id)); majAime(); if (courant && !vueH) { majModif(); majParler(); }
@@ -496,7 +497,7 @@ async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() 
     const sl = [...recus(sg), ...recus(sv)]; $('s-vide').hidden = sl.length > 0;
     liste('g-mod', sl, d => d.info.statut === 'attente' ? [['Regarder et décider…', () => ouvrirMod(() => montrer(d, 1)), 'fort'], ...(d.info.version ? [['Voir celle en ligne', () => tenter(async () => { const v = recus([await api('visage?id=' + d.id)].filter(Boolean))[0]; if (v) montrer(v, 1); })]] : [])] : [['Garder en ligne', agir('moderer', { id: d.id, faire: 'public' }, () => 'Visage gardé en ligne.'), 'fort'], ['Retirer ou pseudo…', () => ouvrirMod(() => montrer(d, 1)), 'go']],
       d => 'par ' + d.auteur + '. ' + (d.info.version ? 'Nouvelle version' : STATUTS[d.info.statut]) + (d.info.motifs ? '. Signalé : ' + d.info.motifs : ''));
-  });
+  }); versModeration();
 }
 // ---------- le defi du mois (serveur/defi.js) ----------
 let defi = null;
@@ -609,6 +610,7 @@ async function ouvrirProfil(a) {
 }
 // admin : la fin de la beta, et les badges obtenus en trichant
 const jourLocal = t => { const d = new Date(t * 1000); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); };
+$('al-actif').onchange = e => tenter(async () => { try { moi.alertes = (await api('reglage', { cle: 'alertes', valeur: e.target.checked })).alertes; dire(moi.alertes ? 'Notifications activées.' : 'Notifications coupées.'); } finally { e.target.checked = moi.alertes; } });
 $('f-beta').onsubmit = e => { e.preventDefault(); tenter(async () => { const [a, m, j] = $('be-d').value.split('-').map(Number), valeur = a ? Math.floor(new Date(a, m - 1, j + 1) / 1000) : null; moi.finBeta = (await api('reglage', { cle: 'fin_beta', valeur })).finBeta; dire(valeur ? 'Date enregistrée.' : 'Sans date, la bêta continue.'); }); };
 const chercherB = () => tenter(async () => {
   const l = await api('badges-de?pseudo=' + encodeURIComponent($('en-p').value.trim()));
@@ -1843,7 +1845,7 @@ const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'sel
 function page() {
   const [h, sous] = location.hash.slice(1).split('/'); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
   const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if ($('f-coque').open) $('f-coque').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
-  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage(); if (p === 'defi') ouvrirDefi(); if (p === 'profil') ouvrirProfil(/^[a-z0-9]{8}$/.test(sous) ? sous : 'x'); if (p === 'editeur' && edEnRetard) tout();
+  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage(); if (p === 'compte') versModeration(); if (p === 'defi') ouvrirDefi(); if (p === 'profil') ouvrirProfil(/^[a-z0-9]{8}$/.test(sous) ? sous : 'x'); if (p === 'editeur' && edEnRetard) tout();
   if (p === 'galerie') { filtreG = VUES[h]; $('z-visages').append(...(h === 'communaute' ? [$('z-com'), $('z-base')] : [$('z-base'), $('z-com')])); filtrer(); }
 }
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = $('z-parle').hidden = true; else $('publier').textContent = 'Proposer à la communauté';

@@ -2171,5 +2171,10 @@ Langue.charger({
 "Garde le bon bloc : il va directement dans ta coque, à la place du sien.": "Keep the right block: it goes straight into your shell, instead of its own.",
 "L'écran ne rentre pas dans l'avant ? Mesure-le et choisis « Autre : je donne les mesures » dans l'atelier.": "The display does not fit in the front? Measure it and choose “Other: I will enter the sizes” in the workshop.",
 "Du haut du circuit au haut du verre": "From the top of the board to the top of the glass",
-"1,28\" carré à 8 broches, 36 × 44 (à vérifier avec le kit)": "1.28\" square board, 8 pins, 36 × 44 (check with the kit)"
+"1,28\" carré à 8 broches, 36 × 44 (à vérifier avec le kit)": "1.28\" square board, 8 pins, 36 × 44 (check with the kit)",
+"Notifications": "Notifications",
+"M'envoyer un e-mail quand quelque chose est à valider": "E-mail me when something needs approval",
+"Un visage, une humeur, une coque, une photo ou un signalement. Un e-mail par heure au plus, avec le lien vers la modération.": "A face, a mood, a shell, a photo or a report. One e-mail per hour at most, with the link to moderation.",
+"Notifications activées.": "Notifications turned on.",
+"Notifications coupées.": "Notifications turned off."
 });

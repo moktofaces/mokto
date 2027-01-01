@@ -58,7 +58,7 @@ INSERT OR IGNORE INTO liens SELECT lower(hex(randomblob(4))), id FROM visages WH
 UPDATE visages SET statut='prive' WHERE statut='attente' AND NOT EXISTS (SELECT 1 FROM accords a JOIN liens l ON l.code=a.ref WHERE a.genre='visage' AND l.visage=visages.id);
 UPDATE humeurs SET statut='prive', accord=NULL WHERE statut='attente' AND NOT EXISTS (SELECT 1 FROM accords a WHERE a.genre='humeur' AND a.ref=humeurs.code);
 -- Galerie des visages : prive (brouillon) -> attente (soumis) -> public (accepte par la moderation) -> valide par la communaute (table valides). Refuse ou retire : voir moderations.
--- reglages : ce que l'admin regle. seuil : le nombre de « J'aime » pour etre valide (10 sans ligne ici).
+-- reglages : ce que l'admin regle. seuil : le nombre de « J'aime » pour etre valide (10 sans ligne ici). alertes, alerte_due, alerte_envoi : l'e-mail a l'admin (serveur/alertes.js).
 CREATE TABLE IF NOT EXISTS reglages(cle TEXT PRIMARY KEY, valeur INTEGER NOT NULL, maj INTEGER);
 CREATE TABLE IF NOT EXISTS aimes(visage INTEGER REFERENCES visages(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, cree INTEGER, PRIMARY KEY(visage, compte));
 CREATE INDEX IF NOT EXISTS i_aimes_c ON aimes(compte);

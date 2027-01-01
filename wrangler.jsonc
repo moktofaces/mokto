@@ -2,7 +2,7 @@
   "name": "mokto",
   "main": "serveur/index.js",
   "compatibility_date": "2026-06-01",
-  // Le site ne répond que sur son domaine. Pour ta propre copie : change "pattern", "database_id" et EXPEDITEUR.
+  // Le site ne répond que sur son domaine. Pour ta propre copie : change "pattern", "database_id", EXPEDITEUR et SITE.
   "routes": [{ "pattern": "moktofaces.com", "custom_domain": true }],
   // Le moteur du site, rassemblé pour dessiner les images de partage.
   "build": { "command": "node outils/apercu.mjs" },
@@ -12,8 +12,11 @@
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/v/*"] },
   // preview_database_id : la base locale de "npm start", jamais celle en ligne.
   "d1_databases": [{ "binding": "DB", "database_name": "mokto", "database_id": "56d93faf-057c-41a6-81cc-2750613281d3", "preview_database_id": "00000000-0000-0000-0000-000000000000" }],
+  // Chaque heure : prévient l'administrateur de ce qui attend la modération (serveur/alertes.js).
+  "triggers": { "crons": ["7 * * * *"] },
   // EXPEDITEUR : adresse d'envoi des codes, validée chez Resend.
   // Secrets, jamais ici (npx wrangler secret put NOM) : ADMIN, l'e-mail du compte administrateur, et RESEND_KEY.
+  // SITE : l'adresse mise dans l'e-mail qui prévient l'administrateur.
   // COQUES : "1" ouvre la publication des coques. Fermée tant qu'aucune n'a été imprimée et montée pour de vrai.
-  "vars": { "COQUES": "0", "EXPEDITEUR": "Mokto <code@moktofaces.com>" }
+  "vars": { "SITE": "https://moktofaces.com", "COQUES": "0", "EXPEDITEUR": "Mokto <code@moktofaces.com>" }
 }

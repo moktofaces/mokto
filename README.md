@@ -65,7 +65,7 @@ Pour voir la modération, connecte-toi avec admin@mokto.test. Pour essayer le r�
 Sur Cloudflare, avec les comptes :
 
 1. `npx wrangler login`, puis `npx wrangler d1 create mokto --jurisdiction eu` (données gardées dans l'Union européenne)
-2. Dans `wrangler.jsonc`, mets l'identifiant de ta base, ton domaine et `EXPEDITEUR`
+2. Dans `wrangler.jsonc`, mets l'identifiant de ta base, ton domaine, `EXPEDITEUR` et `SITE`
 3. `npm run base`
 4. Crée une clé sur resend.com, valide ton domaine, puis `npx wrangler secret put RESEND_KEY`. Même commande pour `ADMIN`, l'e-mail du compte administrateur
 5. Dans `sources-firmware/mokto.ino`, ajoute l'adresse de ton site à `SITES`, puis `npm run firmware -- tout`. Sans ça, les cartes refusent ses envois par wifi

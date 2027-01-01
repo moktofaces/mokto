@@ -22,6 +22,17 @@ Les humeurs et les coques gardent leur vote d'avant la publication.
 
 Une voix par compte et par visage, jamais pour le sien, qui se retire. À 10 « J'aime », le label est posé. L'administrateur change ce nombre dans la page Compte : les visages qui l'atteignent sont validés aussitôt, et aucun ne perd son label.
 
+## Prévenir l'administrateur
+
+Un visage, une nouvelle version, une humeur, une coque, une photo ou un signalement : l'administrateur reçoit un e-mail, avec les nombres et le lien `/#compte/moderation`. Ni pseudo ni texte d'un membre dedans.
+
+- Le premier part tout de suite, les suivants sont groupés : un par heure au plus. Une tâche planifiée (`triggers`, dans `wrangler.jsonc`) envoie ce qui reste.
+- Si tout est déjà traité, rien ne part. Ce que l'administrateur propose lui-même ne le prévient pas.
+- Il les coupe dans la page Compte, « Notifications ». Les modérateurs n'en reçoivent pas.
+- En local, l'e-mail s'écrit dans la fenêtre de `npm start`.
+
+Le code est dans `serveur/alertes.js`.
+
 ## Les remix
 
 L'auteur choisit, pour chaque visage :

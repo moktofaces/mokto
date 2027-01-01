@@ -1960,5 +1960,10 @@ Langue.charger({
 "Garde le bon bloc : il va directement dans ta coque, à la place du sien.": "Guarda el bloque bueno: va directamente en tu carcasa, en lugar del suyo.",
 "L'écran ne rentre pas dans l'avant ? Mesure-le et choisis « Autre : je donne les mesures » dans l'atelier.": "¿La pantalla no entra en la parte delantera? Mídela y elige «Otro: doy yo las medidas» en el taller.",
 "Du haut du circuit au haut du verre": "Desde arriba del circuito hasta arriba del cristal",
-"1,28\" carré à 8 broches, 36 × 44 (à vérifier avec le kit)": "1,28\" cuadrada de 8 pines, 36 × 44 (compruébalo con el kit)"
+"1,28\" carré à 8 broches, 36 × 44 (à vérifier avec le kit)": "1,28\" cuadrada de 8 pines, 36 × 44 (compruébalo con el kit)",
+"Notifications": "Notificaciones",
+"M'envoyer un e-mail quand quelque chose est à valider": "Enviarme un correo cuando haya algo que validar",
+"Un visage, une humeur, une coque, une photo ou un signalement. Un e-mail par heure au plus, avec le lien vers la modération.": "Una cara, un estado de ánimo, una carcasa, una foto o un aviso. Un correo por hora como máximo, con el enlace a la moderación.",
+"Notifications activées.": "Notificaciones activadas.",
+"Notifications coupées.": "Notificaciones desactivadas."
 });

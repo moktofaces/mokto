@@ -1,5 +1,21 @@
 # Ce qui change
 
+## 0.11.0, à venir
+
+- **Des badges à gagner.** Neuf badges, du « Premier souffle » (ton premier envoi sur la carte) à « Adopté » (d'autres comptes mettent ton visage sur leur carte). Touche un badge pour savoir comment le gagner. Ni points, ni niveaux, ni classement, et rien à faire tous les jours.
+- **Sans compte aussi** : les deux premiers badges sont gardés dans ton navigateur. Si tu crées un compte, tu peux les y ajouter.
+- **Des confettis sur ta carte** quand tu gagnes un badge. Ils partent tout de suite si elle est connectée par USB dans « En direct », sinon à la prochaine connexion. Il faut le nouveau programme de la carte.
+- **Ton profil public, si tu veux** : ton pseudo, tes badges et tes visages publiés, jamais ton adresse e-mail. Il reste caché tant que tu n'as pas dit oui.
+- **Un badge pour ta coque** : envoie une photo de ton Mokto monté. La modération la regarde, puis elle est effacée.
+- **Un bouton « Remixer »** sur les visages dont l'auteur est d'accord. Le remix cite toujours l'original. Quand tu publies, tu choisis ce que les autres peuvent faire de ton visage. Le détail est dans les mentions légales.
+- **« J'aime » et « Validé par la commu »** : la modération vérifie chaque visage, puis la communauté dit lesquels elle préfère. Un visage publié se corrige sans quitter la galerie.
+- **Le défi du mois** : un thème, des dates, et tu inscris ton visage en le publiant. Le plus aimé passe en page d'accueil.
+- L'administrateur reçoit un e-mail, avec le lien, quand quelque chose attend la modération.
+- **Atelier 3D : un kit d'essai pour ton écran.** Cinq petites pièces à imprimer avant la coque, avec trois blocs plus ou moins serrés, pour trouver celui qui tient le mieux. Il est calculé pour l'écran choisi, même avec tes propres mesures.
+- Atelier 3D : l'écran carré à 8 broches est dans la liste, **à vérifier avec le kit**. Pour les autres écrans, tu peux dire où se trouve le rond sur le circuit.
+- Atelier 3D : le bloc qui tient l'écran s'imprime dans le bon sens, sans support.
+- **Le programme de la carte change** : mets-le à jour pour avoir les confettis.
+
 ## 0.10.4, 1er janvier 2027
 
 - En anglais et en espagnol, un visage neuf s'appelle « New » ou « Nuevo ».
