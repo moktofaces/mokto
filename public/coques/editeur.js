@@ -241,9 +241,9 @@ async function reformer() { const r = await calcul('forme', { p: { rot: p.rot, t
 function vierge() { tour++; pret = false; resultat = null; vider(pieces); vider(rouge); pose = choisi = null; fleches = false; p = { rot: '', taille: 100, k: 1, vider: { on: true, ep: 2.4, dessous: false }, objets: [], montre: p.montre }; passe = []; futur = []; $('alertes').replaceChildren(); $('juste2').hidden = $('coupe2').hidden = true; $('liens').replaceChildren(); $('total').textContent = ''; $('zip').disabled = true; $('eclate').value = 0; angle = .5; haut = .22; zoom = 1; return tour; }
 const q0 = v => { const q = orienter(v); return [q.x, q.y, q.z, q.w]; };
 let marge = 3; let mini = 0; async function equiper(z) {                                     // Mokto place tout : écran devant, ESP32 derrière, une coupe entre les deux, à la bonne taille
-  const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), z, marge } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
+  const t = tour, r = await calcul('equiper', { p: { rot: p.rot, taille: p.taille, k: p.k, mat: mat3(), z, marge, yeux: z ? ecartYeux * p.taille : 0 } }); if (t !== tour || !r.s) { mini = r.mini; return false; }
   const garde = p.objets.filter(o => o.type === 'trou').map(o => ({ ...o, pos: o.pos.map(x => x * r.s) })); if (r.s !== 1 || r.k !== p.k) { p.taille *= r.s; p.k = r.k; await reformer(); if (t !== tour) return false; } p.objets = garde;
-  p.objets.push(nouveau('ecran', { pos: r.ecran.pos, enf: r.ecran.enf, q: q0(new T.Vector3(0, -1, 0)) })); p.objets.push(nouveau('esp', { pos: r.esp.pos, enf: r.esp.enf, q: q0(new T.Vector3(0, 1, 0)) }));
+  for (const e of r.ecrans ?? [r.ecran]) p.objets.push(nouveau('ecran', { pos: e.pos, enf: e.enf, q: q0(new T.Vector3(0, -1, 0)) })); p.objets.push(nouveau('esp', { pos: r.esp.pos, enf: r.esp.enf, pied: r.esp.pied ?? 0, q: q0(new T.Vector3(0, 1, 0)) }));
   p.objets.push(nouveau('coupe', { suit: true, tetons: Math.max(...dim) > 130 })); suivre(); p.vider.on = !!z; if (!z) { const b = p.objets.find(o => o.type === 'esp'); b.suit = true; await ranger(); if (t !== tour) return false; } return r;
 }
 const cm = x => Math.round(x) + ' mm';
@@ -258,10 +258,10 @@ async function charger(buf, n) {
     aide(''); tout(); recalculer();
   } catch (x) { if (t !== tour) return; dire(x.message, true); aide(''); tout(); }
 }
-let hauteurEcran = 0, tailleBase = 0;                                           // pour un personnage : la hauteur de son visage, en part de sa taille
+let hauteurEcran = 0, ecartYeux = 0, tailleBase = 0;                                           // pour un personnage : la hauteur de son visage, en part de sa taille
 async function prendrePerso(v) {
-  const t = vierge(); choisirPerso(v); peindre(v.coque.couleur, v.coque.accent); nom = v.nom.normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase(); p.montre = { cle: 'v:' + v.nom }; attendre(`Je prépare ${v.nom}…`); tout();
-  try { const r = await calcul('personnage', { nom: v.forme }); if (t !== tour) return; p.taille = tailleBase = r.taille; hauteurEcran = r.z / r.taille; await reformer(); if (t !== tour) return; pret = true; await equiper(r.z); if (t !== tour) return; dire(`${v.nom} : ${cm(dim[2])} de haut. Choisis ton écran et ta carte, puis télécharge.`); aide(''); tout(); recalculer(); }
+  const t = vierge(); choisirPerso(v); peindre(v.coque.couleur, v.coque.accent); nom = v.nom.normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase(); p.montre = { cle: 'v:' + (v.image ?? v.nom) }; attendre(`Je prépare ${v.nom}…`); tout();
+  try { const r = await calcul('personnage', { nom: v.forme }); if (t !== tour) return; p.taille = tailleBase = r.taille; hauteurEcran = r.z / r.taille; ecartYeux = r.yeux / r.taille; await reformer(); if (t !== tour) return; pret = true; await equiper(r.z); if (t !== tour) return; dire(`${v.nom} : ${cm(dim[2])} de haut. Choisis ton écran et ta carte, puis télécharge.`); aide(''); tout(); recalculer(); }
   catch (x) { if (t !== tour) return; dire(x.message, true); aide(''); tout(); }
 }
 function choisirPerso(v) { perso = v?.nom ?? null; $('garder').disabled = $('q-nom').disabled = $('q-coul').disabled = $('q-acc').disabled = !v; $('q-note').textContent = v ? '' : 'Une coque faite depuis ton fichier ne s\'enregistre pas : le fichier reste sur ton appareil.'; mienne = null; $('q-mien').hidden = true; if (v) { $('q-nom').value = v.nom; $('q-coul').value = v.coque.couleur; $('q-acc').value = v.coque.accent; } document.querySelectorAll('#persos button').forEach(b => b.setAttribute('aria-pressed', b.dataset.nom === perso)); }
@@ -273,7 +273,7 @@ async function ouvrirCoque(c, id) {                            // refaite à l'i
   const v = visages.find(x => x.nom === c.visage); if (!v) throw Error('Son personnage n\'existe plus.'); const t = vierge(), mien = choix;
   choisirPerso(v); peindre(c.couleur, c.accent); $('q-nom').value = c.nom; $('q-coul').value = c.couleur; $('q-acc').value = c.accent; nom = c.nom.normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase().replace(/^-+|-+$/g, '') || 'mokto'; attendre(`Je prépare « ${c.nom} »…`);
   choix = { ecran: c.mat.ecran, esp: c.mat.esp, perso: { ecran: { ...mat0.perso.ecran, ...c.mat.perso?.ecran }, esp: { ...mat0.perso.esp, ...c.mat.perso?.esp } } }; marge = c.marge; $('marge').value = marge; $('v-marge').textContent = marge + ' mm'; champs();
-  const r = await calcul('personnage', { nom: v.forme }); if (t !== tour) return; tailleBase = r.taille; hauteurEcran = r.z / r.taille;
+  const r = await calcul('personnage', { nom: v.forme }); if (t !== tour) return; tailleBase = r.taille; hauteurEcran = r.z / r.taille; ecartYeux = r.yeux / r.taille;
   p = { rot: c.rot, taille: c.taille, k: c.k, vider: { ...c.vider }, objets: c.objets.map((o, i) => ({ ...TYPES[o.type].reg, ...o, id: suite + i })), montre: c.montre }; suite += c.objets.length; await reformer(); if (t !== tour) return;
   pret = true; mienne = id ? { id } : null; const autre = k => JSON.stringify(k === choix ? mat3() : (() => { const g = choix; choix = mien; const m = mat3(); choix = g; return m; })());
   if (localStorage.getItem('mokto.materiel') && autre(choix) !== autre(mien)) { $('q-mien').hidden = false; $('q-mien').onclick = () => { choix = mien; $('q-mien').hidden = true; majMateriel(); }; }
@@ -296,9 +296,11 @@ async function depart() {                                      // ?c= une coque 
   return prendrePerso(visages.find(v => v.nom === u.get('p')) ?? visages[0]);
 }
 const FORMES = ['ronde', 'monstre', 'chat', 'robot', 'citrouille', 'bonnet', 'rocher', 'noel', 'ourson', 'chien', 'grenouille', 'hibou', 'fantome', 'fraise', 'planete', 'arcade', 'vampire', 'momie', 'chevalier', 'pirate', 'sorciere', 'dragon', 'lapin', 'renard', 'lion', 'pingouin', 'requin', 'abeille', 'araignee', 'licorne', 'dinosaure', 'extraterrestre', 'astronaute', 'champignon', 'cactus', 'ananas', 'couronne', 'cupcake', 'poulpe', 'creature'], FORMES_NOM = { Ferraille: 'ferraille' };
+const PIXELS = '<g shape-rendering="crispEdges"><path fill="#4a2c86" d="M16 190V22H44V36H58V50H72V64H86V78H114V64H128V50H142V36H156V22H184V190H142V162H58V190Z"/><path fill="#ee4438" d="M72 162H86V176H72ZM114 162H128V176H114Z"/></g>' + [68, 132].map(x => `<circle cx="${x}" cy="116" r="26" fill="#0b0812"/><circle cx="${x}" cy="116" r="19" fill="#fff6dc"/><circle cx="${x}" cy="116" r="10" fill="#ee4438"/><circle cx="${x}" cy="116" r="5" fill="#0b0812"/>`).join('');
 async function galerie() {
   const l = await (await fetch('../galerie/base.json')).json(); visages = l.map(v => ({ nom: v.nom, coque: v.coque, forme: FORMES_NOM[v.nom] ?? FORMES[v.coque.type] ?? 'ronde', d: Mokto.ouvrir(v) })); listerYeux();
-  $('persos').replaceChildren(...visages.map(v => { const c = document.createElement('canvas'), b = el('button', { title: v.nom, onclick: () => prendrePerso(v) }); b.dataset.nom = v.nom; b.dataset.mots = [v.nom, Mokto.COQUES[v.coque.type], v.forme].flatMap(s => [s, Langue.T(s)]).join(' '); const s = el('span', { className: 'tete' }); s.innerHTML = '<svg viewBox="0 0 200 210" aria-hidden="true">' + Mokto.coque(v.coque) + '</svg>'; if (v.d) { const a = new Mokto.Acteur(c); a.charger(v.d); a.figer(1); s.append(c); } b.append(s, el('span', { textContent: v.nom })); return b; })); trier('persos');
+  visages.splice(1, 0, { nom: 'Mokto Yeux', coque: { type: 1, couleur: '#4a2c86', accent: '#ee4438' }, forme: 'pixels', image: 'Mokto', svg: PIXELS, d: null });      // la coque a deux ecrans : la forme du logo
+  $('persos').replaceChildren(...visages.map(v => { const c = document.createElement('canvas'), b = el('button', { title: v.nom, onclick: () => prendrePerso(v) }); b.dataset.nom = v.nom; b.dataset.mots = [v.nom, Mokto.COQUES[v.coque.type], v.forme].flatMap(s => [s, Langue.T(s)]).join(' '); const s = el('span', { className: 'tete' }); s.innerHTML = '<svg viewBox="0 0 200 210" aria-hidden="true">' + (v.svg ?? Mokto.coque(v.coque)) + '</svg>'; if (v.d) { const a = new Mokto.Acteur(c); a.charger(v.d); a.figer(1); s.append(c); } b.append(s, el('span', { textContent: v.nom })); return b; })); trier('persos');
 }
 let adapte = false, readapte = false;
 async function majMateriel() {                                  // un seul à la fois : si une mesure change pendant le calcul, on recommence avec la dernière

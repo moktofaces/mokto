@@ -1,4 +1,4 @@
-# trois musiques originales, entierement calculees. python3 musiques.py turbo|douce|arcade fichier.wav secondes [boucle]
+# des musiques originales, entierement calculees. python3 musiques.py turbo|douce|arcade|yeux fichier.wav secondes [boucle]
 import numpy as np,wave,sys
 quoi,sortie,D=sys.argv[1],sys.argv[2],float(sys.argv[3]);boucle=len(sys.argv)>4
 sr=44100;N=int(D*sr);o=np.zeros(N+3*sr);rng=np.random.default_rng(5);m=lambda n:440*2**((n-69)/12);T=lambda d:np.arange(int(d*sr))/sr
@@ -80,8 +80,37 @@ if quoi=='arcade':
         for i in range(1,6):piece(14.57+i*2*B+.35)
         for i,n in enumerate((72,76,79,84,79,84,88)):put(19.71+i*.085,carre(m(n),.12 if i<6 else .7,.5,2),.15)
         for n in(60,72,76,79,84):put(D-.85,carre(m(n),.7,.5,3),.08)
+if quoi=='yeux':                     # un pas de loup : basse qui marche, claquements de doigts, notes piquees
+    B=.5;nb=int(D/B)+1;ba=[40,43,45,46,47,46,45,43];cu=[0,6,16,24,34,42,48]
+    def doigts():t=T(.12);x=bruit(.12);return (passe(x,5200)-passe(x,1300))*np.exp(-t*52)*(1+.6*np.sin(2*np.pi*1700*t))
+    def pince(n,d=.3,v=1):t=T(d);return (np.sin(2*np.pi*m(n)*t)+.45*np.sin(2*np.pi*m(n)*2.01*t)*np.exp(-t*12)+.2*np.sin(2*np.pi*m(n)*3.98*t)*np.exp(-t*25))*env(d,.003,11)*v
+    def goutte(f,v=1):t=T(.1);return np.sin(2*np.pi*(f*t+f*4*t*t))*np.exp(-t*38)*v
+    def sifflet(a,b,d):t=T(d);f=m(a)+(m(b)-m(a))*np.minimum(1,t/(d*.6))+5*np.sin(2*np.pi*5.5*t);return np.sin(2*np.pi*np.cumsum(f)/sr)*np.minimum(1,t/.06)*np.minimum(1,(d-t)/.12)
+    me=[64,None,67,70,None,69,67,None,64,None,62,64,None,67,71,76]
+    for b in range(nb):
+        t=b*B
+        if b>=51 and not boucle:break
+        if not boucle and b<2:continue
+        n=ba[b%8];put(t,passe(scie(m(n-12),.42,4.5,900),700),.5);put(t+B*.66,passe(scie(m(n-12),.16,9,900),600),.22)
+        if b%2:put(t,doigts(),1.1)
+        if b>=6:
+            put(t,cym(.06,70),.2);put(t+B*.66,cym(.04,110),.15)
+            if me[b%16]:put(t,pince(me[b%16]),.2);put(t+B*.66,pince(me[b%16]+12,.16),.08)
+        if b>=6 and b%2==0:put(t,kick(46,90,14),.5)
+        if b>=24 and b%4==3:
+            for z in(0,3,6,10):put(t+B*.66,pince(64+z,.2),.09)
+        if 34<=b<48 and b%4==0:put(t,sifflet(*[(76,79),(83,82),(81,79),(78,76)][(b//4)%4],1.3),.055)
+    if not boucle:
+        put(.55,goutte(300,.5));put(1.2,pince(76,.12),.2);put(1.65,pince(71,.12),.2);put(2.15,pince(83,.3),.25)
+        for i in range(10):put((6+i)*B,goutte(420+i*45,.3))
+        for c in cu[1:]:put(c*B,cym(.7,7),.35)
+        for a in(0,1.18):put(12.02+a,passe(bruit(1.05),5000)*(.5+.5*np.sin(2*np.pi*7*T(1.05)))*np.minimum(1,T(1.05)/.05)*np.minimum(1,(1.05-T(1.05))/.05),.05)
+        put(14.55,goutte(700,.4))
+        for i in range(4):put((29+i)*B+.5,goutte(560+i*90,.3))
+        for i in range(16):put(21+i*.05,goutte(350+i*40,.12))
+        for i,n in enumerate((40,52,59,64,67,71,76)):put(25.5+i*.03,pince(n,.95),.2)
 o=o[:N]
 if boucle:f=int(1.5*sr);o[-f:]*=np.linspace(1,0,f)**1.5
 else:f=int(.15*sr);o[-f:]*=np.linspace(1,0,f)
-o=np.tanh(o*(1.6 if quoi=='turbo' else 1.15));o/=abs(o).max()/.84
+o=np.tanh(o*(1.5 if quoi=='yeux' else 1.6 if quoi=='turbo' else 1.15));o/=abs(o).max()/.84
 w=wave.open(sortie,'w');w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes((o*32767).astype('<i2').tobytes());w.close()

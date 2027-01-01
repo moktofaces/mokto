@@ -1736,5 +1736,9 @@ Langue.charger({
 "couleur": "color",
 "Support conseillé à l'intérieur.": "Soporte recomendado en el interior.",
 "Yeux {}": "Ojos {}",
-"Remix d'après « {} » de {}": "Remix basado en «{}» de {}"
+"Remix d'après « {} » de {}": "Remix basado en «{}» de {}",
+"Dent gauche": "Diente izquierdo",
+"Dent droite": "Diente derecho",
+"Mokto Yeux": "Mokto Ojos",
+"Deux écrans, un œil sur chacun": "Dos pantallas, un ojo en cada una"
 });

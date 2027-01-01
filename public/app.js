@@ -341,7 +341,8 @@ function coquesTrouvees(m) { const vues = new Set(), ok = t => !m || t.toLowerCa
 function carteC(d, nom, sous, f) { const c = el('canvas', { className: 'rond' }), k = el('div', { className: 'carte g' }, el('div', {}, c), el('div', { className: 'bas' }, el('button', { className: 'voir', onclick: f }, nom, ...(sous ? [el('small', { textContent: sous })] : [])))); perso(c, d); animer(c, d); return k; }
 function grilleCoques(m) {
   const [formes, l] = coquesTrouvees(m); oublier($('g-formes')); oublier($('g-ccom')); $('z-ccom').hidden = !coquesOuvertes; if (!base.length) return;
-  $('g-formes').replaceChildren(...formes.map(d => carteC(d, F.COQUES[d.coque.type], d.nom, () => { location.href = 'coques/?p=' + encodeURIComponent(d.ref); })));
+  const deux = !m || 'mokto yeux deux écrans logo pixels'.includes(m) || Langue.T('Deux écrans, un œil sur chacun').toLowerCase().includes(m) ? [el('div', { className: 'carte g' }, el('div', {}, el('img', { src: 'coques/mokto-yeux.svg', alt: '', style: 'display:block;width:100%;max-width:200px;margin:auto' })), el('div', { className: 'bas' }, el('button', { className: 'voir', onclick: () => { location.href = 'coques/?p=Mokto%20Yeux'; } }, 'Mokto Yeux', el('small', { textContent: 'Deux écrans, un œil sur chacun' }))))] : [];
+  $('g-formes').replaceChildren(...deux, ...formes.map(d => carteC(d, F.COQUES[d.coque.type], d.nom, () => { location.href = 'coques/?p=' + encodeURIComponent(d.ref); })));
   $('g-ccom').replaceChildren(...l.map(k => carteC(habiller(k), k.coque.nom, 'par ' + k.auteur, () => ouvrirCoque(k)))); $('etat-coques').hidden = l.length > 0; $('etat-coques').textContent = coques.length ? 'Aucune coque ne correspond à ta recherche.' : 'Encore aucune coque publiée. Fais la première dans l\'atelier 3D.';
 }
 function ouvrirCoque(k, retirer) {                      // sa fiche. retirer : la moderation choisit un motif

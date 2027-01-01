@@ -1942,5 +1942,9 @@ Langue.charger({
 "couleur": "colour",
 "Support conseillé à l'intérieur.": "Supports recommended inside.",
 "Yeux {}": "Eyes {}",
-"Remix d'après « {} » de {}": "Remix based on “{}” by {}"
+"Remix d'après « {} » de {}": "Remix based on “{}” by {}",
+"Dent gauche": "Left tooth",
+"Dent droite": "Right tooth",
+"Mokto Yeux": "Mokto Eyes",
+"Deux écrans, un œil sur chacun": "Two displays, one eye on each"
 });

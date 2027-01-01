@@ -143,9 +143,14 @@ const FORMES = {
     return { corps, accents: [{ nom: 'Taches', coul: 'accent', m: unir(taches).intersect(peau).subtract(corps) }] }; },
   creature: () => { const corps = avecPieds((x, y, z) => dPave(x, y - 5, z, 43, 38, 43, 12)), meches = [-34, -20, -6, 8, 22, 35].map((x, i) => hull([pave(x - 8, -F - 3.5, C + 34, 16, 6, 14), pave(x - 2, -F - 3, C + 24 - (i % 2) * 3, 4, 4, 2)])), cheveux = unir([hull([boule(5, -41, -26, C + 45), boule(5, 41, -26, C + 45), boule(5, -41, 40, C + 45), boule(5, 41, 40, C + 45), boule(5, -38, -24, C + 53), boule(5, 38, -24, C + 53), boule(5, -38, 38, C + 53), boule(5, 38, 38, C + 53)]), ...meches, pave(-46, -F - 3, C + 30, 92, 74, 18)]).trimByPlane([0, 0, 1], C + 20).subtract(corps);
     const boulon = s => unir([cyl(10, 14, 10, 40), cyl(19, 6, 19, 6).translate([0, 0, 9])]).rotate([0, s * 90, 0]).translate([s * 41, 6, C - 24]); return { corps, accents: [{ nom: 'Cheveux', libre: true, coul: 'accent', m: cheveux }, ...deux(s => ({ nom: s > 0 ? 'Boulon droit' : 'Boulon gauche', coul: 'blanc', m: boulon(s).subtract(corps) }))] }; },
+  // la coque officielle a deux ecrans, un oeil sur chacun : le picto du logo, en pixels de 9 mm
+  pixels: () => { const P = 9, haut = [12, 12, 11, 10, 9, 8, 8, 9, 10, 11, 12, 12], dos = 34, px = (x0, z0, l, h) => [[x0 * P, z0 * P], [(x0 + l) * P, z0 * P], [(x0 + l) * P, (z0 + h) * P], [x0 * P, (z0 + h) * P]];
+    const S = plat(haut.map((h, i) => { const b = i > 2 && i < 9 ? 2 : 0; return px(i - 6, b, 1, h - b); })).offset(.01).offset(-1.2, 'Round').offset(1.19, 'Round', 2, 48), couche = (r, y0, y1) => (r ? S.offset(-r, 'Round', 2, 48) : S).extrude(y1 - y0).rotate([90, 0, 0]).translate([0, y1, 0]);
+    const corps = unir([couche(1.2, -F, -F + .3), couche(.6, -F + .29, -F + .7), couche(.2, -F + .69, -F + 1.1), couche(0, -F + 1.09, dos - 1.1), couche(.2, dos - 1.11, dos - .7), couche(.6, dos - .71, dos - .3), couche(1.2, dos - .31, dos)]), dent = s => pave(s * 13.5 - 4.35, -F + 1, 9.5, 8.7, 9, 10);
+    return { corps, c: 47.9, yeux: 22.5, accents: deux(s => ({ nom: s > 0 ? 'Dent droite' : 'Dent gauche', coul: 'accent', m: dent(s) })) }; },
 };
 export function personnage(nom) {
   const p = (FORMES[nom] ?? FORMES.ronde)(), accents = []; for (const a of p.accents ?? []) { let m = a.m; for (const b of accents) if (m.intersect(b.m).volume() > .5) m = m.subtract(b.m); accents.push({ ...a, m }); }
-  return { corps: p.corps.simplify(.025), accents, z: p.c ?? C };
+  return { corps: p.corps.simplify(.025), accents, z: p.c ?? C, yeux: p.yeux ?? 0 };      // yeux : deux écrans, à cette distance du milieu
 }
 export const NOMS = Object.keys(FORMES);
