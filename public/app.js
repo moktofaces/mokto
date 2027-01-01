@@ -291,7 +291,7 @@ function majPacks() {
 }
 $('pk-liste').onchange = e => { const k = packs[e.target.value]; e.target.value = ''; if (k) chargerPack(k); };
 $('pk-garder').onclick = () => tenter(async () => {
-  if (!carte.length) return dire('Ta sélection est vide : ajoute d\'abord des visages.'); const nom = $('pk-nom').value.trim() || 'Mon pack ' + (packs.length + 1), meme = packs.find(k => k.nom === nom);
+  if (!carte.length) return dire('Ta sélection est vide : ajoute d\'abord des visages.'); const nom = $('pk-nom').value.trim() || Langue.T('Mon pack') + ' ' + (packs.length + 1), meme = packs.find(k => k.nom === nom);
   await api('pack', { id: meme?.id, nom, visages: carte, humeurs: hcarte }); $('pk-nom').value = ''; await chargerColl(); dire((meme ? 'Pack « ' + nom + ' » mis à jour.' : 'Pack « ' + nom + ' » enregistré dans ta collection.'));
 });
 function grille(id, l, f, extra) { oublier($(id)); $(id).replaceChildren(...l.map((d, i) => vignette(d, () => f(d, i), extra))); }
@@ -1002,10 +1002,10 @@ function majElts() {
 function majPeaux() { pastilles($('peaux'), PEAUX, ed.pal[0], mettrePeau, 'Peau'); }
 function mettrePeau(c) { if (c === ed.pal[0]) return; memo(); const avant = ed.pal[0]; peindrePeau(c); if (ed.coque.couleur === avant) ed.coque.couleur = c; tout(); garder(); }
 function vierge() {
-  return F.fermer({ nom: 'Nouveau', auteur: '', pal: ['#f0b060', '#2a1830', '#ffd27a', '#c87c44', '#ffffff', '#ee4438', '#5cc8a8'], fond: new Uint8Array(N * N), devant: new Uint8Array(N * N), coque: { type: 0, couleur: '#f0b060', accent: '#ee4438', modele: '' },
+  return F.fermer({ nom: Langue.T('Nouveau'), auteur: '', pal: ['#f0b060', '#2a1830', '#ffd27a', '#c87c44', '#ffffff', '#ee4438', '#5cc8a8'], fond: new Uint8Array(N * N), devant: new Uint8Array(N * N), coque: { type: 0, couleur: '#f0b060', accent: '#ee4438', modele: '' },
     yeux: [{ ...OEIL, x: 35, cote: -1 }, { ...OEIL, x: 85, cote: 1 }], bouche: { ...BOUCHE } });
 }
-$('nouv').onclick = () => editer(vierge()); $('c-yeux').onclick = () => editer(F.fermer({ ...yeuxSeuls(vierge()), nom: 'Mes yeux' }));      // Creer > Des yeux : un visage reduit aux yeux $('nouv').prepend(dessin('neuf')); $('img').prepend(dessin('photo'));
+$('nouv').onclick = () => editer(vierge()); $('c-yeux').onclick = () => editer(F.fermer({ ...yeuxSeuls(vierge()), nom: Langue.T('Mes yeux') }));      // Creer > Des yeux : un visage reduit aux yeux $('nouv').prepend(dessin('neuf')); $('img').prepend(dessin('photo'));
 $('img').onclick = () => $('fic').click();
 // garde dans chaque voisinage la couleur la plus frequente : enleve le bruit d'une photo reduite a 28 couleurs
 function lisser(a, n) { const r = a.slice(), v = new Uint8Array(n); for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { v.fill(0); let m = a[y * N + x]; v[m] = 1; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const c = a[(y + j) * N + x + i]; if (++v[c] > v[m]) m = c; } r[y * N + x] = m; } return r; }
@@ -1018,7 +1018,7 @@ $('fic').onchange = async e => {
     const D = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2, cs = [pts[0]], dm = pts.map(q => D(q, pts[0]));
     while (cs.length < K) { let m = 0; dm.forEach((d, i) => { if (d > dm[m]) m = i; }); if (dm[m] < 30) break; cs.push(pts[m]); pts.forEach((q, i) => dm[i] = Math.min(dm[i], D(q, pts[m]))); }
     let idx; for (let t = 0; t < 7; t++) { const so = cs.map(() => [0, 0, 0, 0]); idx = pts.map(q => { let m = 0, d = 1e9; cs.forEach((c, i) => { const e = D(q, c); if (e < d) { d = e; m = i; } }); const s = so[m]; s[0] += q[0]; s[1] += q[1]; s[2] += q[2]; s[3]++; return m; }); if (t < 6) so.forEach((s, i) => { if (s[3]) cs[i] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; }); }
-    const v = F.ouvrir(vierge()); v.nom = 'Mon image'; v.pal = cs.map(c => '#' + c.map(n => Math.round(n).toString(16).padStart(2, '0')).join('')); v.fond = lisser(Uint8Array.from(idx), cs.length);
+    const v = F.ouvrir(vierge()); v.nom = Langue.T('Mon image'); v.pal = cs.map(c => '#' + c.map(n => Math.round(n).toString(16).padStart(2, '0')).join('')); v.fond = lisser(Uint8Array.from(idx), cs.length);
     editer(F.fermer(v)); dire('Image importée. Fais glisser les yeux et la bouche pour les placer.');
   } catch { dire("Cette image n'a pas pu être lue. Essaie un PNG ou un JPEG."); }
 };
@@ -1028,7 +1028,7 @@ function majTagsE() {
   const auto = tagsDe({ ...ed, tags: [] }), l = ed.tags ?? [];
   $('e-tags').replaceChildren(...F.TAGS.map(t => { const a = auto.has(t), b = el('button', { textContent: t, disabled: a, title: a ? 'Déduite du visage' : '', onclick: () => { ed.tags = l.includes(t) ? l.filter(x => x !== t) : [...l, t].slice(-4); if (!ed.tags.length) delete ed.tags; garder(); majTagsE(); majRecette(); } }); b.setAttribute('aria-pressed', a || l.includes(t)); return b; }));
 }
-const signer = () => { ed.nom = $('f-nom').value.trim() || 'Sans nom'; ed.auteur = $('f-aut').value.trim() || 'Anonyme'; ecrire('pseudo', $('f-aut').value.trim()); garder(); garderElements(); return F.verifier(F.fermer(ed)); };
+const signer = () => { ed.nom = $('f-nom').value.trim() || Langue.T('Sans nom'); ed.auteur = $('f-aut').value.trim() || 'Anonyme'; ecrire('pseudo', $('f-aut').value.trim()); garder(); garderElements(); return F.verifier(F.fermer(ed)); };
 $('f-nom').oninput = () => { ed.nom = $('f-nom').value; garder(); };
 function ranger(d) { mes = [d, ...mes.filter(m => m.nom !== d.nom)].slice(0, 40); const ok = ecrire('mes', mes); majMes(); if (!ok) throw new Error('la mémoire de ce navigateur est pleine. Supprime un visage ou connecte-toi pour enregistrer dans ton compte'); }
 async function enregistrer() {
@@ -1062,7 +1062,7 @@ const persos = () => [...base, ...mes], enCarte = f => hcarte.findIndex(h => h.c
 function jouerH(cv, f, d) { const a = animer(cv, d); a.humeur = f; if (calme) a.figer(f); return a; }
 const garderH = () => ecrire('hbrouillon', { ...hed, nom: $('h-nom').value, code: hcode ?? 'brouillon', num: null, id: hid });
 function editerH(f, id, code, depart) {                      // id : dans le compte ; code : deja donne ; sans code, c'est une nouvelle humeur
-  hed = { ...f, etapes: structuredClone(f.etapes ?? []) }; he = 0; hid = id ?? null; hcode = code ?? null; departH = depart ?? null; $('h-nom').value = code || depart ? f.nom : 'Mon humeur'; $('h-det-anim').open ||= hed.etapes.length > 0; majChampsH(); voirH(); majBoutonsH(); majDepart(); garderH();
+  hed = { ...f, etapes: structuredClone(f.etapes ?? []) }; he = 0; hid = id ?? null; hcode = code ?? null; departH = depart ?? null; $('h-nom').value = code || depart ? f.nom : Langue.T('Mon humeur'); $('h-det-anim').open ||= hed.etapes.length > 0; majChampsH(); voirH(); majBoutonsH(); majDepart(); garderH();
 }
 function voirH() { const d = persos()[hperso] ?? base[0]; if (d && hed) { perso($('h-grand'), d); jouerH($('h-grand'), hed, d); jouerH($('h-yeux'), hed, yeuxSeuls(d)); } }
 // sur fond noir, un oeil tout noir disparaitrait : son blanc devient blanc

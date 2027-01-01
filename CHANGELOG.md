@@ -1,5 +1,11 @@
 # Ce qui change
 
+## 0.10.4, 1er janvier 2027
+
+- En anglais et en espagnol, un visage neuf s'appelle « New » ou « Nuevo ».
+- Un autre site ne peut plus afficher Mokto dans un cadre caché, et le navigateur passe toujours par la connexion chiffrée.
+- Le programme de la carte ne change pas, à part son numéro.
+
 ## 0.10.3, 1er janvier 2027
 
 - **Mokto parle anglais et espagnol.** Le site, l'atelier 3D, « Mokto parle » et le guide de montage prennent la langue de ton navigateur. Le choix « FR, EN, ES » en haut de page la change, et un lien peut la donner : `/?langue=en`.
