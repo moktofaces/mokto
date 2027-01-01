@@ -42,7 +42,7 @@ export const badges = ({ q, tout, un, val, env, t, deBase }) => {
     await env.DB.batch(lot); return a;
   };
   const locaux = (l, c) => [...new Set(Array.isArray(l) ? l : [])].filter(b => LOCAUX.includes(b)).flatMap(b => donner(b, 0, 'c.id=?', c));
-  const gagnes = c => tout('SELECT badge, palier, cree, vu FROM badges WHERE compte=? AND retire=0 ORDER BY cree, palier', c);
+  const gagnes = c => tout('SELECT badge, palier, cree, vu, fete FROM badges WHERE compte=? AND retire=0 ORDER BY cree, palier', c);
   // des visages viennent de partir sur la carte de ce compte
   const flasher = async (ids, c) => {
     const l = [...new Set(Array.isArray(ids) ? ids : [])].filter(x => Number.isInteger(x) && x > 0).slice(0, 24), m = l.map(() => '?').join(',');

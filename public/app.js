@@ -565,19 +565,25 @@ addEventListener('hashchange', () => setTimeout(demanderProfil));
 // mes badges, et l'annonce de ceux qui viennent d'arriver
 async function chargerBadges() {
   if (!moi) { mesB = null; majBadges(); return; }
-  mesB = await api('mes-badges'); majBadges(); demanderProfil(); const n = mesB.gagnes.filter(x => !x.vu).map(x => Badges.trouver(x.badge, x.palier)).filter(Boolean); if (!n.length) return;
+  mesB = await api('mes-badges'); majBadges(); demanderProfil(); feter(); const n = mesB.gagnes.filter(x => !x.vu).map(x => Badges.trouver(x.badge, x.palier)).filter(Boolean); if (!n.length) return;
   annoncer(n); await api('badges-vus', {});
 }
 const annoncer = l => { const t = l.length > 1 ? l.length + ' badges gagnés ! Regarde dans la page Compte.' : 'Badge gagné : ' + Langue.T(l[0].nom) + ' !'; if (occupe) return setTimeout(() => annoncer(l), 1000); const m = $('msg'); if (m.hidden) dire(t); else setTimeout(() => dire(t), 5200); };      // le message en cours d'abord
-const garderLocal = id => { const l = lire('badges', {}); if (l[id]) return; l[id] = Math.floor(Date.now() / 1000); ecrire('badges', l); majBadges(); annoncer([Badges.trouver(id)]); };
+const garderLocal = id => { const l = lire('badges', {}); if (l[id]) return; l[id] = Math.floor(Date.now() / 1000); ecrire('badges', l); ecrire('aFeter', true); majBadges(); annoncer([Badges.trouver(id)]); feter(); };
+// des confettis sur la carte, une fois pour tous les badges qui attendent. Seulement si elle est deja connectee en direct : sinon ce sera a la prochaine connexion. Un seul essai par connexion, et un vieux programme, qui ne connait pas la commande, ne montre rien.
+async function feter() {
+  const d = direct, c = moi; if (!d?.pret || d.fete || occupe || !(c ? mesB?.gagnes.some(x => !x.fete) : lire('aFeter', false))) return; d.fete = true;
+  try { await ordonner(d, 'fete', 1, 500); } catch { return; }
+  d.fete = false; if (!c) return ecrire('aFeter', false); mesB?.gagnes.forEach(x => x.fete = 1); await api('badges-fetes', {}).catch(() => {});
+}
 // apres un envoi reussi. Rien n'attend le serveur, et un echec ne se voit pas : l'envoi, lui, a marche.
 function apresEnvoi(visages) {
   if (heberge) return; const ids = visages.map(d => d.vid).filter(Boolean), deja = moi ? mesB?.gagnes.some(x => x.badge === 'regarde') : lire('badges', {}).regarde; $('z-regard').hidden = !!deja || serie();
   if (moi) api('flash', { visages: ids }).then(chargerBadges).catch(() => {}); else garderLocal('souffle');
 }
 $('rg-oui').onclick = () => { $('z-regard').hidden = true; if (moi) tenter(async () => { await api('badges-locaux', { badges: ['regarde'] }); await chargerBadges(); }); else garderLocal('regarde'); };
-$('rb-oui').onclick = () => tenter(async () => { await api('badges-locaux', { badges: locaux().map(b => b.id) }); ecrire('badges', {}); await chargerBadges(); });
-$('rb-non').onclick = () => { ecrire('badges', {}); majBadges(); };
+$('rb-oui').onclick = () => tenter(async () => { await api('badges-locaux', { badges: locaux().map(b => b.id) }); ecrire('badges', {}); ecrire('aFeter', false); await chargerBadges(); });
+$('rb-non').onclick = () => { ecrire('badges', {}); ecrire('aFeter', false); majBadges(); };
 // la photo est redessinee ici, en petit : le lieu, la date et l'appareil ne partent pas
 async function reduire(f) {
   const i = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => { throw new Error('cette image ne s\'ouvre pas'); });
@@ -1638,7 +1644,7 @@ async function ouvrirDirect(port) {
     d.ecrivain = port.writable.getWriter(); d.lecteur = port.readable.getReader(); d.boucle = ecouterDirect(d);
     d.etat = await ordonner(d, 'etat', 25, 1000);     // l'ouverture du port peut la redemarrer
     if (!Array.isArray(d.etat.visages) || !Array.isArray(d.etat.humeurs)) throw new Error('réponse illisible');
-    await ordonner(d, 'mesure 1000'); majDirect(true);
+    await ordonner(d, 'mesure 1000'); majDirect(true); d.pret = true; feter();
   } catch (x) { if (direct !== d) return; await fermerDirect(); $('d-info').textContent = x?.message === 'la carte ne répond pas' ? 'La carte ne répond pas. Si son programme date d\'avant la 0.3, fais un envoi complet.' : 'Connexion impossible. Ferme les autres programmes qui parlent à la carte, puis recommence.'; }
 }
 async function fermerDirect() {                       // rend le port, libre pour un envoi

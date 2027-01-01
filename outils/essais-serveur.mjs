@@ -169,6 +169,10 @@ try {
   mb = await miens('v5'); voir(mb.join() === 'pionnier', 'un compte sans rien a un badge de trop : ' + mb); await non('badges sans compte', api(null, 'mes-badges'), 401);
   await Promise.all([1, 2, 3, 4].map(() => api('v5', 'badges-locaux', { badges: ['souffle', 'regarde', 'souffle', 'corps', 'adopte', 'pionnier', 'nimporte'] })));      // ce que le navigateur avait garde, envoye plusieurs fois
   mb = await miens('v5'); voir(mb.length === 3 && mb.includes('souffle') && mb.includes('regarde'), 'récupérer ses badges locaux : ' + mb); voir(lot(`compte=${compte('v5')}`) === 3 && sql(`SELECT COUNT(*) n FROM evenements WHERE type='badge' AND compte=${compte('v5')}`)[0].n === 3, 'un badge ou son historique est en double');
+  // les confettis sur la carte : chaque badge attend les siens, et ceux d'un compte ne touchent pas un autre
+  const aFeter = async q => (await oui('mes badges', api(q, 'mes-badges'))).gagnes.filter(b => !b.fete).length, deBob = await aFeter('bob'); voir(await aFeter('v5') === 3 && deBob > 0, 'un badge neuf doit attendre ses confettis');
+  await non('fêter sans compte', api(null, 'badges-fetes', {}), 401); await oui('fêter', api('v5', 'badges-fetes', {})); voir(await aFeter('v5') === 0 && await aFeter('bob') === deBob && (await miens('v5')).length === 3, 'fêter ses badges');
+  await oui('encore', api('v5', 'badges-locaux', { badges: ['souffle'] })); voir(await aFeter('v5') === 0, 'un badge est fêté deux fois');
   await non('récupérer sans compte', api(null, 'badges-locaux', { badges: ['souffle'] }), 401);
 
   const cible = await neuf('bob', sien('Adopté')); await accepter(cible); const prive = (await oui('garder', api('bob', 'garder', { visage: sien('Pas publié') }))).id, flashs = id => sql(`SELECT COUNT(*) n FROM flashs WHERE visage=${id}`)[0].n;

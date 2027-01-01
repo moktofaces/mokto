@@ -405,6 +405,7 @@ async function api(rq, env, a) {
     case 'flash': await B.flasher(d.visages, uid); return rendre({ ok: true });      // en arriere-plan, apres un envoi reussi
     case 'badges-locaux': await env.DB.batch([...B.locaux(d.badges, uid), q('SELECT 1')]); return rendre({ gagnes: await B.gagnes(uid) });
     case 'badges-vus': await q('UPDATE badges SET vu=1 WHERE compte=?', uid).run(); return rendre({ ok: true });
+    case 'badges-fetes': await q('UPDATE badges SET fete=1 WHERE compte=?', uid).run(); return rendre({ ok: true });      // sa carte a joue les confettis
     case 'badge-enlever': {                  // l'admin, pour un abus. Il peut le rendre
       if (!admin) refus("réservé à l'administrateur", 403);
       if (!B.connu(d.badge, d.palier)) refus('badge inconnu');

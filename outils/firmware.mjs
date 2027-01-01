@@ -63,7 +63,7 @@ writeFileSync('sources-firmware/moteur_js.h', '// Genere par outils/firmware.mjs
 copyFileSync('sources-firmware/moteur.h', 'moteur/src/MoktoFaces.h');
 const D = new Date(), n2 = v => String(v).padStart(2, '0'), version = readFileSync('VERSION', 'utf8').trim() + '+' + `${D.getFullYear()}.${n2(D.getMonth() + 1)}.${n2(D.getDate())}-${n2(D.getHours())}${n2(D.getMinutes())}`;
 const croquis = join(O, 'c', 'mokto'); rmSync(croquis, { recursive: true, force: true }); mkdirSync(croquis, { recursive: true });
-for (const f of ['moteur.h', 'moteur_js.h', 'controles.h', 'partitions.csv']) copyFileSync('sources-firmware/' + f, join(croquis, f));
+for (const f of ['moteur.h', 'moteur_js.h', 'controles.h', 'fete.h', 'partitions.csv']) copyFileSync('sources-firmware/' + f, join(croquis, f));
 const ino = readFileSync('sources-firmware/mokto.ino', 'utf8'), ino2 = ino.replace(/^#define VERSION .*$/m, `#define VERSION "${version}"`); if (ino === ino2) finir('La ligne « #define VERSION » manque dans mokto.ino.');
 writeFileSync(join(croquis, 'mokto.ino'), ino2);
 

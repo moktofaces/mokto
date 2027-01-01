@@ -14,6 +14,7 @@
 #include <mbedtls/sha256.h>
 #include <lgfx/utility/lgfx_qrcode.h>
 #include "moteur.h"
+#include "fete.h"
 #include "controles.h"
 #include "moteur_js.h"                       // public/moteur.js compresse, genere par outils/moteur_js.mjs
 
@@ -256,13 +257,14 @@ uint32_t tb[4]; static inline uint32_t cy() { return esp_cpu_get_cycle_count(); 
 #else
 #define TEMPS(i, ...) { __VA_ARGS__; }
 #endif
+static Fete fete; static bool enFete = false;      // enFete : cette image porte des confettis, ou efface les derniers
 static uint8_t coin[N / 8];                  // les coins d'un ecran rond ne se voient pas : ou commence chaque bande de 8 lignes
 void mesurerCoins() { for (int b = 0; b < N / 8; b++) { const int h = b < N / 16 ? 120 - b * 8 - 8 : b * 8 - 120, n = 121 * 121 - h * h; coin[b] = max(0, 120 - (int)sqrtf(n) - 1); } }
 void afficherSur(int e, const Visage &v, const Vue *vue, int numero) { // par bandes de 8 lignes, juste la largeur qui a pu changer
   static uint32_t l[N]; alignas(4) static uint16_t tampons[2][N * 8]; static int t = 0;      // l'ecran recoit un tampon pendant que l'autre se remplit
   static Moteur::Trace traces[2]; Moteur::Rect zones[60];
   moteur.cercle = cercles[numero]; TEMPS(0, if (vue) moteur.preparer(*vue); else moteur.preparer(v))
-  if (numero != affiche) traces[e].vide = true; int nz; TEMPS(0, nz = moteur.changements(traces[e], zones)) if (!nz) return;      // rien n'a bouge
+  if (numero != affiche) traces[e].vide = true; int nz; TEMPS(0, nz = moteur.changements(traces[e], zones)) if (!nz && !enFete) return;      // rien n'a bouge
   tft.startWrite();
   for (int y0 = 0; y0 < N; y0 += 8) {
     int x0 = N, x1 = 0;
@@ -271,17 +273,23 @@ void afficherSur(int e, const Visage &v, const Vue *vue, int numero) { // par ba
       const Moteur::Rect &r = zones[i];
       if (r.y0 < y0 + 8 && r.y1 > y0) { x0 = min(x0, (int)r.x0); x1 = max(x1, (int)r.x1); }
     }
-    x0 = max(x0, (int)coin[y0 / 8]); x1 = min(x1, N - coin[y0 / 8]); if (x1 <= x0) continue;
+    const int g = coin[y0 / 8]; uint32_t cases = enFete ? fete.cases[y0 / 8] : 0;      // pendant la fete, des bouts de ligne : les cases des confettis et celles du visage
+    if (enFete && x1 > x0) cases |= (2u << ((x1 - 1) / Fete::COTE)) - (1u << (x0 / Fete::COTE));
+    do {
+      if (enFete) { if (!cases) break; const int k = __builtin_ctz(cases), n = __builtin_ctz(~(cases >> k)); cases &= ~(((1u << n) - 1) << k); x0 = k * Fete::COTE; x1 = (k + n) * Fete::COTE; }
+      x0 = max(x0, g); x1 = min(x1, N - g); if (x1 <= x0) continue;
 #ifdef BANC
-    if (ombre && e == oeilOmbre) for (int y = y0; y < y0 + 8; y++) { moteur.ligne(v, y, x0, x1, l); for (int x = x0; x < x1; x++) ombre[y * N + x] = petite(l[x - x0]); }
+      if (ombre && e == oeilOmbre) for (int y = y0; y < y0 + 8; y++) { moteur.ligne(v, y, x0, x1, l); for (int x = x0; x < x1; x++) ombre[y * N + x] = petite(l[x - x0]); }
 #endif
-    uint16_t *s = tampons[t]; t ^= 1; int n = 0;
-    for (int y = y0; y < y0 + 8; y++) { TEMPS(1, moteur.ligne(v, y, x0, x1, l)) TEMPS(2, couleurs(l, s + n, x0, x1, y)) n += x1 - x0; }
-    TEMPS(3, tft.setAddrWindow(x0, y0, x1 - x0, 8); tft.writePixelsDMA((const lgfx::swap565_t *)s, n))      // attend d'abord la fin de l'envoi precedent
+      uint16_t *s = tampons[t]; t ^= 1; int n = 0;
+      for (int y = y0; y < y0 + 8; y++) { TEMPS(1, moteur.ligne(v, y, x0, x1, l); if (enFete) fete.ligne(y, x0, x1, l)) TEMPS(2, couleurs(l, s + n, x0, x1, y)) n += x1 - x0; }
+      TEMPS(3, tft.setAddrWindow(x0, y0, x1 - x0, 8); tft.writePixelsDMA((const lgfx::swap565_t *)s, n))      // attend d'abord la fin de l'envoi precedent
+    } while (cases);
   }
   TEMPS(3, tft.waitDMA(); tft.endWrite())
 }
 void afficher(const Visage &v, int numero) {
+  enFete = fete.active; if (enFete) fete.preparer(millis());
   if (!deux) afficherSur(0, v, nullptr, numero);
   else {
     static Vue vues[2]; static bool oeil[2]; static const Visage *de = nullptr;
@@ -628,6 +636,7 @@ void commandeUsb(char *l) {
   else if (!strcmp(l, "rotation")) { if (nombre && atoi(a) < 4) tourner(atoi(a)); else erreur = "rotation : 0 a 3"; }
   else if (!strcmp(l, "cercle")) { if (!choisirCercle(a)) erreur = "cercle : 0, auto ou une couleur (1f3c8c)"; }
   else if (!strcmp(l, "fond")) { if (!choisirFond(a)) erreur = "fond : noir, perso ou une couleur (1f3c8c)"; }
+  else if (!strcmp(l, "fete")) fete.lancer(millis());      // des confettis, deux secondes et demie ; rien n'est garde
   else if (!strcmp(l, "ecrans")) erreur = choisirEcrans(nombre ? atoi(a) : 0);
   else if (!strcmp(l, "humeur")) { const bool automatique = !strcmp(a, "auto"); const int h = automatique ? -1 : *a ? trouverHumeur(a) : -1; if (automatique || h >= 0) choisirHumeur(h); else erreur = "humeur inconnue"; }
   else erreur = "commande inconnue";
@@ -877,7 +886,7 @@ void loop() {
   web.handleClient(); chercherVoisins(); ecouterUsb(); finirEssai();
   uint32_t m = millis();
   if (redemarrage && (int32_t)(m - redemarrage) > 0) ESP.restart();
-  if (gererAcces() || gererCode()) { delay(5); return; }
+  if (gererAcces() || gererCode()) { if (fete.active) fete.lancer(m); delay(5); return; }      // un code occupe l'ecran : la fete attend son tour
   if (autoHumeur && (int32_t)(m - prochHumeur) > 0) {
     int total = 0; for (int i = 0; i < moteur.nbFiches; i++) total += moteur.fiches[i].poids;      // chaque fiche dit ses chances et sa duree
     int r = total ? esp_random() % total : 0, i = 0; while (i < moteur.nbFiches - 1 && (r -= moteur.fiches[i].poids) >= 0) i++;

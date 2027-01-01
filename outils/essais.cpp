@@ -1,5 +1,6 @@
 // Essais de controles.h sur un ordinateur, lances par outils/essais.mjs avec les programmes des quatre puces.
 #include "../sources-firmware/controles.h"
+#include "../sources-firmware/fete.h"
 #include <string>
 #include <vector>
 static int rates = 0;
@@ -45,6 +46,25 @@ static void code() {
   c.demander(0xFFFFFF00u, 3); VOIR("compteur qui repasse a zero", c.reste(100) == 90000 - 356 && c.essayer(100, "000003") == CodeAcces::BON);
 }
 
+// les confettis : ne redessiner que les cases annoncees doit donner l'image complete, a tous les rythmes, meme relances en route, et ne rien laisser a la fin
+static void confettis() {
+  const int N = Fete::N, C = Fete::COTE; static uint32_t ecran[Fete::N * Fete::N]; auto fond = [](int x, int y) { return uint32_t(x * 7 + y * 131); };
+  for (int pas : { 7, 16, 33, 90, 400 }) for (int relance : { 0, 1 }) {
+    Fete f; uint32_t t = 0xFFFFFE00u; int images = 0, pire = 0; bool juste = true, vu = false; for (int i = 0; i < N * N; i++) ecran[i] = fond(i % N, i / N);
+    for (f.lancer(t); f.active && images < 2000; t += pas, images++) {
+      if (relance && images == 700 / pas) f.lancer(t);
+      f.preparer(t); int px = 0;
+      for (int y = 0; y < N; y++) {
+        uint32_t l[Fete::N]; for (int k = 0; k < N / C; k++) if (f.cases[y / 8] >> k & 1) { for (int x = 0; x < C; x++) l[x] = fond(k * C + x, y); f.ligne(y, k * C, k * C + C, l); memcpy(ecran + y * N + k * C, l, C * 4); px += C; }
+        for (int x = 0; x < N; x++) l[x] = fond(x, y); f.ligne(y, 0, N, l); juste &= !memcmp(l, ecran + y * N, sizeof l); for (int x = 0; x < N; x++) vu |= l[x] != fond(x, y);
+      }
+      if (px > pire) pire = px;
+    }
+    bool propre = true; for (int i = 0; i < N * N; i++) propre &= ecran[i] == fond(i % N, i / N);
+    VOIR("confettis mal dessines", juste && vu); VOIR("des confettis restent a la fin", propre && !f.active); VOIR("la fete dure trop", images * pas <= Fete::DUREE + (relance ? 700 : 0) + 2 * pas); VOIR("les confettis redessinent trop d'ecran", pire < N * N * 55 / 100);
+  }
+}
+
 int main(int n, char **a) {
   static const struct { const char *nom; uint16_t puce; } P[] = { { "esp32", 0 }, { "esp32c3", 5 }, { "esp32c6", 13 }, { "esp32s3", 9 } };
   for (int i = 1; i < n && i <= 4; i++) {      // les programmes, dans cet ordre : chacun n'est accepte que par sa puce
@@ -54,6 +74,6 @@ int main(int n, char **a) {
     fseek(f, 0, SEEK_SET); if (fread(t.data(), 1, 4096, f) != 4096) return 2; fclose(f);
     VOIR("l'image complete est refusee", mauvaisProgramme(t.data(), P[i - 1].nom, P[i - 1].puce));
   }
-  acces(); code();
+  acces(); code(); confettis();
   return rates ? 1 : 0;
 }

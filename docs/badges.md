@@ -22,6 +22,13 @@ La liste, les textes et les dessins : `public/badges.js`. Quand on les gagne : `
 - Un badge ne se perd pas. L'administrateur peut en enlever un pour abus, dans la page Compte, et le rendre.
 - La date de fin de la bêta se règle dans la page Compte. Sans date, la bêta continue. La changer n'enlève le badge à personne.
 
+## Les confettis sur la carte
+
+- Un badge gagné joue `fete` sur la carte ([usb.md](usb.md)) : tout de suite si elle est connectée par USB dans « En direct », sinon à la prochaine connexion. Une seule fois, même pour plusieurs badges. Le wifi ne les déclenche pas.
+- Le site n'ouvre jamais la connexion pour ça, et un envoi passe avant.
+- Ce qui reste à fêter : colonne `fete` de la table `badges`, ou `mokto.aFeter` dans le navigateur sans compte. Avec un vieux programme, la fête attend sa mise à jour.
+- Le dessin est dans `sources-firmware/fete.h`, sans rien d'Arduino : `outils/essais.cpp` l'essaie sur un ordinateur. Seules les cases touchées par un confetti sont redessinées.
+
 ## Sans compte
 
 Premier souffle et Il me regarde sont gardés dans le navigateur. À la connexion, la page Compte propose de les ajouter.
