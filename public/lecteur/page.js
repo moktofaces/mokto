@@ -14,7 +14,7 @@ function montrer() {
   $('lic').textContent = ici.auteur === 'Mokto' ? `${ici.nom} est une création de Mokto : gratuit pour toi, tes projets et tes amis, en citant Mokto. Pas de vente ni d'usage commercial sans accord : contact@moktofaces.com.` : ici.source ? `${ici.nom} part de ${ici.source.nom}, de ${ici.source.auteur} : cite son nom, et pas d'usage commercial sans son accord.` : ici.mien ? `${ici.nom} est ta création : tu en fais ce que tu veux. La coque dessinée autour, elle, est de Mokto : pas d'usage commercial.` : `${ici.nom} est une création de ${ici.auteur}, qui accepte que tu l'utilises gratuitement en citant son nom. Pas de vente ni d'usage commercial sans son accord.`;
 }
 const arreter = () => { actif = null; v.taire(); $('lect').pause(); $('lect').hidden = true; boutons(); };
-function boutons() { for (const k of ['micro', 'oreille', 'fichier']) $(k).setAttribute('aria-pressed', actif === k); $('stop').hidden = !actif; }
+function boutons() { for (const k of ['micro', 'fichier']) $(k).setAttribute('aria-pressed', actif === k); $('micro').textContent = actif === 'micro' ? 'Arrêter le micro' : 'Parler au micro'; $('stop').hidden = actif !== 'fichier'; }
 async function brancher(quoi, source, role) {
   erreur(''); if (actif === quoi && quoi !== 'fichier') return arreter(); arreter(); actif = quoi; boutons();
   try { await v.ecouter(source, { role }); } catch (e) { if (actif !== quoi) return; arreter(); erreur(e.name === 'NotAllowedError' ? 'Le micro est refusé. Autorise-le dans les réglages du site, puis réessaie.' : e.name === 'NotFoundError' ? 'Aucun micro trouvé sur cet appareil.' : 'Le son n\'a pas pu démarrer : ' + e.message); }
@@ -25,13 +25,14 @@ let entendu = 0, fort = -100, avis = false; setInterval(() => {
   const s = v.son; if (!entendu) { entendu = t; fort = -100; } fort = Math.max(fort, s.db ?? -100); if (s.voix) { entendu = t; fort = -100; if (avis) { avis = false; erreur(''); } return; }
   if (!avis && t - entendu > 6000) { avis = true; erreur((fort < -90 ? 'Ce micro n\'envoie aucun son' : 'Je n\'entends presque rien') + (m ? ' : « ' + m + ' »' : '') + (fort < -90 ? '. Vérifie' : '. Parle plus fort ou plus près. Sinon, vérifie') + ' qu\'il n\'est pas coupé, ou choisis-en un autre dans les réglages du navigateur.'); }
 }, 150);
-$('micro').onclick = () => brancher('micro', 'micro', 'parle'); $('oreille').onclick = () => brancher('oreille', 'micro', 'ecoute'); $('stop').onclick = arreter;
+if (new URLSearchParams(location.search).has('test')) { $('diag').hidden = false; setInterval(() => { $('diag').textContent = v.diagnostic; }, 250); }      // /lecteur/?test : a photographier quand un micro ne marche pas
+$('micro').onclick = () => brancher('micro', 'micro', 'parle'); $('stop').onclick = arreter;
 $('fichier').onclick = () => $('son').click();
 $('son').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const a = $('lect'); await brancher('fichier', a, 'parle'); URL.revokeObjectURL(a.src); a.src = URL.createObjectURL(f); a.hidden = false; a.play().catch(() => erreur('Ce fichier ne se lit pas ici. Essaie un MP3 ou un WAV.')); };
 $('dire').onclick = async () => { erreur(''); arreter(); $('dire').disabled = true; await v.dire($('txt').value); $('dire').disabled = false; };
 document.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { vue = b.dataset.vue; montrer(); });
 groupe('etats', ETATS, 'repos', k => { v.etat = k; }); groupe('humeurs', HUMEURS, 'neutre', k => { v.humeur = k; marquer(); });
-const PHRASES = { repos: 'Il attend.', ecoute: 'Il t\'écoute : seuls ses yeux bougent.', reflechit: 'Il réfléchit…', parle: 'Il parle.', fini: 'C\'est fait !', erreur: 'Il y a un souci.', dort: 'Il dort.' };
+const PHRASES = { repos: 'Il attend.', ecoute: 'Il t\'écoute.', reflechit: 'Il réfléchit…', parle: 'Il parle.', fini: 'C\'est fait !', erreur: 'Il y a un souci.', dort: 'Il dort.' };
 v.addEventListener('etat', () => { marquer(); if (v.etat !== 'parle' || $('dit').textContent !== PHRASES.parle) $('dit').textContent = PHRASES[v.etat]; });
 const barre = $('niveau').firstChild; (function niveau() { barre.style.transform = 'scaleX(' + v.son.niveau.toFixed(2) + ')'; requestAnimationFrame(niveau); })();
 

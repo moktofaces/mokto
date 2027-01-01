@@ -47,8 +47,9 @@ v.etat = 'fini';                                   // il sourit, puis revient au
 | `taire()` | Coupe tout, la voix aussi |
 | `son` | Ce qu'il entend : `niveau`, `ouvert`, `large`, `dents`, `hauteur`, `attaque`, `voix`, et `db`, le volume brut |
 | `micro` | Le nom du micro utilisé, ou `null` |
+| `diagnostic` | L'état du son en une ligne, pour comprendre un micro qui ne marche pas |
 
-Le navigateur demande un clic avant le premier son, et une page en `https` (ou `localhost`) pour le micro. Avec `role: 'ecoute'`, l'anti-écho du navigateur est actif : il n'entend pas ce que l'appareil joue lui-même. Avec `parle`, il est coupé.
+Le navigateur demande un clic avant le premier son, et une page en `https` (ou `localhost`) pour le micro. L'anti-écho du navigateur est actif : au micro, il n'entend pas ce que l'appareil joue lui-même.
 
 Un `<audio>` branché sur `ecouter` passe par le lecteur jusqu'à la fin de la page : garde le même élément et change son `src`. S'il vient d'un autre site, il lui faut `crossorigin="anonymous"` et l'accord de ce site, sinon le navigateur ne donne que du silence.
 
