@@ -1,0 +1,29 @@
+# Les vidéos et les affiches
+
+Tout est calculé image par image, avec les vraies pièces de l'atelier 3D et le vrai site. Rien n'est filmé à la main.
+
+```
+npm start                      # dans une fenêtre
+npm run video -- verticale     # 33 s, pour Reels, TikTok et Shorts
+npm run video -- paysage       # 1 min 57, le tuto pour YouTube et Facebook
+npm run video -- affiches      # les six images
+```
+
+Compte quelques minutes par vidéo. Le résultat arrive dans `outils/video/travail/`, qui n'est pas gardé dans git.
+
+Il faut en plus : Playwright et son Chromium (`npm i -g playwright`, puis `npx playwright install chromium`), ffmpeg, et Python 3 avec `numpy` et `pillow`.
+
+| Pour changer | Fichier |
+|---|---|
+| Le film vertical | `scenes.js`, et `creer.js` pour le dessin et le choix des yeux |
+| Le montage et le branchement du tuto | `paysage.js` |
+| Les manipulations filmées sur le site, et leurs légendes | `ecran.cjs` |
+| Les affiches | `affiches.js` |
+| La musique et les bruitages | `musique.py`, `musique-paysage.py` |
+
+Si une durée change dans une scène, change-la aussi dans `verticale.cjs` ou `paysage.cjs` (`D`), `monter.py` et la musique. Si l'atelier 3D change, efface `travail/geo/` pour reprendre ses pièces.
+
+- **Jamais de personnage connu** (Pikachu, Wall-E…) : `ecran.cjs` les retire de la galerie filmée.
+- La police pixel se lit mal sur « 5 » (on lit « S ») : les tensions et les numéros sont en DM Sans.
+- Les coques sont des rendus 3D : à dire dans la légende tant qu'aucune n'est imprimée.
+- Les personnages et les coques qu'on y voit gardent leur licence, [CC BY-NC-SA 4.0](../../LICENSE-CREATIONS.txt).

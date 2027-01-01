@@ -1,0 +1,18 @@
+// npm run video -- verticale | paysage | affiches   (le site doit tourner : npm start)
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync } from 'node:fs';
+const ici = import.meta.dirname, T = ici + '/travail', quoi = process.argv[2], env = { ...process.env };
+env.NODE_PATH ||= execFileSync('npm', ['root', '-g'], { shell: true }).toString().trim();
+const lance = (c, ...a) => new Promise((ok, non) => spawn(c, a, { cwd: ici, env, stdio: 'inherit' }).on('error', non).on('exit', n => n ? non(Error(`${c} ${a.join(' ')} : échec`)) : ok()));
+const noeud = (...a) => lance('node', ...a), film = (images, son, nom) => lance('ffmpeg', '-y', '-loglevel', 'error', '-framerate', '30', '-i', `${T}/${images}`, '-i', `${T}/${son}`, '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-af', 'volume=-1dB', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', `${T}/${nom}`);
+if (!['verticale', 'paysage', 'affiches'].includes(quoi)) { console.log('npm run video -- verticale | paysage | affiches'); process.exit(1); }
+if (!await fetch('http://localhost:8787/lecteur/').then(r => r.ok, () => false)) { console.log('Lance d\'abord le site dans une autre fenêtre : npm start'); process.exit(1); }
+mkdirSync(T + '/geo', { recursive: true });
+if (!existsSync(T + '/geo/Mokto.json')) await noeud('extraire.cjs');
+if (quoi === 'affiches') await noeud('affiches.cjs');
+if (quoi === 'verticale') { await noeud('verticale.cjs', 'film'); await lance('python3', 'musique.py', T + '/m.wav'); await film('im/%04d.jpg', 'm.wav', 'mokto-verticale.mp4'); }
+if (quoi === 'paysage') {
+  for (const p of ['galerie', 'editeur', 'atelier']) await noeud('ecran.cjs', p);
+  await noeud('barres.cjs'); await noeud('paysage.cjs', 'film'); await lance('python3', 'monter.py'); await film('fin/%05d.jpg', 'mp.wav', 'mokto-paysage.mp4');
+}
+console.log('Prêt, dans outils/video/travail/');

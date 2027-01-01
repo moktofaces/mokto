@@ -16,6 +16,7 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | `coques/` | Les coques à imprimer, en OpenSCAD, et une [boîte de dev](coques/boite-dev/) pour deux écrans |
 | `outils/visages.js` | Redessine les personnages de départ : `node outils/visages.js` |
 | `outils/pages.mjs`, `outils/textes.mjs` | Les pages publiques pour les moteurs de recherche et les IA, et leurs textes. Un nouveau personnage ou modèle d'yeux y prend une description |
+| `outils/video/` | De quoi refaire les vidéos et les affiches : [mode d'emploi](outils/video/LISEZMOI.md) |
 | `serveur/` | Comptes, votes, modération et liens de partage (Cloudflare Workers et base D1) |
 
 ## Docs
