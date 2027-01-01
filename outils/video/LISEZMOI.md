@@ -9,6 +9,7 @@ npm run video -- paysage       # 1 min 57, le tuto pour YouTube et Facebook
 npm run video -- affiches      # les six images
 npm run video -- turbo         # 16 s, coupes sèches au rythme, électro ; en vertical et en paysage
 npm run video -- douce         # 29 s, lente, lo-fi ; en vertical et en paysage
+npm run video -- tuto-yeux     # 1 min 50 environ, le tuto des yeux : deux écrans et la coque Mokto Yeux, en paysage
 npm run video -- yeux          # 26 s, rien que les yeux, et la coque à deux écrans ; en vertical et en paysage
 npm run video -- arcade        # 25 s, comme un jeu vidéo, chiptune ; en vertical et en paysage
 ```
@@ -22,6 +23,7 @@ Il faut en plus : Playwright et son Chromium (`npm i -g playwright`, puis `npx p
 | Le film vertical | `scenes.js`, et `creer.js` pour le dessin et le choix des yeux |
 | Le montage et le branchement du tuto | `paysage.js` |
 | Les manipulations filmées sur le site, et leurs légendes | `ecran.cjs` |
+| Le tuto des yeux : les scènes, les prises d'écran `regard` et `duo` | `paysage-yeux.js`, `ecran.cjs` |
 | Les yeux en grand, et leur film | `yeux.js`, `musiques.py` |
 | Les versions turbo, douce et arcade | `versions.js`, et `musiques.py` pour leurs musiques |
 | Les affiches | `affiches.js` |
