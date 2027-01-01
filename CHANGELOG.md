@@ -1,5 +1,12 @@
 # Ce qui change
 
+## 0.10.1, 1er janvier 2027
+
+- **« Mokto parle » au micro** : sur certains téléphones, la barre de volume bougeait mais pas la bouche. Le lecteur calcule maintenant les sons lui-même. Si tu l'as déjà mis dans ton projet, télécharge-le à nouveau.
+- Quand rien n'arrive du micro, la page le dit et donne son nom. Le bouton montre aussi quand le micro est allumé.
+- « Il m'écoute » précise que seuls les yeux bougent. Pour la bouche, c'est « Il imite ma voix ».
+- Le programme de la carte ne change pas, à part son numéro.
+
 ## 0.10.0, 31 décembre 2026
 
 - **35 nouveaux personnages** dans la galerie, tous originaux. Des animaux : Bambou, Croquette, Coasse, Hulotte, Capucin le lapin, Filou le renard, Gaspard le lion, Igloo le pingouin, Quenotte le requin, Butine l'abeille, Octave le poulpe et Mygalette. Des monstres et des légendes : Vladou, Grimaude la sorcière, Ampère, Drapinou, Tisonnin le dragon, Raptou le dinosaure, Paillette la licorne, Zibulon, Grumdur et Babou. Et aussi Gontran le chevalier, Bigorneau, Orbite, Cosmo, Pixou, Sonar, Braisou, Majesté, Fraisie, Girolle, Piko le cactus, Ananou et Muffinet. Trente d'entre eux changent d'yeux selon l'humeur.
