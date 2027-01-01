@@ -16,6 +16,9 @@ On choisit un personnage, on imprime sa coque, on flashe depuis le navigateur.
 | `coques/` | Les coques à imprimer, en OpenSCAD, et une [boîte de dev](coques/boite-dev/) pour deux écrans |
 | `outils/visages.js` | Redessine les personnages de départ : `node outils/visages.js` |
 | `outils/pages.mjs`, `outils/textes.mjs` | Les pages publiques pour les moteurs de recherche et les IA, et leurs textes. Un nouveau personnage ou modèle d'yeux y prend une description |
+| `public/langues/` | Les traductions. Le français est la source, dans le code. Pour ajouter une langue : copie `en.js`, traduis, puis ajoute-la dans `public/langue.js`, `public/sw.js` et l'e-mail de `serveur/index.js` ; `npm run verifier` dit ce qui cloche |
+| `outils/video/` | De quoi refaire les vidéos et les affiches : [mode d'emploi](outils/video/LISEZMOI.md) |
+| `outils/marque/` | De quoi refaire le logo, les pictos et la charte graphique : [mode d'emploi](outils/marque/LISEZMOI.md) |
 | `serveur/` | Comptes, votes, modération et liens de partage (Cloudflare Workers et base D1) |
 
 ## Docs

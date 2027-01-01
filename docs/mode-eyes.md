@@ -15,6 +15,8 @@ VCC, GND, SCL, SDA, DC, RST et BL sont partagés par les deux écrans : des fils
 
 Gauche et droite sont vues de face, comme sur l'aperçu du site. Yeux inversés : échanger les deux fils CS.
 
+La coque officielle à deux écrans est [Mokto Yeux](https://moktofaces.com/coques/?p=Mokto%20Yeux), dans l'atelier 3D : la forme du logo (`pixels` dans `public/coques/personnages.js`). Pas encore imprimée.
+
 Pour tenir le tout pendant les essais : la [boîte de dev](../coques/boite-dev/).
 
 ## Réglage

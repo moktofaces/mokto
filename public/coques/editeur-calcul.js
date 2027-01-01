@@ -47,7 +47,7 @@ function ecran(o, F, E, emb, coupes, plein) {                   // emb : une cou
   const K = cadre(E), FOND = E.prof, coins = [-1, 1].flatMap(s => [[s * K.l / 2, -K.bas], [s * K.l / 2, K.haut]]), vc = emb ? null : versCoupe(o.m, coins, coupes, K.dos), bout = emb ? K.fin + .3 : vc ? Math.max(K.fin + .3, vc[1] + .5) : FOND, gaine = emb ? K.fin + .3 : vc ? Math.max(K.dos, Math.min(vc[0], plein ? 260 : K.fin)) : plein ? FOND : K.fin + .3;
   // devant : on n'ouvre que la matière collée à l'écran, pas un sourcil ou un nez plus loin
   const R = E.image / 2 + 1; let sort = 0; for (const [r, n] of [[0, 1], [R * .5, 8], [R, 24]]) for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n, q = [r * Math.cos(a), -.05, r * Math.sin(a)], h = F.rayCast(pt(o.m, q), pt(o.m, [q[0], -LOIN, q[2]])).map(h => h.distance * LOIN); if (h.length % 2) sort = Math.max(sort, Math.min(...h)); }
-  const e = { renforts: [], reserves: [poche(K, bout).add(pave(-14, K.dos, -K.bas, 28, Math.max(FOND, K.fin) - K.dos, FICHES))], supports: [socle(E), bloc(K, PAROI, 2.6, K.av - 1.2, gaine).subtract(poche(K, 300))], percements: [cyl(E.image + 3.4, sort + 1, E.image + 3.4 + Math.min(sort, 8) * .8).rotate([90, 0, 0]).translate([0, .01, 0])], coupee: !!coupes.length && !emb && !vc, acces: emb || !!vc };
+  const e = { renforts: [], reserves: [poche(K, bout).trimByPlane([0, 1, 0], K.av - 1.2).add(cyl(E.verre + 4, K.av).rotate([-90, 0, 0])).add(pave(-14, K.dos, -K.bas, 28, Math.max(FOND, K.fin) - K.dos, FICHES))], supports: [socle(E), bloc(K, PAROI, 2.6, K.av - 1.2, gaine).subtract(poche(K, 300))], percements: [cyl(E.image + 3.4, sort + 1, E.image + 3.4 + Math.min(sort, 8) * .8).rotate([90, 0, 0]).translate([0, .01, 0])], coupee: !!coupes.length && !emb && !vc, acces: emb || !!vc };
   let fin = 0;
   const sortie = (x, z) => {                                    // l'épaisseur de matière derrière l'écran, là où elle le touche ; jamais un autre mur plus loin
     const s = F.rayCast(pt(o.m, [x, 0, z]), pt(o.m, [x, LOIN, z])).map(r => ({ y: r.distance * LOIN, n: r.normal })).filter(r => r.y > FOND).sort((a, b) => a.y - b.y)[0]; return s && s.n[0] * o.m[4] + s.n[1] * o.m[5] + s.n[2] * o.m[6] > 0 ? s.y : 0;
@@ -57,7 +57,7 @@ function ecran(o, F, E, emb, coupes, plein) {                   // emb : une cou
     const boss = j => unir([-1, 1].map(s => M.Manifold.sphere(2.5, 48).translate([s * (K.l / 2 - .75 + j), FOND + 3.2, 0])));
     e.reserves.push(bloc(K, 1.5, 3, FOND, fin), boss(.1)); e.couvercle = [bloc(K, 1.35, 2.85, FOND + .1, fin), boss(0)];
   }
-  e.renforts.push(bloc(K, 2.4, 3.9, -o.enf - 5, fin || K.fin + .3)); if (emb) e.renforts.push(bloc(K, 60, 3, K.coupe, K.fin + .3));      // une cloison à l'arrière, tenue par toute la paroi
+  e.renforts.push(bloc(K, 2.4, 3.9, -o.enf - 5, fin || K.fin + .3)); if (emb) e.renforts.push(bloc(K, 60, 3, K.coupe + .02, K.fin + .3));      // une cloison à l'arrière, tenue par toute la paroi
   e.corps = bloc(K, 1.2, 2.7, K.av - .8, K.fin).add(cyl(E.verre + 3, K.av).rotate([-90, 0, 0]).translate([0, .5, 0])); e.fil = [0, FOND - 8, 7 - K.bas]; return e;
 }
 // Carte B : l (largeur), long, ep. Composants dessous, picots et Dupont dessus.
@@ -236,6 +236,17 @@ function justeTaille(p) {                                       // la plus petit
   return {};
 }
 
+function equiperDeux(p) {                                       // une coque faite pour deux écrans : leur place est connue, on cherche la taille et la profondeur
+  const gE = gabarit('ecran', p.mat), K = gE.K, prise = [-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  for (let s = Math.max(1, (K.l + 2 * PAROI + 1.2) / (2 * p.yeux)); s < 2.6; s *= 1.025) for (const k of [1, 1.12, 1.25, 1.45, 1.7, 2]) {
+    const q = { ...p, taille: p.taille * s, k: (p.k0 ?? 1) * k }, F = faireForme(q), z = p.z * s, pos = [-1, 1].map(c => { const h = F.rayCast([c * p.yeux * s, -500, z], [c * p.yeux * s, 500, z]); return h.length ? [c * p.yeux * s, Math.min(...h.map(x => x.position[1])), z] : null; }); if (pos.includes(null)) continue;
+    const ecrans = pos.map(o => { const m = [...DEVANT, ...o, 1], e = rentre(F, m, gE, [0, .5, 1, 2]); return e === null ? null : { pos: o, enf: e, m: avancer(m, e) }; }); if (ecrans.includes(null)) { if (k === 1) break; continue; }
+    const esp = ranger({ ...q, m: prise, ecrans: ecrans.map(e => e.m) }); if (!esp.pos) continue;
+    const a = [esp.pos[0] + .07, esp.pos[1] - esp.enf - p.mat.esp.long / 2, esp.pos[2] - ZB + 1.6], sol = F.rayCast(a, [a[0], a[1], -500]).map(h => a[2] - h.position[2]); return { s, k: q.k, ecrans, esp: { ...esp, pied: Math.min(60, Math.ceil(Math.min(60, ...sol))) } };      // pied : la carte repose sur le bas de la coque
+  }
+  return { mini: p.taille * 2.6 };
+}
+
 const oublier = () => { jeter(brut); for (const a of extras) jeter(a.m); extras = []; cleF = cleV = ''; };
 let file = Promise.resolve();
 onmessage = ({ data: d }) => { file = file.then(async () => {
@@ -243,8 +254,8 @@ onmessage = ({ data: d }) => { file = file.then(async () => {
     await pret; let r;
     menage(() => {
       if (d.quoi === 'lire') { const l = lire(d.buf, d.nom), o = ouvrir(l.t, n => postMessage({ info: n })); oublier(); brut = garder(o.m); unite = 100; r = { taille: l.taille, repare: o.repare, avant: o.avant, apres: o.apres }; }
-      if (d.quoi === 'personnage') { const q = personnage(d.nom), b = q.corps.boundingBox(); q.corps.numTri(); oublier(); brut = garder(q.corps); unite = Math.max(...b.max.map((x, i) => x - b.min[i])); extras = q.accents.map(a => { a.m.numTri(); return { ...a, m: garder(a.m) }; }); r = { taille: unite, z: q.z }; }
-      if (d.quoi === 'equiper') r = equiper(d.p);
+      if (d.quoi === 'personnage') { const q = personnage(d.nom), b = q.corps.boundingBox(); q.corps.numTri(); oublier(); brut = garder(q.corps); unite = Math.max(...b.max.map((x, i) => x - b.min[i])); extras = q.accents.map(a => { a.m.numTri(); return { ...a, m: garder(a.m) }; }); r = { taille: unite, z: q.z, yeux: q.yeux }; }
+      if (d.quoi === 'equiper') r = d.p.yeux ? equiperDeux(d.p) : equiper(d.p);
       if (d.quoi === 'juste') r = justeTaille(d.p);
       if (d.quoi === 'essai') r = maillage(essai(d.mat.ecran).rotate([90, 0, 0]).rotate([180, 0, 0]));
       if (d.quoi === 'forme') { const F = faireForme(d.p), b = F.boundingBox(); r = { modele: maillage(F), dim: b.max.map((x, i) => x - b.min[i]) }; }

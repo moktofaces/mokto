@@ -1,5 +1,16 @@
 # Ce qui change
 
+## 0.10.3, 1er janvier 2027
+
+- **Mokto parle anglais et espagnol.** Le site, l'atelier 3D, « Mokto parle » et le guide de montage prennent la langue de ton navigateur. Le choix « FR, EN, ES » en haut de page la change, et un lien peut la donner : `/?langue=en`.
+- L'e-mail de connexion arrive dans la même langue. La recherche comprend les deux : « rabbit » trouve aussi le lapin.
+- Les conditions d'utilisation sont traduites en anglais, et c'est la version française qui compte. En espagnol, elles s'affichent en anglais.
+- Encore en français : la page de ta carte, le tuto d'intégration et les pages de présentation des visages et des yeux.
+- **Une coque officielle pour le mode « un œil par écran » : Mokto Yeux.** La forme du logo, en pixels, avec deux écrans à la place des yeux : 108 × 108 mm, 62 mm de profondeur avec un ESP32-C3 SuperMini. Elle est dans l'atelier 3D. **Pas encore imprimée.**
+- Atelier 3D : sur une face plate, les coins autour de l'écran ne sont plus creusés, et le plan de coupe ne garde plus de pellicule sans épaisseur.
+- Les lettres « fi » se lisent bien dans les titres.
+- Le programme de la carte ne change pas, à part son numéro.
+
 ## 0.10.2, 1er janvier 2027
 
 - **« Mokto parle » sur iPhone** : le micro repart de zéro à chaque fois. Avant, il pouvait ne plus rien entendre quand on le rallumait. Si tu as déjà le lecteur dans ton projet, télécharge-le à nouveau.
