@@ -316,17 +316,18 @@ async function api(rq, env, a) {
     if (!v || (nouvelle ? faire === 'retire' || v.statut !== 'public' || w?.statut !== 'attente' : !(v.statut === 'attente' || v.statut === 'public' || (admin && v.statut === 'retire' && faire === 'public')))) tard();
     const lu = nouvelle ? w : v; if (faire === 'public' && lu.statut === 'attente' && d.maj !== lu.maj) refus('son auteur vient de le changer : recharge la page et regarde-le à nouveau', 409);
     const note = f => q('INSERT INTO moderations(visage,compte,faire,motif,cree) VALUES(?,?,?,?,?)', id, uid, f, motif, t), activer = q('UPDATE licences SET actif=1 WHERE id=(SELECT MAX(id) FROM licences WHERE visage=?)', id);
+    const remix = q("INSERT INTO evenements(type,compte,genre,ref,cree) SELECT 'remix',?1,'visage',?2,?3 WHERE EXISTS (SELECT 1 FROM licences WHERE visage=?2 AND actif=1 AND part IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM evenements WHERE type='remix' AND genre='visage' AND ref=?2)", v.compte, id, t);      // apres « activer ». Une seule fois par visage
     const label = faire === 'public' ? await valider(id) : [];
     if (nouvelle) {
       const r = await env.DB.batch(faire === 'public'
         ? [q("UPDATE visages SET json=(SELECT json FROM versions WHERE visage=visages.id), maj=? WHERE id=? AND statut='public' AND EXISTS (SELECT 1 FROM versions WHERE visage=visages.id AND statut='attente' AND maj=?)", t, id, w.maj), q("DELETE FROM versions WHERE visage=? AND statut='attente' AND maj=?", id, w.maj)]
         : [q("UPDATE versions SET statut='refuse', motif=?, maj=? WHERE visage=? AND statut='attente' AND maj=?", motif, t, id, w.maj)]);
-      if (!r[0].meta.changes) tard(); await env.DB.batch([note(faire === 'public' ? 'version' : 'version refusee'), ...(faire === 'public' ? [activer] : []), noterE(faire === 'public' ? 'publication' : 'refus', v.compte, 'visage', id)]); if (faire === 'public') await B.attribuer(v.compte);
+      if (!r[0].meta.changes) tard(); await env.DB.batch([note(faire === 'public' ? 'version' : 'version refusee'), ...(faire === 'public' ? [activer, remix] : []), noterE(faire === 'public' ? 'publication' : 'refus', v.compte, 'visage', id)]); if (faire === 'public') await B.attribuer(v.compte);
       return rendre({ ok: true });
     }
     const r = await q('UPDATE visages SET statut=?, maj=CASE WHEN statut=? THEN maj ELSE ? END WHERE id=? AND statut=? AND maj=?', faire, faire, t, id, v.statut, v.maj).run(); if (!r.meta.changes) tard();
     await env.DB.batch([note(faire), q('DELETE FROM signalements WHERE visage=?', id),
-      ...(faire === 'public' ? [...(v.statut === 'attente' ? [activer] : []), ...label, q("DELETE FROM refus WHERE genre='visage' AND compte=? AND json=?", v.compte, v.json)] : []), ...(faire === 'retire' ? [noter('visages', 'visage')] : []),
+      ...(faire === 'public' ? [...(v.statut === 'attente' ? [activer, remix] : []), ...label, q("DELETE FROM refus WHERE genre='visage' AND compte=? AND json=?", v.compte, v.json)] : []), ...(faire === 'retire' ? [noter('visages', 'visage')] : []),
       ...(faire === v.statut ? [] : [noterE({ public: 'publication', refuse: 'refus', retire: 'retrait' }[faire], v.compte, 'visage', id)])]); if (faire === 'public') await B.attribuer(v.compte);
     return rendre({ ok: true });
   };

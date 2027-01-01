@@ -122,7 +122,8 @@ const partager = d => tenter(async () => {
 let tpart; const finPartage = () => { $('partage').classList.remove('ok'); $('partage').querySelector('span').textContent = 'Partager'; };
 $('partage').onclick = () => partager(courant);
 // la page du lecteur : il bouge avec le son, et s'emporte. Les personnages connus n'y vont pas (aucune licence n'est donnee dessus), ni la creation d'un autre s'il n'a pas donne son accord.
-const aMoi = d => !!moi && d.auteur === moi.pseudo, accepte = d => !!d.info?.visage?.parle;
+let mesIds = null;      // les numeros de mes visages : deux comptes peuvent avoir le meme pseudo
+const aMoi = d => !!moi && (d.id && mesIds ? mesIds.has(d.id) : d.auteur === moi.pseudo), accepte = d => !!d.info?.visage?.parle;
 function majParler() { const d = courant; $('f-parler').hidden = !!vueH || !d || (d.tags ?? []).includes('Pop culture') || (!!d.id && !aMoi(d) && !accepte(d)); }
 // un remix ne s'emporte que si l'original le peut aussi
 async function peutParler(d) {
@@ -142,9 +143,9 @@ const ouvrirLien = () => tenter(async () => {
   if (d) montrer(d, 1); else dire('Ce visage n\'est plus publié. En voici d\'autres.');
 });
 function montrer(d, ouvrir) {
-  vueH = null; $('z-hum').hidden = false; $('modif').textContent = 'Partir de ce visage'; $('aut').hidden = false;
-  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').translate = !d.id; $('nom').textContent = d.nom; $('aut').replaceChildren('par ', d.info?.profil && !heberge ? el('a', { href: '#profil/' + d.info.profil, textContent: d.auteur, translate: false }) : d.auteur); $('aut').append(...votes(d.info)); majAime();
-  const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
+  vueH = null; $('z-hum').hidden = false; $('aut').hidden = false;
+  courant = d; perso($('grand'), d); $('modele').hidden = !d.coque.modele; if (d.coque.modele) $('modele').href = d.coque.modele; $('rap').hidden = true; $('signaler').hidden = !d.id || !!window.claude?.use; $('nom').translate = !d.id; $('nom').textContent = d.nom; $('aut').replaceChildren(d.info?.profil && !heberge ? el('a', { href: '#profil/' + d.info.profil, textContent: 'par ' + d.auteur }) : 'par ' + d.auteur); $('aut').append(...votes(d.info)); majAime();
+  const a = animer($('grand'), vu(d)); a.humeur = humeur; if (calme) a.figer(humeur); majAjout(); majModif(); $('ajout-yeux').hidden = !yeuxG; $('f-yeux').hidden = $('f-plus').hidden = false; $('f-yeux').setAttribute('aria-pressed', yeuxG);
   $('partage').hidden = !adresseDe(d); majParler(); finPartage(); majCoeur(); majFicheX(d); if (ouvrir) ouvrirFiche();
 }
 // ---- la galerie des yeux : les modeles de base et les tiens, sur fond noir ; on voit les visages qui les ont, ou on les pose sur son visage ----
@@ -225,7 +226,7 @@ async function chargerRetouches() {
 }
 function montrerH(x) {
   const d = base[0]; if (!d) return; vueH = x; $('z-hum').hidden = true; $('modele').hidden = true; $('signaler').hidden = true; $('rap').hidden = true;
-  $('nom').translate = true; $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('aut').append(...votes(x)); $('modif').textContent = 'Partir de cette humeur';
+  $('nom').translate = true; $('nom').textContent = x.f.nom; $('aut').textContent = 'Une humeur, par ' + x.f.auteur + '. Elle marche sur tous les visages.'; $('aut').append(...votes(x)); $('modif').textContent = 'Partir de cette humeur'; $('modif').hidden = false; delete $('modif').dataset.sur; $('modif').className = ''; $('modif').ariaLabel = null;
   perso($('grand'), d); jouerH($('grand'), x.f, d); majAjout(); majCoeur(); $('partage').hidden = $('f-parler').hidden = $('ajout-yeux').hidden = $('f-yeux').hidden = $('f-plus').hidden = $('f-src').hidden = $('f-remix').hidden = $('f-admin').hidden = true; $('f-licence').hidden = $('aime').hidden = true; $('f-ses-yeux').replaceChildren(); majModF(x.id, x.statut, 'h-moderer', x.f.auteur); $('f-plus').hidden = $('signaler').hidden = !x.id || x.statut !== 'public' || !!window.claude?.use; ouvrirFiche();
 }
 $('fermer').onclick = () => $('fiche').close();
@@ -254,6 +255,13 @@ function votes(i, court) {      // court : sur une petite carte
 }
 // « J'aime ce visage » : une voix par compte, jamais pour soi (le serveur controle)
 let mesAimes = new Set();
+// « Remixer » : un visage publie dont l'auteur le permet, ou un personnage original de Mokto. Pas de bouton si l'auteur ne veut pas de remix.
+const enLigneDe = d => d.info?.statut === 'public' && !d.info.version, permis = d => ['oui', 'vente'].includes(d.info?.licence);
+function majModif() {
+  const d = courant, autre = !heberge && !!d.id && !aMoi(d), b = $('modif'); if (vueH) return;
+  b.hidden = autre && !(enLigneDe(d) && permis(d)); delete b.dataset.sur; b.className = ''; b.ariaLabel = null;
+  b.textContent = !heberge && (autre || d.ref) && !connu(d) ? 'Remixer' : 'Partir de ce visage';
+}
 function majAime() {
   const d = courant, b = $('aime'), i = d?.info; b.hidden = !!vueH || i?.statut !== 'public' || !!i.version || heberge || aMoi(d); if (b.hidden) return;
   const o = mesAimes.has(d.id); b.setAttribute('aria-pressed', o); b.lastChild.textContent = o ? 'Tu aimes ce visage' : 'J\'aime ce visage';
@@ -326,7 +334,16 @@ const basculerYeux = () => { yeuxG = !yeuxG; ecrire('yeuxG', yeuxG); filtrer(); 
 $('f-yeux').onclick = basculerYeux;
 $('ajout-yeux').onclick = () => { const v = versionYeux(courant); if (dansCarte(v) < 0) basculer(v); dire('« ' + v.nom + ' » est dans ta sélection.'); };
 $('ajout').onclick = () => { if (!vueH) return basculer(courant); if (enCarte(vueH.f) >= 0) retirerH(vueH.f); else poserH(vueH.f); };
-$('modif').onclick = () => { if (vueH) { editerH(vueH.f); location.hash = 'humeurs'; } else { const c = courant, moiMeme = moi && c.auteur === moi.pseudo; editer({ ...c, source: moiMeme ? c.source : { id: c.id, nom: c.ref ?? c.nom, auteur: c.auteur } }, null); location.hash = 'editeur'; } };
+$('modif').onclick = e => {
+  if (vueH) { editerH(vueH.f); location.hash = 'humeurs'; return; }
+  const b = e.currentTarget; if (lire('modifie', false) && !b.dataset.sur) return demander(b, 'Remplacer le dessin en cours ?');      // l'editeur n'a qu'un brouillon : il ne se perd pas sans le dire
+  tenter(async () => {
+    let c = courant; const mien = aMoi(c), remix = !heberge && !mien && !connu(c) && !!(c.id || c.ref);
+    if (remix && c.id) { const v = recus([await api('visage?id=' + c.id)].filter(Boolean))[0]; if (!v || !permis(v)) { if (v && courant === c) montrer(v); throw new Error(v ? 'son auteur n\'autorise plus les remix' : 'ce visage n\'est plus publié'); } c = v; }      // son auteur a pu changer d'avis depuis que la page est ouverte
+    editer({ ...c, nom: remix ? c.nom.slice(0, 18).trim() + ' remix' : c.nom, source: mien ? c.source : { id: c.id, nom: c.ref ?? c.nom, auteur: c.auteur } }, null); location.hash = 'editeur';
+    if (remix) dire('C\'est ta copie. « ' + c.nom + ' » et ' + c.auteur + ' seront cités à côté de ton pseudo.');
+  }).finally(() => { if (!vueH && courant) majModif(); });
+};
 
 // ---------- communaute : base partagee de la page hebergee par Claude, ou /api sur le site Mokto ----------
 const api = async (a, corps) => {
@@ -456,11 +473,11 @@ function liste(id, l, boutons, texte) {
 }
 async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() => {});
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
-  $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) return;
+  $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) { mesIds = null; return; }
   $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; if (moi.admin) { $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); }
   tenter(majMesCoques);
   await tenter(async () => {
-    const [m, mv, ma, sg, sv, hm, ph] = await Promise.all([api('mes'), api('mes-versions'), api('mes-aimes'), modo() ? api('signales') : [], modo() ? api('versions') : [], modo() ? api('h-merge') : [], modo() ? api('photos') : []]); listeMerge(hm); majPhotos(ph); mesAimes = new Set(ma); majAime();
+    const [m, mv, ma, sg, sv, hm, ph] = await Promise.all([api('mes'), api('mes-versions'), api('mes-aimes'), modo() ? api('signales') : [], modo() ? api('versions') : [], modo() ? api('h-merge') : [], modo() ? api('photos') : []]); listeMerge(hm); majPhotos(ph); mesAimes = new Set(ma); mesIds = new Set(m.map(x => x.id)); majAime(); if (courant && !vueH) { majModif(); majParler(); }
     const ns = [...sg, ...sv, ...ph, ...hm.filter(x => x.motifs)].length; $('nbs').hidden = !ns; $('nbs').textContent = ns; $('nbs').title = ns + (ns > 1 ? ' créations à modérer' : ' création à modérer');
     const nv = new Map(recus(mv).map(d => [d.id, d]));      // mes nouvelles versions, par visage
     const agir = (a, c, t) => () => tenter(async () => { const r = await api(a, c); dire(t(r)); await rafraichir(); majCompte(); });
@@ -626,7 +643,8 @@ const PEAUX = ['#f0b060', '#ffd27a', '#c87c44', '#8a5a3a', '#5cc8a8', '#3a9be0',
 let ed, outil = 4, taille = 4, calque = 0, coul = 1, coul2 = 0, slot = 0, peinture = 0, plein = true, rep = 1, nrep = 6, grain = 1, symY = true, elt = 0, passe = [], futur = [], humed = 0;
 const toile = new F.Acteur($('toile'));
 const photo = () => ({ e: JSON.stringify({ ...ed, fond: 0, devant: 0, pal: 0 }), pal: [...doc.pal], g: grain, base: doc.base, ops: JSON.stringify(doc.ops) }), memo = () => { passe.push(photo()); if (passe.length > 100) passe.shift(); futur = []; };
-const garder = () => { const d = F.fermer(ed); ecrire('brouillon', d); ecrire('element', ecrireDoc(signe(d))); };
+const garder = () => { const d = F.fermer(ed); ecrire('modifie', passe.length > 0);      // du travail pas encore enregistre
+  ecrire('brouillon', d); ecrire('element', ecrireDoc(signe(d))); };
 const figerToile = () => toile.figer(ecran === 'visage' ? 0 : humed);      // l'humeur choisie sous l'apercu ; neutre pour dessiner en plein ecran
 function rendre() { toile.charger(ed); figerToile(); perso($('mini'), ed); const a = animer($('mini'), ed); a.humeur = humed; if (calme) a.figer(humed); }
 function editer(d, id) { fermerEcran(true); arretDefile(); humed = 0; obj = null; ident = id ?? null; ecrire('ident', ident); d = F.verifier(d); ed = F.ouvrir(d); lireDoc(d); majTagsE(); passe = []; futur = []; coul = Math.min(1, doc.pal.length - 1); coul2 = Math.min(2, doc.pal.length - 1); slot = 0; elt = 0; $('f-nom').value = ed.nom; $('e-titre').textContent = ed.bouche ? 'Un visage' : 'Des yeux'; $('f-aut').value = lire('pseudo', ''); tout(); garder(); $('f-source').hidden = !ed.source; $('f-source').textContent = ed.source ? 'Remix ' + dapres(ed) : ''; $('f-source').title = ed.source ? 'Son nom restera affiché avec le tien.' : ''; }
@@ -1144,9 +1162,9 @@ function ranger(d) { mes = [d, ...mes.filter(m => m.nom !== d.nom)].slice(0, 40)
 let enLigneAussi = false;                             // ce visage est publie : ce qui vient d'etre enregistre est sa nouvelle version
 async function enregistrer() {
   enLigneAussi = false;
-  const d = signer(); if (!moi) { ranger(d); return d; }
+  const d = signer(); if (!moi) { ranger(d); ecrire('modifie', false); return d; }
   let r; try { r = await api('garder', { id: ident, visage: d }); } catch (x) { if (navigator.onLine) throw x; ranger(d); throw new Error('tu es hors ligne. Le visage est gardé sur cet appareil'); }
-  ident = r.id; ecrire('ident', ident); enLigneAussi = !!r.version; majCompte(); return d;
+  ident = r.id; ecrire('ident', ident); ecrire('modifie', false); enLigneAussi = !!r.version; majCompte(); return d;
 }
 $('sauver').onclick = () => tenter(async () => { const d = await enregistrer(); montrer(d); dire(enLigneAussi ? 'Nouvelle version enregistrée. Celle en ligne ne change pas : touche « Publier dans la galerie » pour la soumettre.' : '« ' + d.nom + ' » est enregistré ' + (moi ? 'dans ton compte.' : 'sur cet appareil. Connecte-toi pour le retrouver partout.')); });
 $('e-carte').onclick = () => tenter(async () => {     // une nouvelle version remplace l'ancienne
@@ -1344,13 +1362,13 @@ const REGLES = 3;      // la version du texte (section « regles » d'index.html
 $('p-texte').append(...[...$('regles').children].map(x => x.cloneNode(true)));
 // prov (visage) : ce que l'auteur peut choisir, selon d'ou vient son visage (api « provenance »). ouvrir : il est deja en ligne, on n'ajoute que le droit de remixer.
 const accepter = (nom, genre, connu, prov, ouvrir) => new Promise(ok => {
-  const f = $('publication'), v = genre === 'visage', c = [...f.querySelectorAll('[name=remix]')]; f.returnValue = ''; f.querySelector('form').reset(); f.querySelector('details').open = false; $('p-nom').textContent = (ouvrir ? 'Autoriser les remix de «\u00a0' : 'Proposer «\u00a0') + nom + '\u00a0»'; $('p-hum').hidden = genre !== 'humeur';
+  const f = $('publication'), v = genre === 'visage', c = [...f.querySelectorAll('[name=remix]')]; f.returnValue = ''; f.querySelector('form').reset(); f.querySelector('details').open = false; $('p-nom').textContent = (ouvrir ? 'Autoriser les remix de «\u00a0' : 'Proposer «\u00a0') + nom + '\u00a0»'; $('p-hum').hidden = genre !== 'humeur'; if (!v) $('p-source').hidden = true;
   $('z-remix').hidden = !v; for (const x of c) { x.required = v; x.disabled = !v || (x.value === 'non' ? !!ouvrir || prov?.mini === 'oui' : !!connu) || (x.value === 'vente' && !prov?.vente); x.closest('label').hidden = x.disabled; }
   const l = c.filter(x => !x.disabled); if (l.length === 1) l[0].checked = true;      // un seul choix possible : il est dit, pas cache
   const maj = () => { $('z-parle').hidden = !v || !!connu || f.querySelector('[name=remix]:checked')?.value !== 'non'; }; for (const x of c) x.onchange = maj; maj();
   f.onclose = () => ok(f.returnValue === 'oui' ? { regles: REGLES, ...(v ? { remix: f.querySelector('[name=remix]:checked')?.value, parle: !$('z-parle').hidden && $('e-parle').checked } : { accord: true }) } : null); f.showModal();
 });
-async function accepterVisage(d, id, ouvrir) { const p = await api('provenance', { id, visage: F.verifier(d) }); if (p.refus) throw new Error(p.refus); return accepter(d.nom, 'visage', connu(d), p, ouvrir); }
+async function accepterVisage(d, id, ouvrir) { const p = await api('provenance', { id, visage: F.verifier(d) }); if (p.refus) throw new Error(p.refus); $('p-source').hidden = !p.remix || !d.source; $('p-source').textContent = d.source ? 'Remix ' + dapres(d) + '. Ce crédit reste affiché.' : ''; return accepter(d.nom, 'visage', connu(d), p, ouvrir); }
 const connu = d => (d.tags ?? []).includes('Pop culture');
 const confirmer = (t, f) => e => { if (e.currentTarget.dataset.sur) return f(); demander(e.currentTarget, t); };
 function majListesH() {
@@ -1794,7 +1812,7 @@ function page() {
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = $('z-parle').hidden = true; else $('publier').textContent = 'Proposer à la communauté';
 fetch('galerie/base.json').then(r => r.json()).then(l => {
   base = l.map(F.verifier).filter(Boolean); base.forEach(d => { d.ref = d.nom; d.orig = { nom: d.nom, tags: d.tags }; }); filtrer(); chargerRetouches().then(ouvrirLien); montrer(base[0]); vitrine(); vuesMontage(); demarrerH(); lireRecette();
-  if (!lire('carte3', null)) { carte = base.slice(0, 4); } majCarte(); editer(F.verifier(lire('brouillon', null) || {}) || vierge(), lire('ident', null));
+  if (!lire('carte3', null)) { carte = base.slice(0, 4); } majCarte(); { const m = lire('modifie', false); editer(F.verifier(lire('brouillon', null) || {}) || vierge(), lire('ident', null)); ecrire('modifie', m); }
 }).catch(() => dire("Les visages de départ n'ont pas pu être chargés. Recharge la page."));
 connecter().then(d => { depot = d; }).catch(() => recevoir(null));
 }

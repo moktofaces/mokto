@@ -1901,5 +1901,10 @@ Langue.charger({
 "trop de photos attendent déjà, réessaie dans quelques jours": "ya hay demasiadas fotos en espera, inténtalo en unos días",
 "date invalide": "fecha no válida",
 "badge inconnu": "insignia desconocida",
-"impossible : déjà traité, ou c'est ta propre photo": "imposible: ya está decidido o es tu propia foto"
+"impossible : déjà traité, ou c'est ta propre photo": "imposible: ya está decidido o es tu propia foto",
+"Remixer": "Remezclar",
+"Remplacer le dessin en cours ?": "¿Reemplazar el dibujo actual?",
+"C'est ta copie. « {} » et {} seront cités à côté de ton pseudo.": "Esta es tu copia. «{}» y {} se citarán junto a tu apodo.",
+"Remix d'après « {} » de {}. Ce crédit reste affiché.": "Remix basado en «{}» de {}. Este crédito queda visible.",
+"son auteur n'autorise plus les remix": "su autor ya no permite remezclas"
 });

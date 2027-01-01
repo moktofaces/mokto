@@ -2111,5 +2111,10 @@ Langue.charger({
 "impossible : déjà traité, ou c'est ta propre photo": "impossible: already handled, or it is your own photo",
 "<1>Les visages que tu mets sur ta carte</1> quand tu es connecté, s'ils sont publiés par d'autres : leurs auteurs voient combien de comptes, jamais lesquels. Sans compte, rien n'est envoyé.": "<1>The faces you put on your board</1> while signed in, if they are published by others: their authors see how many accounts, never which ones. Without an account, nothing is sent.",
 "<1>Ton profil public</1>, si tu l'acceptes : pseudo, badges, visages publiés, et combien de comptes les ont mis sur leur carte. Tu peux le cacher quand tu veux.": "<1>Your public profile</1>, if you agree to it: username, badges, published faces, and how many accounts put them on their board. You can hide it whenever you want.",
-"<1>La photo de ta coque montée</1>, si tu en envoies une pour un badge. La modération la voit, puis l'image est effacée. Seule la réponse reste.": "<1>The photo of your assembled shell</1>, if you send one for a badge. The moderators see it, then the picture is erased. Only the answer stays."
+"<1>La photo de ta coque montée</1>, si tu en envoies une pour un badge. La modération la voit, puis l'image est effacée. Seule la réponse reste.": "<1>The photo of your assembled shell</1>, if you send one for a badge. The moderators see it, then the picture is erased. Only the answer stays.",
+"Remixer": "Remix this",
+"Remplacer le dessin en cours ?": "Replace your current drawing?",
+"C'est ta copie. « {} » et {} seront cités à côté de ton pseudo.": "This is your copy. “{}” and {} will be credited next to your username.",
+"Remix d'après « {} » de {}. Ce crédit reste affiché.": "Remix based on “{}” by {}. This credit stays visible.",
+"son auteur n'autorise plus les remix": "its author no longer allows remixes"
 });

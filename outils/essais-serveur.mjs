@@ -110,6 +110,11 @@ try {
   await oui('mettre à jour un remix dont l\'original est parti', api('bob', 'garder', { id: re, visage: de(grand, undefined, { nom: 'Remix 2' }) })); await oui('soumettre', api('bob', 'soumettre', { id: re, regles: 3, remix: 'oui' })); voir((await ligne('mes-versions', 'bob', re)).visage.source?.nom === 'Libre', 'un remix peut enlever son crédit');
   const fin = (await oui('garder', api('ana', 'garder', { visage: sien('Fin') }))).id; await oui('supprimer', api('ana', 'supprimer', { id: fin })); voir((await oui('garder', api('ana', 'garder', { visage: sien('Fin') }))).id > libre, 'le numéro d\'un visage publié puis effacé resservirait');
 
+  // l'historique et le credit d'un remix : sa premiere publication, pas ses versions, et seulement pour un remix
+  const evR = i => sql(`SELECT COUNT(*) n FROM evenements WHERE type='remix' AND genre='visage' AND ref=${i}`)[0].n, lien = sql(`SELECT code FROM liens WHERE visage=${re}`)[0].code; await accepter(re, { version: true });
+  voir(evR(re) === 1 && evR(x) === 0, 'historique : un remix doit compter une fois, et une création jamais'); voir((await (await fetch(U + 'v/' + lien)).text()).includes('d\'après « Libre » de Ana B'), 'la page partagée d\'un remix ne cite pas son original');
+  const jumeau = await neuf('v0', sien('Du jumeau'), { remix: 'non' }); await accepter(jumeau); await oui('même pseudo', api('v0', 'pseudo', { pseudo: 'bob' })); await rm('bob', de(grand, src(jumeau, 'Du jumeau')), {}, 403, /n'autorise pas/);      // deux comptes au meme pseudo ne sont pas la meme personne
+
   // ---- historique et compte efface ----
   await oui('effacer son compte', api('ana', 'effacer', {})); const ev = sql("SELECT type, COUNT(*) n, COUNT(compte) c FROM evenements GROUP BY type"), de_ = t => ev.find(e => e.type === t) ?? { n: 0 };
   for (const t of ['soumission', 'publication', 'refus', 'vote', 'vote retire', 'validation']) voir(de_(t).n > 0, 'historique : rien pour « ' + t + ' »');

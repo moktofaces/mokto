@@ -32,6 +32,8 @@ L'auteur choisit, pour chaque visage :
 | `oui` | oui, CC BY-NC-SA 4.0 | non |
 | `vente` | oui, CC BY-NC-SA 4.0 | oui, si au moins 40 % du dessin a changé |
 
+- Le bouton « Remixer » ouvre une copie dans l'éditeur. Il n'est là que si l'auteur permet les remix. Un personnage connu garde « Partir de ce visage » : la copie reste privée.
+- Le crédit se voit sur la fiche, dans la fenêtre de publication et sur la page partagée.
 - Le calcul est `changeVisage`, dans `serveur/ressemblance.js`, et le seuil `VENTE`, dans `serveur/remix.js`. Le nom, les couleurs et la coque ne comptent pas.
 - Un remix de remix est comparé à tous ses originaux, pas seulement au dernier : on ne revient pas à l'original en deux étapes.
 - Un personnage original de Mokto compte comme `vente` ; un personnage connu ne se remixe pas.
@@ -40,4 +42,4 @@ L'auteur choisit, pour chaque visage :
 
 ## L'historique
 
-Table `evenements` : `soumission`, `publication`, `refus`, `retrait`, `vote`, `vote retire`, `validation`, `humeur officielle`, `flash`, `badge`, `badge retire`, `badge rendu`, avec la date. Un vote ou un flash n'y est jamais relié à un compte. Un compte effacé n'y apparaît plus.
+Table `evenements` : `soumission`, `publication`, `refus`, `retrait`, `vote`, `vote retire`, `validation`, `humeur officielle`, `remix`, `flash`, `badge`, `badge retire`, `badge rendu`, avec la date. Un vote ou un flash n'y est jamais relié à un compte. Un compte effacé n'y apparaît plus.
