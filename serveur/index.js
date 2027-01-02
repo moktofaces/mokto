@@ -196,6 +196,7 @@ async function api(rq, env, a, ctx) {
     if (!c || await sha(c.sel + code) !== c.hash) refus('code faux ou expiré', 403);
     if (!(await q('DELETE FROM codes WHERE email=? AND hash=?', email, c.hash).run()).meta.changes) refus('code faux ou expiré', 403);  // un code ne sert qu'une fois
     await q('INSERT OR IGNORE INTO comptes(email,pseudo,cree) VALUES(?,?,?)', email, 'Mokto ' + (1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000), t).run();
+    if (await un('SELECT 1 FROM bloques b JOIN comptes c ON c.id=b.compte WHERE c.email=?', email)) refus('ce compte est bloqué. Pour le contester, écris à contact@moktofaces.com', 403);      // apres le code : seul son proprietaire l'apprend
     const jeton = alea(32);
     await env.DB.batch([q('DELETE FROM sessions WHERE expire<?', t), q('INSERT INTO sessions SELECT ?, id, ? FROM comptes WHERE email=?', await sha(jeton), t + 90 * JOUR, email)]);
     await env.DB.batch(B.pionniers(await B.finBeta(), await val('SELECT id FROM comptes WHERE email=?', email)));
@@ -204,7 +205,7 @@ async function api(rq, env, a, ctx) {
 
   // ---- avec compte ----
   const jeton = await sha(/(?:^|;\s*)mokto=([0-9a-f]{64})/.exec(rq.headers.get('Cookie') ?? '')?.[1] ?? '');
-  const moi = await un('SELECT c.*, (SELECT role FROM roles WHERE compte=c.id) role FROM sessions s JOIN comptes c ON c.id=s.compte WHERE jeton=? AND expire>?', jeton, t);
+  const moi = await un('SELECT c.*, (SELECT role FROM roles WHERE compte=c.id) role FROM sessions s JOIN comptes c ON c.id=s.compte WHERE jeton=? AND expire>? AND c.id NOT IN (SELECT compte FROM bloques)', jeton, t);
   if (a === 'moi' && !poste && !moi) return rendre({ connecte: false });
   if (!moi) refus("connecte-toi d'abord", 401);
   const uid = moi.id, admin = !!env.ADMIN && env.ADMIN.toLowerCase() === moi.email, role = admin ? 'admin' : moi.role === 'moderateur' ? 'moderateur' : 'membre', modo = role !== 'membre', id = Number.isInteger(d.id) ? d.id : 0;
@@ -341,10 +342,19 @@ async function api(rq, env, a, ctx) {
       ...(faire === v.statut ? [] : [noterE({ public: 'publication', refuse: 'refus', retire: 'retrait' }[faire], v.compte, 'visage', id)])]); if (faire === 'public') await B.attribuer(v.compte);
     return rendre({ ok: true });
   };
+  // Supprimer un compte : le sien, ou celui d'un membre par l'admin. Les humeurs officielles restent, les cartes s'en servent.
+  const effacer = (c, email) => env.DB.batch([q("DELETE FROM humeurs WHERE compte=? AND statut<>'officielle'", c), q('DELETE FROM collection WHERE compte=?', c), q('DELETE FROM packs WHERE compte=?', c), q('DELETE FROM comptes WHERE id=?', c), q('DELETE FROM codes WHERE email=?', email)]);
+  // Le membre vise par l'admin. Le pseudo affiche est verifie aussi : un numero de compte supprime peut resservir.
+  const membre = async () => {
+    if (!admin) refus("réservé à l'administrateur", 403);
+    const c = await un('SELECT id, pseudo, email FROM comptes WHERE id=?', id) ?? refus('compte introuvable', 404);
+    if (c.id === uid) refus('impossible sur ton propre compte', 409); if (d.pseudo !== c.pseudo) refus('ce compte a changé, recharge la liste', 409);
+    return c;
+  };
   await D.clore();      // avant toute action : un « J'aime » ou un retrait apres la fin ne change pas le gagnant
   switch (a) {
     case 'sortir': await q('DELETE FROM sessions WHERE jeton=?', jeton).run(); return rendre({ ok: true }, 200, biscuit('', 0));
-    case 'effacer': await env.DB.batch([q("DELETE FROM humeurs WHERE compte=? AND statut<>'officielle'", uid), q('DELETE FROM collection WHERE compte=?', uid), q('DELETE FROM packs WHERE compte=?', uid), q('DELETE FROM comptes WHERE id=?', uid), q('DELETE FROM codes WHERE email=?', moi.email)]); return rendre({ ok: true }, 200, biscuit('', 0));
+    case 'effacer': await effacer(uid, moi.email); return rendre({ ok: true }, 200, biscuit('', 0));
     case 'pseudo': { const p = propre(d.pseudo, 24); if (p.length < 2) refus('pseudo trop court'); if ((await tout('SELECT pseudo FROM pseudos_refuses WHERE compte=?', uid)).some(x => plat(x.pseudo) === plat(p))) refus('ce pseudo a été refusé par la modération'); await env.DB.batch([q('UPDATE comptes SET pseudo=? WHERE id=?', p, uid), ...renommer(p, uid)]); return rendre({ pseudo: p }); }
     case 'prefs': { if (!d.prefs || typeof d.prefs !== 'object') refus('format inconnu'); const p = JSON.stringify(d.prefs); if (p.length > 1400000) refus('préférences trop lourdes'); await q('UPDATE comptes SET prefs=? WHERE id=?', p, uid).run(); return rendre({ ok: true }); }
     case 'coeur': {                          // ajoute a ma collection, ou retire
@@ -548,11 +558,23 @@ async function api(rq, env, a, ctx) {
       if (typeof d.oui !== 'boolean') refus('format inconnu');
       await q(d.oui ? 'DELETE FROM alertes_non WHERE compte=?' : 'INSERT OR IGNORE INTO alertes_non VALUES(?)', uid).run(); return rendre({ alertes: d.oui });
     }
+    case 'membres': {                        // la liste, pour l'admin. En POST : une adresse e-mail cherchee ne reste pas dans les journaux
+      if (!admin) refus("réservé à l'administrateur", 403);
+      const m = propre(d.cherche, 190), p = Number.isInteger(d.p) ? Math.max(0, Math.min(5000, d.p)) : 0, si = "(?1='' OR instr(lower(c.pseudo), lower(?1)) OR instr(c.email, lower(?1)))";
+      const [n, l] = await env.DB.batch([q(`SELECT COUNT(*) n FROM comptes c WHERE ${si}`, m), q(`SELECT c.id, c.pseudo, c.email, c.cree, CASE WHEN c.email=?2 THEN 'admin' ELSE COALESCE((SELECT role FROM roles WHERE compte=c.id),'membre') END role, EXISTS(SELECT 1 FROM bloques WHERE compte=c.id) bloque, (SELECT COUNT(*) FROM visages WHERE compte=c.id AND statut='public') visages FROM comptes c WHERE ${si} ORDER BY c.cree DESC, c.id DESC LIMIT 30 OFFSET ?3`, m, env.ADMIN.toLowerCase(), p * 30)]);
+      return rendre({ total: n.results[0].n, membres: l.results });
+    }
+    case 'membre-bloquer': {                 // deconnecte partout, et ne peut plus se connecter. Ses creations restent ; un moderateur perd son role
+      if (typeof d.oui !== 'boolean') refus('format inconnu'); const c = await membre();
+      await env.DB.batch(d.oui ? [q('INSERT OR IGNORE INTO bloques VALUES(?,?)', c.id, t), q('DELETE FROM sessions WHERE compte=?', c.id), q('DELETE FROM roles WHERE compte=?', c.id)] : [q('DELETE FROM bloques WHERE compte=?', c.id)]); return rendre({ ok: true });
+    }
+    case 'membre-supprimer': { const c = await membre(); await effacer(c.id, c.email); return rendre({ ok: true }); }
     case 'role': {                           // l'admin nomme un moderateur, ou lui retire ce role. L'admin, lui, vient toujours du secret ADMIN.
       if (!admin) refus("réservé à l'administrateur", 403);
       if (!['moderateur', 'membre'].includes(d.role)) refus('rôle inconnu');
       const c = await un('SELECT id FROM comptes WHERE email=?', mail()) ?? refus("aucun compte avec cette adresse : la personne doit d'abord se connecter une fois", 404);
       if (c.id === uid) refus('tu es déjà administrateur');
+      if (d.role !== 'membre' && await un('SELECT 1 FROM bloques WHERE compte=?', c.id)) refus('ce compte est bloqué', 409);
       if (d.role === 'membre') await q('DELETE FROM roles WHERE compte=?', c.id).run();
       else await q('INSERT OR REPLACE INTO roles VALUES(?,?,?)', c.id, d.role, t).run();
       return rendre({ ok: true });

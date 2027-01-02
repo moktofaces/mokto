@@ -60,6 +60,8 @@ UPDATE humeurs SET statut='prive', accord=NULL WHERE statut='attente' AND NOT EX
 -- Galerie des visages : prive (brouillon) -> attente (soumis) -> public (accepte par la moderation) -> valide par la communaute (table valides). Refuse ou retire : voir moderations.
 -- reglages : ce que l'admin regle. seuil : le nombre de « J'aime » pour etre valide (10 sans ligne ici). alerte_due, alerte_envoi : l'e-mail de moderation (serveur/alertes.js).
 CREATE TABLE IF NOT EXISTS reglages(cle TEXT PRIMARY KEY, valeur INTEGER NOT NULL, maj INTEGER);
+-- bloques : les comptes fermes par l'admin (page Compte, « Membres »). La connexion est refusee, tout le reste est garde. Le compte supprime, la ligne part avec : l'adresse peut alors s'inscrire a nouveau.
+CREATE TABLE IF NOT EXISTS bloques(compte INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE, cree INTEGER NOT NULL);
 -- alertes_non : l'admin et les moderateurs qui ne veulent pas de cet e-mail. Sans ligne : il le recoit.
 CREATE TABLE IF NOT EXISTS alertes_non(compte INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS aimes(visage INTEGER REFERENCES visages(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, cree INTEGER, PRIMARY KEY(visage, compte));

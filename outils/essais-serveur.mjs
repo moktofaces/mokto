@@ -141,6 +141,19 @@ try {
   sql(`UPDATE visages SET statut='prive' WHERE id=${n1}; UPDATE visages SET statut='public' WHERE id=900; DELETE FROM signalements; INSERT INTO reglages VALUES('alerte_due',1,1)`); await plusTard(); voir(nbs() === '3,3', 'tout est traité : rien ne doit partir, ' + nbs());
   sql("INSERT INTO visages SELECT 950, 2, json, 'attente', 1 FROM visages WHERE id=900; INSERT INTO reglages VALUES('alerte_due',1,1)"); await plusTard(); voir(nbs() === '4,3', 'le modérateur est prévenu pour son propre visage : ' + nbs());
   await oui('signaler', api('admin', 'signaler', { id: 900, motif: 'casse' })); await plusTard(); voir(nbs() === '4,3' && mails('bob').length === deja.bob, 'l\'admin se prévient lui-même, ou un membre reçoit un e-mail : ' + nbs());
+  // ---- les membres ----
+  const mb = async (cherche, p) => (await oui('membres', api('admin', 'membres', { cherche, p }))), vise = async n => { const { id, pseudo } = (await mb(n + '@mokto.test')).membres[0]; return { id, pseudo }; };
+  for (const a of ['membres', 'membre-bloquer', 'membre-supprimer']) for (const qui of ['modo', 'bob']) await non(qui + ' : ' + a, api(qui, a, { id: 4, pseudo: 'bob', oui: true }), 403);
+  const tousM = await mb(''); voir(tousM.total === sql('SELECT COUNT(*) n FROM comptes')[0].n && tousM.membres.find(m => m.pseudo === 'admin').role === 'admin' && tousM.membres.find(m => m.pseudo === 'modo').role === 'moderateur', 'membres : liste ou rôles faux');
+  voir((await mb('BOB')).membres.some(m => m.email === 'bob@mokto.test') && (await mb('v10@MOKTO')).total === 1 && (await mb('%')).total === 0 && !(await mb('', 1)).membres.length, 'membres : recherche ou pages fausses');
+  const v10 = await vise('v10'), v11 = await vise('v11'); await non('se bloquer', api('admin', 'membre-bloquer', { ...await vise('admin'), oui: true }), 409); await non('se supprimer par la liste', api('admin', 'membre-supprimer', await vise('admin')), 409);
+  await non('bloquer avec un vieux pseudo', api('admin', 'membre-bloquer', { ...v10, pseudo: 'autre', oui: true }), 409); await non('bloquer sans dire oui ou non', api('admin', 'membre-bloquer', v10), 400);
+  await oui('nommer', api('admin', 'role', { email: 'v10@mokto.test', role: 'moderateur' })); const dv = await neuf('v10', sien('Du bloqué')); await accepter(dv);
+  await oui('bloquer', api('admin', 'membre-bloquer', { ...v10, oui: true })); await non('un bloqué agit', api('v10', 'mes'), 401); voir((await publics('?v=0')).includes(dv), 'bloquer ne doit pas retirer les créations');
+  const mv10 = (await mb('v10@')).membres[0]; voir(mv10.bloque === 1 && mv10.role === 'membre' && mv10.visages === 1, 'un modérateur bloqué garde son rôle, ' + JSON.stringify(mv10)); await non('nommer un bloqué', api('admin', 'role', { email: 'v10@mokto.test', role: 'moderateur' }), 409);
+  const entrer = async () => api(null, 'entrer', { email: 'v10@mokto.test', code: (await oui('code', api(null, 'code', { email: 'v10@mokto.test' }))).essai });
+  await non('un bloqué se connecte', entrer(), 403, /bloqué/); await oui('débloquer', api('admin', 'membre-bloquer', { ...v10, oui: false })); await oui('se connecter une fois débloqué', entrer());
+  await oui('supprimer un membre', api('admin', 'membre-supprimer', v10)); voir((await mb('v10@')).total === 0 && !(await publics()).includes(dv) && (await mb('v11@')).membres[0]?.id === v11.id, 'supprimer un membre : il reste, ou un autre est parti');
   } else if (PARTIE === 'defi') {
   const J = 86400, n = Math.floor(Date.now() / 1000), df = async (titre, debut, fin, plus) => api('admin', 'defi', { titre, theme: 'Un thème', debut, fin, ...plus }), defis = async () => (await oui('defis', api('admin', 'defis'))), pub = async () => (await oui('défi', api(null, 'defi')));
   voir(JSON.stringify(await pub()) === '{"courant":null,"gagnant":null}', 'un défi existe déjà');

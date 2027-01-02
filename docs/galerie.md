@@ -33,6 +33,13 @@ Un visage, une nouvelle version, une humeur, une coque, une photo ou un signalem
 
 Le code est dans `serveur/alertes.js`.
 
+## Les membres
+
+Page Compte, onglet « Membres », pour l'administrateur seulement : chercher un pseudo ou une adresse, nommer un modérateur, bloquer, supprimer.
+
+- **Bloquer** (table `bloques`) : la personne est déconnectée partout et ne peut plus se connecter avec cette adresse. Ses créations restent, à retirer une par une si besoin. Un modérateur perd son rôle, et ne le retrouve pas tout seul s'il est débloqué.
+- **Supprimer** : comme « Supprimer mon compte ». Le blocage part avec le compte, donc l'adresse peut s'inscrire à nouveau : pour tenir quelqu'un à l'écart, bloque-le.
+
 ## Les remix
 
 L'auteur choisit, pour chaque visage :

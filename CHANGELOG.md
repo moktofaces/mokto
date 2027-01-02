@@ -1,5 +1,9 @@
 # Ce qui change
 
+## À venir
+
+- L'administrateur a un onglet « Membres » : la liste, la recherche, nommer un modérateur, bloquer ou supprimer un compte.
+
 ## 0.11.0, 2 janvier 2027
 
 - **Des badges à gagner.** Neuf badges, du « Premier souffle » (ton premier envoi sur la carte) à « Adopté » (d'autres comptes mettent ton visage sur leur carte). Touche un badge pour savoir comment le gagner. Ni points, ni niveaux, ni classement, et rien à faire tous les jours.

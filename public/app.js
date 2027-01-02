@@ -472,11 +472,31 @@ function liste(id, l, boutons, texte) {
   oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', {}, ...[texte(d)].flat())), actions(boutons(d))); perso(c, d); animer(c, d); return b; }));
 }
 // les onglets du compte : #compte/moderation est aussi le lien de l'e-mail. Un onglet interdit, ou sans nom, ramene au premier
-const PARTIES = { badges: 'z-badges', profil: 'z-profil', valider: 'z-valider', moderation: 'z-mod', reglages: 'z-admin' }, aVoir = { moderation: 0, humeurs: 0, coques: 0 };
+const PARTIES = { badges: 'z-badges', profil: 'z-profil', valider: 'z-valider', moderation: 'z-mod', membres: 'z-membres', reglages: 'z-admin' }, aVoir = { moderation: 0, humeurs: 0, coques: 0 };
 function majOnglets() {
-  const permis = { badges: true, profil: true, valider: true, moderation: modo(), reglages: !!moi?.admin }, [h, sous] = location.hash.slice(1).split('/'), o = h === 'compte' && Object.hasOwn(PARTIES, sous ?? '') && permis[sous] ? sous : moi?.pseudoRefuse ? 'profil' : 'badges';
+  const permis = { badges: true, profil: true, valider: true, moderation: modo(), membres: !!moi?.admin, reglages: !!moi?.admin }, [h, sous] = location.hash.slice(1).split('/'), o = h === 'compte' && Object.hasOwn(PARTIES, sous ?? '') && permis[sous] ? sous : moi?.pseudoRefuse ? 'profil' : 'badges';
   for (const a of $('c-onglets').children) { const k = a.hash.split('/')[1], b = a.querySelector('b'), n = k === 'moderation' ? aVoir.moderation : aVoir.humeurs + aVoir.coques; a.hidden = !permis[k]; if (k === o) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); $(PARTIES[k]).hidden = k !== o; if (b) { b.hidden = !n; b.textContent = n; } }
+  if (o !== 'membres') { mbVu = false; $('mb-l').replaceChildren(); } else if (!mbVu) { mbVu = true; chercherM(); }      // relue a chaque visite, et rien ne reste dans la page ensuite
 }
+// admin : les membres, les derniers inscrits d'abord
+let mbVu = false, mbPage = 0, mbTour = 0;
+const chercherM = (suite = false) => tenter(async () => {
+  const tour = ++mbTour, p = suite ? mbPage + 1 : 0, { total, membres } = await api('membres', { cherche: $('mb-q').value.trim(), p }); if (tour !== mbTour || !mbVu) return;      // une recherche plus recente est partie
+  mbPage = p; $('mb-n').textContent = total + (total > 1 ? ' membres' : ' membre'); $('mb-l')[suite ? 'append' : 'replaceChildren'](...membres.map(ficheM)); $('mb-plus').hidden = $('mb-l').children.length >= total;
+});
+function ficheM(m) {
+  const agir = (a, c, t) => () => tenter(async () => { await api(a, { id: m.id, pseudo: m.pseudo, ...c }); dire(t); await chercherM(); if (a === 'membre-supprimer') await rafraichir(); majAdmin(); });
+  const etat = m.bloque ? 'Bloqué' : { admin: 'Administrateur', moderateur: 'Modérateur' }[m.role], b = (t, f, c = '') => el('button', { textContent: t, onclick: f, className: c });
+  return el('div', { className: 'bloc membre' },
+    el('div', {}, el('b', { textContent: m.pseudo, translate: false }), ...(etat ? [el('span', { className: 'etat', textContent: etat })] : []), el('small', { textContent: m.email, translate: false }),
+      el('small', { textContent: 'Inscrit le ' + new Date(m.cree * 1000).toLocaleDateString(Langue.langue) }), el('small', { textContent: m.visages + (m.visages > 1 ? ' visages publiés' : ' visage publié') })),
+    ...(m.role === 'admin' ? [] : [el('div', { className: 'actions' },
+      ...(m.bloque ? [b('Débloquer', agir('membre-bloquer', { oui: false }, 'Membre débloqué.'), 'fort')] : [
+        m.role === 'moderateur' ? b('Retirer ce rôle', agir('role', { email: m.email, role: 'membre' }, 'Rôle retiré.')) : b('Nommer modérateur', confirmer('Confirmer : nommer modérateur', agir('role', { email: m.email, role: 'moderateur' }, 'Modérateur nommé. Il verra la modération en rechargeant la page.'))),
+        b('Bloquer', confirmer('Confirmer : bloquer', agir('membre-bloquer', { oui: true }, 'Membre bloqué et déconnecté.')))]),
+      b('Supprimer', confirmer('Confirmer : tout effacer', agir('membre-supprimer', {}, 'Compte supprimé.'))))]));
+}
+$('f-membres').onsubmit = e => { e.preventDefault(); chercherM(); }; $('mb-plus').onclick = () => chercherM(true);
 async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() => {});
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) { mesIds = null; return; }
