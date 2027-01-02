@@ -2208,5 +2208,15 @@ Langue.charger({
 "ce compte est bloqué": "this account is blocked",
 "compte introuvable": "account not found",
 "impossible sur ton propre compte": "not possible on your own account",
-"ce compte a changé, recharge la liste": "this account has changed, reload the list"
+"ce compte a changé, recharge la liste": "this account has changed, reload the list",
+"Filtrer": "Filter",
+"Trier": "Sort",
+"Tous les membres": "All members",
+"Bloqués": "Blocked",
+"Avec un visage publié": "With a published face",
+"Sans visage publié": "No published face",
+"Derniers inscrits": "Newest first",
+"Premiers inscrits": "Oldest first",
+"Pseudo, de A à Z": "Username, A to Z",
+"Le plus de visages publiés": "Most published faces"
 });

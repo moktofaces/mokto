@@ -2,7 +2,7 @@
 
 ## À venir
 
-- L'administrateur a un onglet « Membres » : la liste, la recherche, nommer un modérateur, bloquer ou supprimer un compte.
+- L'administrateur a un onglet « Membres » : la liste, la recherche, des filtres, nommer un modérateur, bloquer ou supprimer un compte.
 
 ## 0.11.0, 2 janvier 2027
 

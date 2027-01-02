@@ -481,7 +481,7 @@ function majOnglets() {
 // admin : les membres, les derniers inscrits d'abord
 let mbVu = false, mbPage = 0, mbTour = 0;
 const chercherM = (suite = false) => tenter(async () => {
-  const tour = ++mbTour, p = suite ? mbPage + 1 : 0, { total, membres } = await api('membres', { cherche: $('mb-q').value.trim(), p }); if (tour !== mbTour || !mbVu) return;      // une recherche plus recente est partie
+  const tour = ++mbTour, p = suite ? mbPage + 1 : 0, { total, membres } = await api('membres', { cherche: $('mb-q').value.trim(), filtre: $('mb-f').value, tri: $('mb-t').value, p }); if (tour !== mbTour || !mbVu) return;      // une recherche plus recente est partie
   mbPage = p; $('mb-n').textContent = total + (total > 1 ? ' membres' : ' membre'); $('mb-l')[suite ? 'append' : 'replaceChildren'](...membres.map(ficheM)); $('mb-plus').hidden = $('mb-l').children.length >= total;
 });
 function ficheM(m) {
@@ -496,7 +496,7 @@ function ficheM(m) {
         b('Bloquer', confirmer('Confirmer : bloquer', agir('membre-bloquer', { oui: true }, 'Membre bloqué et déconnecté.')))]),
       b('Supprimer', confirmer('Confirmer : tout effacer', agir('membre-supprimer', {}, 'Compte supprimé.'))))]));
 }
-$('f-membres').onsubmit = e => { e.preventDefault(); chercherM(); }; $('mb-plus').onclick = () => chercherM(true);
+$('f-membres').onsubmit = e => { e.preventDefault(); chercherM(); }; $('mb-f').onchange = $('mb-t').onchange = () => chercherM(); $('mb-plus').onclick = () => chercherM(true);
 async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() => {});
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) { mesIds = null; return; }

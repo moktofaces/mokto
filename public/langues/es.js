@@ -2000,5 +2000,16 @@ Langue.charger({
 "ce compte est bloqué": "esta cuenta está bloqueada",
 "compte introuvable": "cuenta no encontrada",
 "impossible sur ton propre compte": "no es posible en tu propia cuenta",
-"ce compte a changé, recharge la liste": "esta cuenta ha cambiado, recarga la lista"
+"ce compte a changé, recharge la liste": "esta cuenta ha cambiado, recarga la lista",
+"Filtrer": "Filtrar",
+"Trier": "Ordenar",
+"Tous les membres": "Todos los miembros",
+"Modérateurs": "Moderadores",
+"Bloqués": "Bloqueados",
+"Avec un visage publié": "Con una cara publicada",
+"Sans visage publié": "Sin cara publicada",
+"Derniers inscrits": "Últimos registrados",
+"Premiers inscrits": "Primeros registrados",
+"Pseudo, de A à Z": "Apodo, de la A a la Z",
+"Le plus de visages publiés": "Más caras publicadas"
 });

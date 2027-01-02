@@ -10,6 +10,9 @@ const SEUIL = 3;          // ecart de votes pour publier ou refuser une humeur o
 const VALIDE = 10;        // « J'aime » pour qu'un visage publie soit valide par la communaute, si l'admin n'a rien regle (table reglages)
 const SIGNALEMENTS = 3;   // signalements avant retrait automatique
 const MOTIFS = ['copie', 'choquant', 'casse', 'autre'], SIGNALER = [...MOTIFS, 'pseudo'], PUBLIER = ['lancement', 'qualite', 'verifie', 'autre'];      // PUBLIER : pourquoi la moderation publie sans attendre les votes
+// la liste des membres (admin) : les filtres et les tris possibles
+const MEMBRES = { tous: '1', moderateurs: "c.id IN (SELECT compte FROM roles WHERE role='moderateur')", bloques: 'c.id IN (SELECT compte FROM bloques)', auteurs: "c.id IN (SELECT compte FROM visages WHERE statut='public')", sans: "c.id NOT IN (SELECT compte FROM visages WHERE statut='public')" };
+const TRIS = { recents: 'c.cree DESC, c.id DESC', anciens: 'c.cree, c.id', pseudo: 'c.pseudo COLLATE NOCASE, c.id', visages: 'visages DESC, c.cree DESC, c.id DESC' };
 const plat = s => s.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();      // pour comparer deux pseudos
 const REGLES = 3;      // version des regles de publication (index.html, app.js) : a augmenter quand leur texte change, les accords deja donnes gardent la leur
 const JOUR = 86400, maintenant = () => Math.floor(Date.now() / 1000);
@@ -560,8 +563,9 @@ async function api(rq, env, a, ctx) {
     }
     case 'membres': {                        // la liste, pour l'admin. En POST : une adresse e-mail cherchee ne reste pas dans les journaux
       if (!admin) refus("réservé à l'administrateur", 403);
-      const m = propre(d.cherche, 190), p = Number.isInteger(d.p) ? Math.max(0, Math.min(5000, d.p)) : 0, si = "(?1='' OR instr(lower(c.pseudo), lower(?1)) OR instr(c.email, lower(?1)))";
-      const [n, l] = await env.DB.batch([q(`SELECT COUNT(*) n FROM comptes c WHERE ${si}`, m), q(`SELECT c.id, c.pseudo, c.email, c.cree, CASE WHEN c.email=?2 THEN 'admin' ELSE COALESCE((SELECT role FROM roles WHERE compte=c.id),'membre') END role, EXISTS(SELECT 1 FROM bloques WHERE compte=c.id) bloque, (SELECT COUNT(*) FROM visages WHERE compte=c.id AND statut='public') visages FROM comptes c WHERE ${si} ORDER BY c.cree DESC, c.id DESC LIMIT 30 OFFSET ?3`, m, env.ADMIN.toLowerCase(), p * 30)]);
+      const m = propre(d.cherche, 190), p = Number.isInteger(d.p) ? Math.max(0, Math.min(5000, d.p)) : 0, choix = (l, v, defaut) => l[v === undefined ? defaut : typeof v === 'string' && Object.hasOwn(l, v) ? v : refus('format inconnu')], tri = choix(TRIS, d.tri, 'recents');
+      const si = `(?1='' OR instr(lower(c.pseudo), lower(?1)) OR instr(c.email, lower(?1))) AND ${choix(MEMBRES, d.filtre, 'tous')}`;
+      const [n, l] = await env.DB.batch([q(`SELECT COUNT(*) n FROM comptes c WHERE ${si}`, m), q(`SELECT c.id, c.pseudo, c.email, c.cree, CASE WHEN c.email=?2 THEN 'admin' ELSE COALESCE((SELECT role FROM roles WHERE compte=c.id),'membre') END role, EXISTS(SELECT 1 FROM bloques WHERE compte=c.id) bloque, (SELECT COUNT(*) FROM visages WHERE compte=c.id AND statut='public') visages FROM comptes c WHERE ${si} ORDER BY ${tri} LIMIT 30 OFFSET ?3`, m, env.ADMIN.toLowerCase(), p * 30)]);
       return rendre({ total: n.results[0].n, membres: l.results });
     }
     case 'membre-bloquer': {                 // deconnecte partout, et ne peut plus se connecter. Ses creations restent ; un moderateur perd son role

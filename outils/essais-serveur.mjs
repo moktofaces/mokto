@@ -151,6 +151,11 @@ try {
   await oui('nommer', api('admin', 'role', { email: 'v10@mokto.test', role: 'moderateur' })); const dv = await neuf('v10', sien('Du bloqué')); await accepter(dv);
   await oui('bloquer', api('admin', 'membre-bloquer', { ...v10, oui: true })); await non('un bloqué agit', api('v10', 'mes'), 401); voir((await publics('?v=0')).includes(dv), 'bloquer ne doit pas retirer les créations');
   const mv10 = (await mb('v10@')).membres[0]; voir(mv10.bloque === 1 && mv10.role === 'membre' && mv10.visages === 1, 'un modérateur bloqué garde son rôle, ' + JSON.stringify(mv10)); await non('nommer un bloqué', api('admin', 'role', { email: 'v10@mokto.test', role: 'moderateur' }), 409);
+  const filtre = async (filtre, tri, cherche = '') => (await oui('filtre ' + filtre, api('admin', 'membres', { cherche, filtre, tri }))), noms = l => l.membres.map(m => m.id);
+  const fb = await filtre('bloques'), fa = await filtre('auteurs', 'visages'), fs = await filtre('sans'), ft = await filtre('tous', 'anciens');
+  voir(fb.total === 1 && fb.membres[0].id === v10.id && (await filtre('bloques', undefined, 'bob')).total === 0 && (await filtre('moderateurs')).membres.every(m => m.role === 'moderateur'), 'membres : filtre des bloqués ou des modérateurs faux');
+  voir(fa.total + fs.total === ft.total && fs.membres.every(m => !m.visages) && fa.membres.every((m, i, l) => m.visages && (!i || l[i - 1].visages >= m.visages)), 'membres : filtre ou tri par visages faux');
+  voir(noms(ft).join() === noms(await filtre('tous', 'recents')).reverse().join(), 'membres : tri par date faux'); for (const x of [{ filtre: 'toString' }, { tri: 'c.email' }, { filtre: 1 }]) await non('filtre inconnu', api('admin', 'membres', x), 400);
   const entrer = async () => api(null, 'entrer', { email: 'v10@mokto.test', code: (await oui('code', api(null, 'code', { email: 'v10@mokto.test' }))).essai });
   await non('un bloqué se connecte', entrer(), 403, /bloqué/); await oui('débloquer', api('admin', 'membre-bloquer', { ...v10, oui: false })); await oui('se connecter une fois débloqué', entrer());
   await oui('supprimer un membre', api('admin', 'membre-supprimer', v10)); voir((await mb('v10@')).total === 0 && !(await publics()).includes(dv) && (await mb('v11@')).membres[0]?.id === v11.id, 'supprimer un membre : il reste, ou un autre est parti');
