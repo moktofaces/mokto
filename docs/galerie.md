@@ -28,7 +28,7 @@ Un visage, une nouvelle version, une humeur, une coque, une photo ou un signalem
 
 - Le premier part tout de suite, les suivants sont groupés : un par heure au plus, et 48 par jour en tout (à quatre, un toutes les deux heures). Une tâche planifiée (`triggers`, dans `wrangler.jsonc`) envoie ce qui reste.
 - Si tout est déjà traité, rien ne part. Ce que l'administrateur propose lui-même ne le prévient pas.
-- Chacun coupe les siens dans la page Compte, « Notifications » (table `alertes_non`). Un modérateur n'est pas prévenu pour ses propres créations : il ne peut pas les juger.
+- Chacun coupe les siens dans la page Compte, onglet Modération, « Notifications » (table `alertes_non`). Un modérateur n'est pas prévenu pour ses propres créations : il ne peut pas les juger.
 - En local, l'e-mail s'écrit dans la fenêtre de `npm start`.
 
 Le code est dans `serveur/alertes.js`.

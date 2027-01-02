@@ -1967,5 +1967,10 @@ Langue.charger({
 "Notifications activées.": "Notificaciones activadas.",
 "Notifications coupées.": "Notificaciones desactivadas.",
 "Épingles des cornes": "Clips de los cuernos",
-"Les cornes se clipsent : enfonce-les, puis pousse l'épingle dans leur pied, par l'intérieur, avant le bloc.": "Los cuernos se sujetan con un clip: empújalos y luego pasa el clip por su pie, desde dentro, antes del bloque."
+"Les cornes se clipsent : enfonce-les, puis pousse l'épingle dans leur pied, par l'intérieur, avant le bloc.": "Los cuernos se sujetan con un clip: empújalos y luego pasa el clip por su pie, desde dentro, antes del bloque.",
+"Parties du compte": "Secciones de la cuenta",
+"Profil": "Perfil",
+"À valider": "Por revisar",
+"Réglages du site": "Ajustes del sitio",
+"Mon compte": "Mi cuenta"
 });

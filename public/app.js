@@ -403,7 +403,7 @@ async function majMesCoques() {
     ...(['public', 'attente'].includes(k.statut) ? [['Retirer de la galerie', agir('c-retirer', { id: k.id }, 'La coque est de nouveau privée.'), '', { icone: 'descendre' }]] : []),
     ['Supprimer', confirmer('Confirmer la suppression', agir('c-supprimer', { id: k.id }, 'Coque supprimée.'))]], choixMod(k)); }, d => etat({ ...d.k, publie: null }, STATUTSH, 'Modifie-la nettement pour la soumettre à nouveau.'));
   const voir3d = d => ['Voir', () => ouvrirCoque(d.k)], sous = d => 'par ' + d.k.auteur + '. ' + faitsC(d.k.coque).join(', ') + (d.k.motifs ? '. Signalée : ' + d.k.motifs : '');
-  $('c-z-vote').hidden = !at.length; liste('c-vote', de(at), d => [voir3d(d), ['Pour', agir('c-voter', { id: d.k.id, pour: 1 }, 'Vote compté.')], ['Contre', agir('c-voter', { id: d.k.id, pour: 0 }, 'Vote compté.')]], sous);
+  $('c-z-vote').hidden = !at.length; aVoir.coques = at.length; majOnglets(); liste('c-vote', de(at), d => [voir3d(d), ['Pour', agir('c-voter', { id: d.k.id, pour: 1 }, 'Vote compté.')], ['Contre', agir('c-voter', { id: d.k.id, pour: 0 }, 'Vote compté.')]], sous);
   $('c-z-mod').hidden = !sg.length; liste('c-mod', de(sg), d => [[d.k.statut === 'attente' ? 'Publier' : 'Garder en ligne', agir('c-moderer', { id: d.k.id, faire: 'public', motif: 'verifie' }, 'Coque en ligne.'), 'fort'], ['Refuser', agir('c-moderer', { id: d.k.id, faire: 'refuse' }, 'Coque refusée.')], ['Retirer…', () => ouvrirCoque(d.k, true), 'go']], sous);
   liste('c-retires', de(rt), d => [['Remettre', agir('c-moderer', { id: d.k.id, faire: 'public' }, 'Coque remise en ligne.')]], d => 'par ' + d.k.auteur + '. Retirée par ' + (d.k.par ?? 'un ancien membre') + ' : ' + d.k.retrait);
 }
@@ -471,15 +471,20 @@ const choixMod = i => { if (!i.publie) return ''; const [n, d] = motifDe(i.publi
 function liste(id, l, boutons, texte) {
   oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', {}, ...[texte(d)].flat())), actions(boutons(d))); perso(c, d); animer(c, d); return b; }));
 }
-const versModeration = () => { if (location.hash === '#compte/moderation' && moi && modo()) $('z-mod').scrollIntoView(); };      // le lien de l'e-mail : une fois les listes remplies, sinon la page bouge dessous
+// les onglets du compte : #compte/moderation est aussi le lien de l'e-mail. Un onglet interdit, ou sans nom, ramene au premier
+const PARTIES = { badges: 'z-badges', profil: 'z-profil', valider: 'z-valider', moderation: 'z-mod', reglages: 'z-admin' }, aVoir = { moderation: 0, humeurs: 0, coques: 0 };
+function majOnglets() {
+  const permis = { badges: true, profil: true, valider: true, moderation: modo(), reglages: !!moi?.admin }, [h, sous] = location.hash.slice(1).split('/'), o = h === 'compte' && Object.hasOwn(PARTIES, sous ?? '') && permis[sous] ? sous : moi?.pseudoRefuse ? 'profil' : 'badges';
+  for (const a of $('c-onglets').children) { const k = a.hash.split('/')[1], b = a.querySelector('b'), n = k === 'moderation' ? aVoir.moderation : aVoir.humeurs + aVoir.coques; a.hidden = !permis[k]; if (k === o) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); $(PARTIES[k]).hidden = k !== o; if (b) { b.hidden = !n; b.textContent = n; } }
+}
 async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() => {});
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) { mesIds = null; return; }
-  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-mod').hidden = !modo(); $('z-admin').hidden = !moi.admin; $('al-actif').checked = !!moi.alertes; if (moi.admin) { $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); majDefis().catch(() => {}); }
+  $('c-refuse').hidden = !moi.pseudoRefuse; $('c-refuse').textContent = 'La modération a refusé ton pseudo « ' + moi.pseudoRefuse + ' ». Choisis-en un autre.'; $('c-pseudo').value = moi.pseudo; $('c-mail').textContent = moi.email; $('z-hist').hidden = !moi.admin; majOnglets(); $('al-actif').checked = !!moi.alertes; if (moi.admin) { $('se-n').value = moi.seuil; $('be-d').value = moi.finBeta ? jourLocal(moi.finBeta - 1) : ''; majAdmin(); majDefis().catch(() => {}); }
   tenter(majMesCoques);
   await tenter(async () => {
     const [m, mv, ma, sg, sv, hm, ph] = await Promise.all([api('mes'), api('mes-versions'), api('mes-aimes'), modo() ? api('signales') : [], modo() ? api('versions') : [], modo() ? api('h-merge') : [], modo() ? api('photos') : []]); listeMerge(hm); majPhotos(ph); mesAimes = new Set(ma); mesIds = new Set(m.map(x => x.id)); majAime(); if (courant && !vueH) { majModif(); majParler(); }
-    const ns = [...sg, ...sv, ...ph, ...hm.filter(x => x.motifs)].length; $('nbs').hidden = !ns; $('nbs').textContent = ns; $('nbs').title = ns + (ns > 1 ? ' créations à modérer' : ' création à modérer');
+    const ns = [...sg, ...sv, ...ph, ...hm.filter(x => x.motifs)].length; aVoir.moderation = ns; majOnglets(); $('nbs').hidden = !ns; $('nbs').textContent = ns; $('nbs').title = ns + (ns > 1 ? ' créations à modérer' : ' création à modérer');
     const nv = new Map(recus(mv).map(d => [d.id, d]));      // mes nouvelles versions, par visage
     const agir = (a, c, t) => () => tenter(async () => { const r = await api(a, c); dire(t(r)); await rafraichir(); majCompte(); });
     const ms = recus(m); $('m-vide').hidden = ms.length > 0;
@@ -497,7 +502,7 @@ async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() 
     const sl = [...recus(sg), ...recus(sv)]; $('s-vide').hidden = sl.length > 0;
     liste('g-mod', sl, d => d.info.statut === 'attente' ? [['Regarder et décider…', () => ouvrirMod(() => montrer(d, 1)), 'fort'], ...(d.info.version ? [['Voir celle en ligne', () => tenter(async () => { const v = recus([await api('visage?id=' + d.id)].filter(Boolean))[0]; if (v) montrer(v, 1); })]] : [])] : [['Garder en ligne', agir('moderer', { id: d.id, faire: 'public' }, () => 'Visage gardé en ligne.'), 'fort'], ['Retirer ou pseudo…', () => ouvrirMod(() => montrer(d, 1)), 'go']],
       d => 'par ' + d.auteur + '. ' + (d.info.version ? 'Nouvelle version' : STATUTS[d.info.statut]) + (d.info.motifs ? '. Signalé : ' + d.info.motifs : ''));
-  }); versModeration();
+  });
 }
 // ---------- le defi du mois (serveur/defi.js) ----------
 let defi = null;
@@ -1419,7 +1424,7 @@ function majListesH() {
     ['Supprimer', confirmer('Confirmer la suppression', () => { const fin = () => { if (hcode === x.f.code) { hid = hcode = null; garderH(); majBoutonsH(); } }; if (x.id) agir('h-supprimer', { id: x.id }, () => { fin(); return 'Humeur supprimée.'; })(); else { hlocal = hlocal.filter(h => h.code !== x.f.code); ecrire('hmes', hlocal); fin(); majListesH(); } })]], choixMod(x)),
     x => etat({ ...x, publie: null }, STATUTSH, 'Modifie-la nettement pour la soumettre à nouveau.'));
   const R = { public: 'Vote compté : l\'humeur est publiée.', refuse: 'Vote compté : l\'humeur est refusée.', attente: 'Vote compté.' };
-  $('h-z-vote').hidden = !moi; $('h-v-vide').hidden = hvote.length > 0;
+  $('h-z-vote').hidden = !moi; $('h-v-vide').hidden = hvote.length > 0; aVoir.humeurs = hvote.length; majOnglets();
   listeH('h-vote', moi ? hvote : [], x => [['Pour', agir('h-voter', { id: x.id, pour: 1 }, r => R[r.statut])], ['Contre', agir('h-voter', { id: x.id, pour: 0 }, r => R[r.statut])]], x => 'par ' + x.f.auteur + ', ' + x.pour + ' pour, ' + x.contre + ' contre');
   $('h-c-vide').hidden = hcom.length > 0; listeH('h-com', hcom, x => [carteB(x), ['Partir de celle-ci', () => { editerH(x.f); haut(); }]], x => 'par ' + x.f.auteur);
 }
@@ -1845,7 +1850,7 @@ const PAGES = ['accueil', 'galerie', 'creer', 'code', 'editeur', 'humeurs', 'sel
 function page() {
   const [h, sous] = location.hash.slice(1).split('/'); if (ANCIENNES[h]) return location.replace('#' + ANCIENNES[h]);
   const p = VUES[h] ? 'galerie' : PAGES.includes(h) ? h : 'accueil'; PAGES.forEach(i => $(i).hidden = i !== p); if ($('fiche').open) $('fiche').close(); if ($('oeil').open) $('oeil').close(); if ($('f-coque').open) $('f-coque').close(); if (p !== 'editeur') { fermerEcran(true); $('choix-yeux')?.close(); }
-  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage(); if (p === 'compte') versModeration(); if (p === 'defi') ouvrirDefi(); if (p === 'profil') ouvrirProfil(/^[a-z0-9]{8}$/.test(sous) ? sous : 'x'); if (p === 'editeur' && edEnRetard) tout();
+  document.querySelectorAll('nav a, a.moi').forEach(a => a.hash === '#' + (MENU[p] ?? p) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); scrollTo(0, 0); if (p === 'collection') majImport(); if (p === 'montage') vuesMontage(); if (p === 'compte') majOnglets(); if (p === 'defi') ouvrirDefi(); if (p === 'profil') ouvrirProfil(/^[a-z0-9]{8}$/.test(sous) ? sous : 'x'); if (p === 'editeur' && edEnRetard) tout();
   if (p === 'galerie') { filtreG = VUES[h]; $('z-visages').append(...(h === 'communaute' ? [$('z-com'), $('z-base')] : [$('z-base'), $('z-com')])); filtrer(); }
 }
 addEventListener('hashchange', page); $('z-hloc').append($('z-hmes')); page(); majHum(); majReglages(); majMes(); majSerie(); if (heberge) $('n-compte').hidden = $('z-parle').hidden = true; else $('publier').textContent = 'Proposer à la communauté';
