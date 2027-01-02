@@ -1965,5 +1965,7 @@ Langue.charger({
 "M'envoyer un e-mail quand quelque chose est à valider": "Enviarme un correo cuando haya algo que validar",
 "Un visage, une humeur, une coque, une photo ou un signalement. Un e-mail par heure au plus, avec le lien vers la modération.": "Una cara, un estado de ánimo, una carcasa, una foto o un aviso. Un correo por hora como máximo, con el enlace a la moderación.",
 "Notifications activées.": "Notificaciones activadas.",
-"Notifications coupées.": "Notificaciones desactivadas."
+"Notifications coupées.": "Notificaciones desactivadas.",
+"Épingles des cornes": "Clips de los cuernos",
+"Les cornes se clipsent : enfonce-les, puis pousse l'épingle dans leur pied, par l'intérieur, avant le bloc.": "Los cuernos se sujetan con un clip: empújalos y luego pasa el clip por su pie, desde dentro, antes del bloque."
 });

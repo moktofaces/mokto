@@ -12,6 +12,8 @@ Tailles relevées en ligne, à confirmer avec de vraies pièces : écran courant
 
 **Position du rond** (`dessus`, facultatif) : du haut du circuit au haut du verre, pour les plaques où le rond n'est pas tout en haut. Sans elle, rien ne change pour les coques déjà enregistrées. L'écran carré à 8 broches a 36 × 44 mm d'après la fiche du vendeur ; ses 3 mm en haut sont estimés sur une photo, à confirmer.
 
+**Cornes** (`clipser`, dans `editeur-calcul.js`) : le pied passe la paroi, un épaulement l'empêche de s'enfoncer, et une épingle plate (2 mm, deux branches à bec) le traverse à l'intérieur. Elle se glisse par la coupe, avant le bloc. Il faut une coque creuse, une seule coupe, et un pied qui arrive à l'intérieur (`pied`, dans `personnages.js`). Sinon, la corne se colle, comme celles de Tisonnin, posées sur la tête. Jamais imprimé.
+
 **Garder et publier (0.10.0)** : une coque partie d'un personnage s'enregistre en recette (personnage, taille, matériel, objets posés, couleurs), 1 à 5 Ko, contrôlée par `serveur/coques.js`. Aucun fichier 3D n'est stocké : `?c=code` (publiée), `?m=id` (la mienne) ou `?p=Nom` rouvrent l'atelier et refont les pièces. Une coque faite depuis un STL déposé ne s'enregistre pas. La publication est fermée tant que `COQUES` vaut `"0"` dans `wrangler.jsonc` : la passer à `"1"` après une impression réussie. En local, `.dev.vars` l'ouvre.
 
 Reste à faire : imprimer et corriger les cotes, un visage pour le chevalier (il emprunte celui de Ferraille), essayer sur un vrai téléphone, aller plus vite sur les gros fichiers (environ 9 s par million de triangles à l'ouverture).

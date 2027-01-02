@@ -13,6 +13,7 @@
 - L'administrateur et les modérateurs reçoivent un e-mail, avec le lien, quand quelque chose attend la modération.
 - **Atelier 3D : un kit d'essai pour ton écran.** Cinq petites pièces à imprimer avant la coque, avec trois blocs plus ou moins serrés, pour trouver celui qui tient le mieux. Il est calculé pour l'écran choisi, même avec tes propres mesures.
 - Atelier 3D : l'écran carré à 8 broches est dans la liste, **à vérifier avec le kit**. Pour les autres écrans, tu peux dire où se trouve le rond sur le circuit.
+- Atelier 3D : les cornes se clipsent, sans colle. Une épingle plate les tient par l'intérieur. **Pas encore imprimé.**
 - Atelier 3D : le bloc qui tient l'écran s'imprime dans le bon sens, sans support.
 - **Le programme de la carte change** : mets-le à jour pour avoir les confettis.
 

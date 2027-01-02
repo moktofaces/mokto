@@ -11,7 +11,7 @@ const inverse = m => [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10
 function faireForme({ rot, taille, k = 1 }) {                   // le modèle tourné, à sa taille, posé à z = 0 ; k : étiré en profondeur
   const c = rot + '|' + taille + '|' + k; if (c === cleF) return forme;
   const tourner = m => { if (k !== 1) m = m.scale([1, k, 1]); for (const a of rot) m = m.rotate(AXE[a]); return m; }, t = tourner(brut), b = t.boundingBox(), poser = m => m.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2, -b.min[2]]).scale(taille / unite), m = poser(t); m.numTri();
-  jeter(forme); forme = garder(m); for (const a of accents) jeter(a.m); accents = extras.map(a => { const m = poser(tourner(a.m)); m.numTri(); return { ...a, m: garder(m) }; }); cleF = c; return forme;
+  jeter(forme); forme = garder(m); for (const a of accents) jeter(a.m); accents = extras.map(a => { const m = poser(tourner(a.m)); m.numTri(); let pied = null; if (a.pied) { const [x, y, z, r] = a.pied, q = poser(tourner(M.Manifold.sphere(r, 32).translate([x, y, z]))).boundingBox(); pied = { c: [0, 1, 2].map(i => (q.min[i] + q.max[i]) / 2) }; } return { ...a, m: garder(m), pied }; }); cleF = c; return forme;
 }
 function faireVide(F, v) {
   const c = cleF + '|' + v.ep; if (c === cleV) return vide; jeter(vide); vide = null; const r = evider(F, v.ep); if (r) { r.numTri(); vide = garder(r); } cleV = c; return vide;
@@ -108,6 +108,32 @@ function tetons(o, F, plein) {
   return lieux;
 }
 
+// ---------- une corne se clipse : son pied passe la paroi, un épaulement l'empêche de s'enfoncer, et une épingle plate, glissée par la coupe, le traverse à l'intérieur
+// Repère : z sort de la coque, y va vers la coupe, 0 est à la surface. null : pas la place ici, la corne se colle.
+const EPINGLE = { l: 2.6, ep: 2, bec: .8, tete: 3.6, jeu: .15 };
+function clipser(a, F, v, coupes, serre) {
+  if (!a.pied || !v.on || coupes.length !== 1) return null;
+  const sc = (p, q) => p.reduce((s, x, i) => s + x * q[i], 0), { c } = a.pied, o = coupes[0].m, b = F.boundingBox(), { l, ep, bec, tete, jeu } = EPINGLE, HAUT = -1.6, BAS = -2.7;      // l'épaulement, sous la surface, même là où la coque s'arrondit
+  let y = [o[8], o[9], o[10]], d = sc(y, [o[12], o[13], o[14]]) - sc(y, c); if (d < 0) { y = y.map(x => -x); d = -d; }
+  const loin = c.map((x, i) => x - (b.min[i] + b.max[i]) / 2), k = sc(loin, y), vers = loin.map((x, i) => x - k * y[i]), n0 = Math.hypot(...vers); if (n0 < 1) return null;
+  const tir = F.rayCast(c.map((x, i) => x - vers[i] / n0 * 12), c.map((x, i) => x + vers[i] / n0 * 30)).sort((p, q) => q.distance - p.distance)[0]; if (!tir) return null;
+  const nn = sc(tir.normal, y); let z = tir.normal.map((x, i) => x - nn * y[i]); const nz = Math.hypot(...z); if (Math.abs(nn) > .5) return null; z = z.map(x => x / nz);
+  const s = F.rayCast(c.map((x, i) => x - z[i] * 12), c.map((x, i) => x + z[i] * 30)).sort((p, q) => q.distance - p.distance)[0]; if (!s) return null;
+  const x = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]], ici = [...x, 0, ...y, 0, ...z, 0, ...s.position, 1];
+  // le pied est centré sous la corne telle qu'elle est à cet endroit : rien ne dépasse autour
+  const t = a.m.transform(inverse(ici)).slice(HAUT); if (t.isEmpty()) return null; const e = t.bounds(), cx = (e.min[0] + e.max[0]) / 2, cy = (e.min[1] + e.max[1]) / 2, r1 = Math.min(e.max[0] - e.min[0], e.max[1] - e.min[1]) / 2 - 1.1, B = r1 + .35; if (r1 < l + 1.2 || d - cy < B + 2.2) return null;
+  const m = [...ici.slice(0, 12), ...pt(ici, [cx, cy, 0]), 1], h = v.ep + jeu, bas = h + ep + 1.8, T = q => q.transform(m);
+  const garde = j => pave(-60, -60, HAUT - j, 120, 120, 120), col = t.translate([-cx, -cy]);
+  const pied = (j, fond) => unir([cyl(2 * (r1 + j), fond + HAUT).translate([0, 0, -fond]), M.Manifold.hull([(j ? col.offset(j, 'Round', 2, 48) : col).extrude(.02).translate([0, 0, HAUT - j - .01]), cyl(2 * (r1 + j), .02).translate([0, 0, BAS - j])])]);
+  const corne = a.m.transform(inverse(m)), q = corne.boundingBox(), mi = [0, 1, 2].map(i => (q.min[i] + q.max[i]) / 2), large = corne.translate(mi.map(t => -t)).scale([0, 1, 2].map(i => 1 + 2 * jeu / (q.max[i] - q.min[i]))).translate(mi);
+  const pointe = B + 2.4, epingle = plat([[-tete, B + 1.6], [-tete, B], [-l, B], [-l, -B], [-l - bec, -B], [-l + .8, -pointe], [-1.1, -pointe], [-1.1, B - 1.5], [1.1, B - 1.5], [1.1, -pointe], [l - .8, -pointe], [l + bec, -B], [l, -B], [l, B], [tete, B], [tete, B + 1.6]]).extrude(ep);
+  const passe = pave(-tete - .2, -pointe - .4, -h - ep - jeu, 2 * tete + .4, pointe + .4 + d - cy + 1, ep + 2 * jeu);
+  const enleve = T(unir([large.intersect(garde(jeu)), pied(jeu, bas + .4), passe])), piece = corne.intersect(garde(0)).add(pied(0, bas)).subtract(pave(-l - .2, -30, -h - ep - jeu, 2 * l + .4, 60, ep + 2 * jeu)), mise = epingle.translate([0, 0, -h - ep]);
+  if (serre.length && vol(T(unir([pied(jeu, bas + .4), passe])).intersect(unir(serre))) > .5) return null;      // un écran ou une carte est déjà là
+  if (piece.decompose().filter(t => vol(t) > 1).length !== 1) return null;
+  return { enleve, m: T(piece), plat: piece, epingle, mise: T(mise) };
+}
+
 function calculer(p) {
   const F = faireForme(p), KE = cadre(p.mat.ecran), alertes = [], pieces = [], dehors = []; let corps = F, creux = null, petit = false, acces = false;
   if (p.vider.on) { creux = faireVide(F, p.vider); if (!creux) alertes.push('La pièce est trop fine pour être vidée à cette épaisseur.'); }
@@ -136,7 +162,7 @@ function calculer(p) {
   const supports = L.flatMap(x => x.e.supports.map(m => x.o.raser || x.o.type === 'esp' && x.e.sort < .12 ? m.intersect(F) : m)); if (supports.length) corps = unir([corps, ...supports]);
   const perce = [...L.flatMap(x => x.e.percements), ...enleve]; if (perce.length) corps = M.Manifold.difference([corps, ...perce]);
 
-  const couleurs = accents.map(a => { let m = a.m; if (m.intersect(F).volume() > 2) { const b = m.boundingBox(), c = [0, 1, 2].map(i => (b.min[i] + b.max[i]) / 2), k = [0, 1, 2].map(i => 1 + .3 / (b.max[i] - b.min[i])); corps = corps.subtract(m.translate(c.map(x => -x)).scale(k).translate(c)); } if (perce.length) m = M.Manifold.difference([m, ...perce]); return { ...a, m }; });
+  const clips = [], couleurs = accents.map(a => { let m = a.m; const k = clipser(a, F, p.vider, coupes, [...L.map(x => x.e.place), ...fils, ...enleve]); if (k) { corps = corps.subtract(k.enleve); clips.push(k); return { ...a, m: k.m, plat: k.plat }; } if (m.intersect(F).volume() > 2) { const b = m.boundingBox(), c = [0, 1, 2].map(i => (b.min[i] + b.max[i]) / 2), k = [0, 1, 2].map(i => 1 + .3 / (b.max[i] - b.min[i])); corps = corps.subtract(m.translate(c.map(x => -x)).scale(k).translate(c)); } if (perce.length) m = M.Manifold.difference([m, ...perce]); return { ...a, m }; });
   const ressort = o => contour(KE.l / 2 + PAROI, -KE.bas - PAROI, KE.haut + PAROI, 3).filter(([x, z]) => [KE.av, KE.coupe].some(y => { const a = pt(o.m, [x, y, z]); return !dedans(F, a) && !F.rayCast(a, pt(o.m, [x * 9, y, KE.z + (z - KE.z) * 9])).length; })).length > 1;      // dehors, et sans rien autour : dans une orbite, ça ne se voit pas
   for (const { o, e } of L) {
     const k = e.sort; if (k >= (o.type === 'ecran' ? .5 : .12)) { const d = e.corps.subtract(F); dehors.push(maillage(d)); if (!o.raser) petit = true; if (!o.raser) alertes.push(`${o.nom} : ${k > .97 ? 'il est hors de la pièce' : 'il dépasse de la pièce'} (en rouge).`); }
@@ -162,11 +188,12 @@ function calculer(p) {
   const seule = coupes.length === 1 && Math.abs(coupes[0].m[10]) < .7 ? inverse(coupes[0].m) : null, couche = m => { if (!seule) return m; const q = m.transform(seule), b = q.boundingBox(); return b.max[2] > -b.min[2] ? q : q.rotate([180, 0, 0]); };
   const face = morceaux.length === 2 && seule ? m => { const b = m.boundingBox(); return b.min[1] + b.max[1]; } : null; if (face) morceaux.sort((a, b) => face(a) - face(b));
   morceaux.forEach((m, i) => poser(face ? ['Devant', 'Derrière'][i] : morceaux.length > 1 ? 'Pièce ' + (i + 1) : 'Pièce', 'corps', m, couche(m)));
-  for (const a of couleurs) if (!a.m.isEmpty()) { poser(a.nom, 'accent', a.m); Object.assign(pieces[pieces.length - 1], { coul: a.coul, libre: !!a.libre, devant: !!a.devant }); }
+  for (const a of couleurs) if (!a.m.isEmpty()) { poser(a.nom, 'accent', a.m, a.plat); Object.assign(pieces[pieces.length - 1], { coul: a.coul, libre: !!a.libre, devant: !!a.devant }); }
   const LE = L.filter(x => x.o.type === 'ecran');
   for (const { o, e } of LE) if (e.couvercle) { let c = F.intersect(e.couvercle[0]).add(e.couvercle[1].intersect(F)); if (enleve.length) c = M.Manifold.difference([c, ...enleve]); const g = c.decompose().filter(m => vol(m) > 40); if (g.length) { c = unir(g); poser('Trappe' + (LE.length > 1 ? ' ' + o.nom : ''), 'trappe', c, c.transform(inverse(o.m)).rotate([90, 0, 0])); } }
   for (const { o } of LE) poser('Bloc' + (LE.length > 1 ? ' ' + o.nom : ''), 'clips', tenon(p.mat.ecran).transform(o.m), tenonPlat(tenon(p.mat.ecran)));
   chevilles.forEach((c, i) => poser('Tétons' + (chevilles.length > 1 ? ' ' + (i + 1) : ''), 'tetons', c.vue, unir(Array.from({ length: c.n }, (_, k) => c.t.translate([k * 8, 0, 0])))));
+  if (clips.length) poser('Épingles des cornes', 'tetons', unir(clips.map(c => c.mise)), unir(clips.map((c, i) => c.epingle.translate([i * 12, 0, 0]))));
   return { pieces, alertes, dehors, petit, acces };
 }
 

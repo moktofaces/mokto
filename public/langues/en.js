@@ -2176,5 +2176,7 @@ Langue.charger({
 "M'envoyer un e-mail quand quelque chose est à valider": "E-mail me when something needs approval",
 "Un visage, une humeur, une coque, une photo ou un signalement. Un e-mail par heure au plus, avec le lien vers la modération.": "A face, a mood, a shell, a photo or a report. One e-mail per hour at most, with the link to moderation.",
 "Notifications activées.": "Notifications turned on.",
-"Notifications coupées.": "Notifications turned off."
+"Notifications coupées.": "Notifications turned off.",
+"Épingles des cornes": "Horn clips",
+"Les cornes se clipsent : enfonce-les, puis pousse l'épingle dans leur pied, par l'intérieur, avant le bloc.": "The horns clip in: push them in, then slide the clip through their foot, from inside, before the block."
 });
