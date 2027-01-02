@@ -38,6 +38,9 @@ Le code est dans `serveur/alertes.js`.
 Page Compte, onglet « Membres », pour l'administrateur seulement : chercher un pseudo ou une adresse, filtrer (modérateurs, bloqués, avec ou sans visage publié), trier, nommer un modérateur, bloquer, supprimer.
 
 - **Bloquer** (table `bloques`) : la personne est déconnectée partout et ne peut plus se connecter avec cette adresse. Ses créations restent, à retirer une par une si besoin. Un modérateur perd son rôle, et ne le retrouve pas tout seul s'il est débloqué.
+- **Motif du blocage** (table `bloques_motifs`) : facultatif, montré à l'administrateur seulement, effacé au déblocage.
+- **Voir ses créations** : ce qui est publié ou proposé, jamais les brouillons. Les 40 plus récents visages, humeurs et coques.
+- **Retirer ses créations** : tout ce qui est publié ou en attente, d'un coup, avec un motif que l'auteur voit. C'est le même retrait qu'à la main, noté création par création. Les humeurs officielles restent. Pour remettre : une par une, onglet Modération.
 - **Supprimer** : comme « Supprimer mon compte ». Le blocage part avec le compte, donc l'adresse peut s'inscrire à nouveau : pour tenir quelqu'un à l'écart, bloque-le.
 
 ## Les remix

@@ -62,6 +62,8 @@ UPDATE humeurs SET statut='prive', accord=NULL WHERE statut='attente' AND NOT EX
 CREATE TABLE IF NOT EXISTS reglages(cle TEXT PRIMARY KEY, valeur INTEGER NOT NULL, maj INTEGER);
 -- bloques : les comptes fermes par l'admin (page Compte, « Membres »). La connexion est refusee, tout le reste est garde. Le compte supprime, la ligne part avec : l'adresse peut alors s'inscrire a nouveau.
 CREATE TABLE IF NOT EXISTS bloques(compte INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE, cree INTEGER NOT NULL);
+-- bloques_motifs : pourquoi, si l'admin l'a note. Lui seul le voit. Une table a part : une colonne de plus manquerait aux bases ou « bloques » existe deja.
+CREATE TABLE IF NOT EXISTS bloques_motifs(compte INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE, motif TEXT NOT NULL);
 -- alertes_non : l'admin et les moderateurs qui ne veulent pas de cet e-mail. Sans ligne : il le recoit.
 CREATE TABLE IF NOT EXISTS alertes_non(compte INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS aimes(visage INTEGER REFERENCES visages(id) ON DELETE CASCADE, compte INTEGER REFERENCES comptes(id) ON DELETE CASCADE, cree INTEGER, PRIMARY KEY(visage, compte));

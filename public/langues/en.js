@@ -2218,5 +2218,17 @@ Langue.charger({
 "Derniers inscrits": "Newest first",
 "Premiers inscrits": "Oldest first",
 "Pseudo, de A à Z": "Username, A to Z",
-"Le plus de visages publiés": "Most published faces"
+"Le plus de visages publiés": "Most published faces",
+"Voir ses créations": "See their creations",
+"Retirer ses créations": "Remove their creations",
+"Motif du blocage (facultatif, toi seul le vois)": "Reason for the block (optional, only you see it)",
+"Motif du blocage :": "Reason for the block:",
+"Tout ce qui est publié ou en attente sera retiré.": "Everything published or waiting will be removed.",
+"Pour revenir en arrière, il faut remettre chaque création une par une, dans l'onglet Modération.": "To undo this, you have to restore each creation one by one, in the Moderation tab.",
+"Motif (l'auteur le voit)": "Reason (the author sees it)",
+"Confirmer : tout retirer": "Confirm: remove everything",
+"Créations retirées : {}.": "Creations removed: {}.",
+"Rien de publié ni de proposé.": "Nothing published or submitted.",
+"Seulement les 40 plus récents de chaque sorte.": "Only the 40 most recent of each kind.",
+"<1>Si ton compte est bloqué</1> : la date, et le motif si l'éditeur l'a noté. Lui seul les voit. Ils s'effacent si le compte est débloqué ou supprimé.": "<1>If your account is blocked</1>: the date, and the reason if the publisher noted one. Only they see them. They are erased if the account is unblocked or deleted."
 });

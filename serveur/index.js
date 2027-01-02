@@ -348,10 +348,10 @@ async function api(rq, env, a, ctx) {
   // Supprimer un compte : le sien, ou celui d'un membre par l'admin. Les humeurs officielles restent, les cartes s'en servent.
   const effacer = (c, email) => env.DB.batch([q("DELETE FROM humeurs WHERE compte=? AND statut<>'officielle'", c), q('DELETE FROM collection WHERE compte=?', c), q('DELETE FROM packs WHERE compte=?', c), q('DELETE FROM comptes WHERE id=?', c), q('DELETE FROM codes WHERE email=?', email)]);
   // Le membre vise par l'admin. Le pseudo affiche est verifie aussi : un numero de compte supprime peut resservir.
-  const membre = async () => {
+  const membre = async (moiAussi = false) => {
     if (!admin) refus("réservé à l'administrateur", 403);
     const c = await un('SELECT id, pseudo, email FROM comptes WHERE id=?', id) ?? refus('compte introuvable', 404);
-    if (c.id === uid) refus('impossible sur ton propre compte', 409); if (d.pseudo !== c.pseudo) refus('ce compte a changé, recharge la liste', 409);
+    if (c.id === uid && !moiAussi) refus('impossible sur ton propre compte', 409); if (d.pseudo !== c.pseudo) refus('ce compte a changé, recharge la liste', 409);
     return c;
   };
   await D.clore();      // avant toute action : un « J'aime » ou un retrait apres la fin ne change pas le gagnant
@@ -565,12 +565,28 @@ async function api(rq, env, a, ctx) {
       if (!admin) refus("réservé à l'administrateur", 403);
       const m = propre(d.cherche, 190), p = Number.isInteger(d.p) ? Math.max(0, Math.min(5000, d.p)) : 0, choix = (l, v, defaut) => l[v === undefined ? defaut : typeof v === 'string' && Object.hasOwn(l, v) ? v : refus('format inconnu')], tri = choix(TRIS, d.tri, 'recents');
       const si = `(?1='' OR instr(lower(c.pseudo), lower(?1)) OR instr(c.email, lower(?1))) AND ${choix(MEMBRES, d.filtre, 'tous')}`;
-      const [n, l] = await env.DB.batch([q(`SELECT COUNT(*) n FROM comptes c WHERE ${si}`, m), q(`SELECT c.id, c.pseudo, c.email, c.cree, CASE WHEN c.email=?2 THEN 'admin' ELSE COALESCE((SELECT role FROM roles WHERE compte=c.id),'membre') END role, EXISTS(SELECT 1 FROM bloques WHERE compte=c.id) bloque, (SELECT COUNT(*) FROM visages WHERE compte=c.id AND statut='public') visages FROM comptes c WHERE ${si} ORDER BY ${tri} LIMIT 30 OFFSET ?3`, m, env.ADMIN.toLowerCase(), p * 30)]);
+      const [n, l] = await env.DB.batch([q(`SELECT COUNT(*) n FROM comptes c WHERE ${si}`, m), q(`SELECT c.id, c.pseudo, c.email, c.cree, CASE WHEN c.email=?2 THEN 'admin' ELSE COALESCE((SELECT role FROM roles WHERE compte=c.id),'membre') END role, EXISTS(SELECT 1 FROM bloques WHERE compte=c.id) bloque, (SELECT motif FROM bloques_motifs WHERE compte=c.id) motif, ${Object.values(TABLES).map(T => `(SELECT COUNT(*) FROM ${T} WHERE compte=c.id AND statut IN ('public','attente'))`).join('+')} creations, (SELECT COUNT(*) FROM visages WHERE compte=c.id AND statut='public') visages FROM comptes c WHERE ${si} ORDER BY ${tri} LIMIT 30 OFFSET ?3`, m, env.ADMIN.toLowerCase(), p * 30)]);
       return rendre({ total: n.results[0].n, membres: l.results });
     }
     case 'membre-bloquer': {                 // deconnecte partout, et ne peut plus se connecter. Ses creations restent ; un moderateur perd son role
-      if (typeof d.oui !== 'boolean') refus('format inconnu'); const c = await membre();
-      await env.DB.batch(d.oui ? [q('INSERT OR IGNORE INTO bloques VALUES(?,?)', c.id, t), q('DELETE FROM sessions WHERE compte=?', c.id), q('DELETE FROM roles WHERE compte=?', c.id)] : [q('DELETE FROM bloques WHERE compte=?', c.id)]); return rendre({ ok: true });
+      if (typeof d.oui !== 'boolean') refus('format inconnu'); const c = await membre(), motif = propre(d.motif, 300);
+      await env.DB.batch(d.oui ? [q('INSERT OR IGNORE INTO bloques VALUES(?,?)', c.id, t), ...(motif ? [q('REPLACE INTO bloques_motifs VALUES(?,?)', c.id, motif)] : []), q('DELETE FROM sessions WHERE compte=?', c.id), q('DELETE FROM roles WHERE compte=?', c.id)] : [q('DELETE FROM bloques WHERE compte=?', c.id), q('DELETE FROM bloques_motifs WHERE compte=?', c.id)]); return rendre({ ok: true });
+    }
+    case 'membre-creations': {               // ce qu'il a publie ou propose, jamais ses brouillons
+      const c = await membre(true), ou = (x, plus = '') => `WHERE ${x}.compte=? AND ${x}.statut IN ('public','attente'${plus}) ORDER BY ${x}.maj DESC, ${x}.id DESC LIMIT 40`;
+      const [v, h, k] = await Promise.all([tout(`SELECT ${CHAMPS}${DE}${ou('v')}`, c.id), tout(`SELECT ${HUMEUR}${ou('h', ",'officielle'")}`, c.id), tout(`SELECT ${COQUE}${ou('k')}`, c.id)]);
+      return rendre({ visages: sortir(v), humeurs: sortirH(h), coques: sortirC(k) });
+    }
+    case 'membre-retirer': {                 // tout ce qu'il a publie ou propose, comme si chaque creation etait retiree a la main. Les humeurs officielles restent
+      const c = await membre(), x = propre(d.texte, 300); if (!MOTIFS.includes(d.motif)) refus('choisis un motif');
+      const motif = d.motif + (x ? ' : ' + x : ''), si = "compte=? AND statut IN ('public','attente')";
+      const r = await env.DB.batch(Object.entries(TABLES).flatMap(([col, T]) => [
+        q(`INSERT INTO ${NOTES[col]}(${col},compte,faire,motif,cree) SELECT id,?,'retire',?,? FROM ${T} WHERE ${si}`, uid, motif, t, c.id),
+        ...(col === 'visage' ? [q(`INSERT INTO evenements(type,compte,genre,ref,cree) SELECT 'retrait', compte, 'visage', id, ? FROM visages WHERE ${si}`, t, c.id)] : []),
+        q(`DELETE FROM ${SIGN[col]} WHERE ${col} IN (SELECT id FROM ${T} WHERE ${si})`, c.id),
+        q(`INSERT INTO refus(compte,genre,json,cree) SELECT DISTINCT compte, ?, json, ? FROM ${T} x WHERE ${si} AND NOT EXISTS (SELECT 1 FROM refus r WHERE r.compte=x.compte AND r.genre=? AND r.json=x.json)`, col, t, c.id, col),
+        q(`UPDATE ${T} SET statut='retire', maj=? WHERE ${si} RETURNING id`, t, c.id)]));
+      return rendre({ retires: r.reduce((n, y) => n + y.results.length, 0) });
     }
     case 'membre-supprimer': { const c = await membre(); await effacer(c.id, c.email); return rendre({ ok: true }); }
     case 'role': {                           // l'admin nomme un moderateur, ou lui retire ce role. L'admin, lui, vient toujours du secret ADMIN.

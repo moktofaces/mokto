@@ -2011,5 +2011,18 @@ Langue.charger({
 "Derniers inscrits": "Últimos registrados",
 "Premiers inscrits": "Primeros registrados",
 "Pseudo, de A à Z": "Apodo, de la A a la Z",
-"Le plus de visages publiés": "Más caras publicadas"
+"Le plus de visages publiés": "Más caras publicadas",
+"Voir ses créations": "Ver sus creaciones",
+"Retirer ses créations": "Retirar sus creaciones",
+"Motif du blocage (facultatif, toi seul le vois)": "Motivo del bloqueo (opcional, solo lo ves tú)",
+"Motif du blocage :": "Motivo del bloqueo:",
+"Tout ce qui est publié ou en attente sera retiré.": "Se retirará todo lo publicado o en espera.",
+"Pour revenir en arrière, il faut remettre chaque création une par une, dans l'onglet Modération.": "Para deshacerlo, hay que volver a poner cada creación una por una, en la pestaña Moderación.",
+"Motif (l'auteur le voit)": "Motivo (el autor lo ve)",
+"Détail (l'auteur le voit)": "Detalle (el autor lo ve)",
+"Confirmer : tout retirer": "Confirmar: retirar todo",
+"Créations retirées : {}.": "Creaciones retiradas: {}.",
+"Rien de publié ni de proposé.": "Nada publicado ni propuesto.",
+"Seulement les 40 plus récents de chaque sorte.": "Solo los 40 más recientes de cada tipo.",
+"<1>Si ton compte est bloqué</1> : la date, et le motif si l'éditeur l'a noté. Lui seul les voit. Ils s'effacent si le compte est débloqué ou supprimé.": "<1>Si tu cuenta está bloqueada</1>: la fecha, y el motivo si el editor lo anotó. Solo él los ve. Se borran si la cuenta se desbloquea o se elimina."
 });
