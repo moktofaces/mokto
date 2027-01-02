@@ -1,8 +1,12 @@
 # Ce qui change
 
-## À venir
+## 0.12.0, 2 janvier 2027
 
-- L'administrateur a un onglet « Membres » : la liste, la recherche, des filtres, voir les créations de quelqu'un ou les retirer d'un coup, nommer un modérateur, bloquer (avec un motif) ou supprimer un compte.
+- **Un onglet « Membres » pour l'administrateur**, dans la page Compte : la liste, la recherche par pseudo ou e-mail, des filtres et des tris.
+- L'administrateur peut voir les créations publiées ou proposées d'un membre, ou les retirer d'un coup avec un motif que l'auteur voit. Les brouillons restent privés.
+- L'administrateur peut nommer un modérateur, supprimer un compte ou le bloquer, avec un motif que lui seul voit. Un compte bloqué ne peut plus se connecter, ses créations restent en ligne. Les mentions légales le disent.
+- Pour ceux qui essaient Mokto sur leur ordinateur : `npm start` ne redémarre plus en boucle.
+- Le programme de la carte ne change pas, à part son numéro.
 
 ## 0.11.0, 2 janvier 2027
 
