@@ -203,7 +203,7 @@ function majModF(id, statut, action, pseudo, i) {      // i : les informations d
   $('fm-ok').onclick = () => tenter(async () => { await api(action, { id, faire: 'retire', motif: $('fm-motif').value, texte: $('fm-texte').value }); $('fiche').close(); dire('Retiré de la galerie.'); await apresMod(); });
 }
 const ouvrirMod = montre => { montre(); $('f-mod').open = true; $('f-mod').scrollIntoView({ block: 'nearest' }); };
-const apresMod = async () => { await Promise.all([rafraichir(), majHumeurs()]); await majCompte(); };
+const apresMod = async () => { await Promise.all([rafraichir(), majHumeurs()]); await majCompte(); if (mbVu) await chercherM(); };
 const memes = (a, b) => JSON.stringify([...(a ?? [])].sort()) === JSON.stringify([...(b ?? [])].sort());
 function majAdminF(d) {
   const ok = !!moi?.admin && !!(d.id || d.ref); $('f-admin').hidden = !ok; if (!ok) return;
@@ -388,7 +388,7 @@ function ouvrirCoque(k, retirer) {                      // sa fiche. retirer : l
   const c = k.coque; $('fc-nom').textContent = c.nom; $('fc-sous').textContent = 'par ' + k.auteur + ', d\'après ' + c.visage; $('fc-faits').replaceChildren(...faitsC(c).map(t => el('li', { textContent: t })));
   perso($('fc-cv'), habiller(k)); animer($('fc-cv'), habiller(k)); $('fc-ouvrir').href = 'coques/?c=' + k.code; $('fc-ouvrir').hidden = k.statut !== 'public'; $('fc-signaler').hidden = k.statut !== 'public' || !!retirer;
   const choisir = (de, texte, f) => { $('fc-motif').replaceChildren(...[...$(de).options].map(o => o.cloneNode(true))); $('fc-texte').value = ''; $('fc-ok').textContent = texte; $('fc-choix').hidden = false; $('fc-ok').onclick = () => tenter(async () => { await f({ id: k.id, motif: $('fc-motif').value, texte: $('fc-texte').value }); $('f-coque').close(); }); };
-  $('fc-choix').hidden = true; if (retirer) choisir('fm-motif', 'Retirer', async o => { await api('c-moderer', { ...o, faire: 'retire' }); dire('Coque retirée.'); await majCoques(); majCompte(); });
+  $('fc-choix').hidden = true; if (retirer) choisir('fm-motif', 'Retirer', async o => { await api('c-moderer', { ...o, faire: 'retire' }); dire('Coque retirée.'); await majCoques(); majCompte(); if (mbVu) chercherM(); });
   $('fc-signaler').onclick = () => { if (!moi) { $('f-coque').close(); return versCompte('Connecte-toi pour signaler.'); } choisir('rap-motif', 'Envoyer le signalement', async o => { await api('c-signaler', o); dire('Merci, le signalement est envoyé.'); }); };
   if (!$('f-coque').open) $('f-coque').showModal();
 }
@@ -472,11 +472,50 @@ function liste(id, l, boutons, texte) {
   oublier($(id)); $(id).replaceChildren(...l.map(d => { const c = el('canvas', { className: 'rond' }), b = el('div', { className: 'carte' }, c, el('span', {}, d.nom, el('small', {}, ...[texte(d)].flat())), actions(boutons(d))); perso(c, d); animer(c, d); return b; }));
 }
 // les onglets du compte : #compte/moderation est aussi le lien de l'e-mail. Un onglet interdit, ou sans nom, ramene au premier
-const PARTIES = { badges: 'z-badges', profil: 'z-profil', valider: 'z-valider', moderation: 'z-mod', reglages: 'z-admin' }, aVoir = { moderation: 0, humeurs: 0, coques: 0 };
+const PARTIES = { badges: 'z-badges', profil: 'z-profil', valider: 'z-valider', moderation: 'z-mod', membres: 'z-membres', reglages: 'z-admin' }, aVoir = { moderation: 0, humeurs: 0, coques: 0 };
 function majOnglets() {
-  const permis = { badges: true, profil: true, valider: true, moderation: modo(), reglages: !!moi?.admin }, [h, sous] = location.hash.slice(1).split('/'), o = h === 'compte' && Object.hasOwn(PARTIES, sous ?? '') && permis[sous] ? sous : moi?.pseudoRefuse ? 'profil' : 'badges';
+  const permis = { badges: true, profil: true, valider: true, moderation: modo(), membres: !!moi?.admin, reglages: !!moi?.admin }, [h, sous] = location.hash.slice(1).split('/'), o = h === 'compte' && Object.hasOwn(PARTIES, sous ?? '') && permis[sous] ? sous : moi?.pseudoRefuse ? 'profil' : 'badges';
   for (const a of $('c-onglets').children) { const k = a.hash.split('/')[1], b = a.querySelector('b'), n = k === 'moderation' ? aVoir.moderation : aVoir.humeurs + aVoir.coques; a.hidden = !permis[k]; if (k === o) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); $(PARTIES[k]).hidden = k !== o; if (b) { b.hidden = !n; b.textContent = n; } }
+  if (o !== 'membres') { mbVu = false; oublier($('mb-l')); $('mb-l').replaceChildren(); } else if (!mbVu) { mbVu = true; chercherM(); }      // relue a chaque visite, et rien ne reste dans la page ensuite
 }
+// admin : les membres, les derniers inscrits d'abord
+let mbVu = false, mbPage = 0, mbTour = 0;
+const chercherM = (suite = false) => tenter(async () => {
+  const tour = ++mbTour, p = suite ? mbPage + 1 : 0, { total, membres } = await api('membres', { cherche: $('mb-q').value.trim(), filtre: $('mb-f').value, tri: $('mb-t').value, p }); if (tour !== mbTour || !mbVu) return;      // une recherche plus recente est partie
+  mbPage = p; $('mb-n').textContent = total + (total > 1 ? ' membres' : ' membre'); if (!suite) oublier($('mb-l')); $('mb-l')[suite ? 'append' : 'replaceChildren'](...membres.map(ficheM)); $('mb-plus').hidden = $('mb-l').children.length >= total;
+});
+function ficheM(m) {
+  const qui = { id: m.id, pseudo: m.pseudo }, agir = (a, c, t) => () => tenter(async () => { const r = await api(a, { ...qui, ...c }); dire(typeof t === 'function' ? t(r) : t); if (a === 'membre-supprimer' || a === 'membre-retirer') await apresMod(); else { await chercherM(); majAdmin(); } });
+  const etat = m.bloque ? 'Bloqué' : { admin: 'Administrateur', moderateur: 'Modérateur' }[m.role], b = (t, f, c = '') => el('button', { type: 'button', textContent: t, onclick: f, className: c });
+  // sous les boutons, une chose a la fois : ses creations, ou ce qu'il faut remplir avant de bloquer ou de retirer. Le meme bouton referme
+  const z = el('div', { className: 'sous', hidden: true }), fermer = () => { oublier(z); z.replaceChildren(); z.hidden = true; z.quoi = ''; };
+  const ouvrir = (quoi, f) => () => { const deja = z.quoi === quoi; fermer(); if (!deja) { z.quoi = quoi; z.hidden = false; f(); } };
+  const remplir = (champs, texte, f) => { z.replaceChildren(el('form', { onsubmit: e => { e.preventDefault(); f(); } }, ...champs, el('div', { className: 'l' }, el('button', { className: 'go', textContent: texte }), b('Annuler', fermer)))); z.querySelector('input,select').focus(); };
+  const bloquer = ouvrir('bloquer', () => { const i = el('input', { maxLength: 300, autocomplete: 'off' }); remplir([el('label', {}, el('span', { textContent: 'Motif du blocage (facultatif, toi seul le vois)' }), i)], 'Confirmer : bloquer', () => agir('membre-bloquer', { oui: true, motif: i.value }, 'Membre bloqué et déconnecté.')()); });
+  const retirer = ouvrir('retirer', () => {
+    const s = el('select', {}, ...[...$('fm-motif').options].map(o => o.cloneNode(true))), i = el('input', { maxLength: 300, autocomplete: 'off' });
+    remplir([el('p', { textContent: 'Tout ce qui est publié ou en attente sera retiré. Pour revenir en arrière, il faut remettre chaque création une par une, dans l\'onglet Modération.' }), el('label', {}, el('span', { textContent: 'Motif (l\'auteur le voit)' }), s), el('label', {}, el('span', { textContent: 'Détail (l\'auteur le voit)' }), i)],
+      'Confirmer : tout retirer', () => agir('membre-retirer', { motif: s.value, texte: i.value }, r => 'Créations retirées : ' + r.retires + '.')());
+  });
+  const voir = ouvrir('voir', () => tenter(async () => {
+    const r = await api('membre-creations', qui); if (z.quoi !== 'voir' || !z.isConnected) return;
+    const v = recus(r.visages), h = recuesH(r.humeurs), k = base.length ? r.coques.map(k => ({ ...habiller(k), k })) : [], g = ['v', 'h', 'c'].map(x => el('div', { className: 'grille', id: 'mb-' + x + m.id }));
+    if (!(v.length + h.length + k.length)) return z.replaceChildren(el('p', { textContent: 'Rien de publié ni de proposé.' }));
+    z.replaceChildren(...[[v, 'Visages'], [h, 'Humeurs'], [k, 'Coques']].flatMap(([l, t], i) => l.length ? [el('b', { textContent: t }), g[i]] : []), ...([r.visages, r.humeurs, r.coques].some(l => l.length >= 40) ? [el('p', { className: 'note', textContent: 'Seulement les 40 plus récents de chaque sorte.' })] : []));
+    if (v.length) liste(g[0].id, v, d => [['Voir', () => montrer(d, 1)]], d => STATUTS[d.info.statut]); if (h.length) listeH(g[1].id, h, x => [['Voir', () => montrerH(x)]], x => STATUTSH[x.statut]); if (k.length) liste(g[2].id, k, d => [['Voir', () => ouvrirCoque(d.k, true)]], d => STATUTSH[d.k.statut]);
+  }));
+  return el('div', { className: 'bloc membre' },
+    el('div', {}, el('b', { textContent: m.pseudo, translate: false }), ...(etat ? [el('span', { className: 'etat', textContent: etat })] : []), el('small', { textContent: m.email, translate: false }),
+      el('small', { textContent: 'Inscrit le ' + new Date(m.cree * 1000).toLocaleDateString(Langue.langue) }), el('small', { textContent: m.visages + (m.visages > 1 ? ' visages publiés' : ' visage publié') }),
+      ...(m.motif ? [el('small', {}, el('span', { textContent: 'Motif du blocage :' }), ' ', el('span', { textContent: m.motif, translate: false }))] : [])),
+    el('div', { className: 'actions' }, b('Voir ses créations', voir), ...(m.role === 'admin' ? [] : [
+      ...(m.creations ? [b('Retirer ses créations', retirer)] : []),
+      ...(m.bloque ? [b('Débloquer', agir('membre-bloquer', { oui: false }, 'Membre débloqué.'), 'fort')] : [
+        m.role === 'moderateur' ? b('Retirer ce rôle', agir('role', { email: m.email, role: 'membre' }, 'Rôle retiré.')) : b('Nommer modérateur', confirmer('Confirmer : nommer modérateur', agir('role', { email: m.email, role: 'moderateur' }, 'Modérateur nommé. Il verra la modération en rechargeant la page.'))),
+        b('Bloquer', bloquer)]),
+      b('Supprimer', confirmer('Confirmer : tout effacer', agir('membre-supprimer', {}, 'Compte supprimé.')))])), z);
+}
+$('f-membres').onsubmit = e => { e.preventDefault(); chercherM(); }; $('mb-f').onchange = $('mb-t').onchange = () => chercherM(); $('mb-plus').onclick = () => chercherM(true);
 async function majCompte() { majParler(); majProfil(); chargerBadges().catch(() => {});
   $('nbs').hidden = !modo(); $('c-non').hidden = !!moi; $('c-oui').hidden = !moi; $('nbm').textContent = moi ? moi.pseudo : 'Se connecter'; $('n-coll').hidden = !moi || heberge; $('sauver').textContent = 'Enregistrer';
   $(moi ? 'z-hcoll' : 'z-hloc').append($('z-hmes')); chargerColl(); majImport(); if (!moi && location.hash === '#collection') location.hash = 'compte'; majSerie(); chargerMesH(); if (!moi) { mesIds = null; return; }
