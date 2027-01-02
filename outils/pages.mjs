@@ -112,8 +112,8 @@ const alt = `<link rel="alternate" hreflang="fr" href="${SITE}/"><link rel="alte
 
 // ---- le plan du site, et le resume pour les IA ----
 for (const [a, prio] of [['/', 1], ['/lecteur/', .8], ['/coques/', .8]]) routes.push({ u: SITE + a, prio, imgs: [] });
-writeFileSync('public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' + routes.sort((a, b) => b.prio - a.prio).map(r => `<url><loc>${r.u}</loc>${r.imgs.map(i => `<image:image><image:loc>${i}</image:loc></image:image>`).join('')}</url>`).join('\n') + '\n</urlset>\n');
-writeFileSync('public/llms.txt', `# Mokto
+ecrire('public/sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' + routes.sort((a, b) => b.prio - a.prio).map(r => `<url><loc>${r.u}</loc>${r.imgs.map(i => `<image:image><image:loc>${i}</image:loc></image:image>`).join('')}</url>`).join('\n') + '\n</urlset>\n');
+ecrire('public/llms.txt', `# Mokto
 
 > Mokto (moktofaces.com) est un site gratuit et open source pour créer des visages et des yeux animés, et les afficher sur un écran rond GC9A01 (240 × 240, 1,28 pouce) relié à une carte ESP32. Mokto is a free, open source web app to design animated faces and robot eyes and flash them to an ESP32 with a round GC9A01 display, with no coding.
 
